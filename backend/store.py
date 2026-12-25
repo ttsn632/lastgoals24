@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from collections import deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timedelta
 
 from backend.diff_engine import diff_snapshots
@@ -116,7 +116,7 @@ def _cancelled_index(
 ) -> int | None:
     """Index in `goals` of the goal `cancellation` takes back, tried in `open_goals` order."""
     player = cancellation.player
-    rules = [
+    rules: list[Callable[[MatchEvent], bool]] = [
         lambda goal: (
             (goal.minute, goal.added_time, goal.player)
             == (cancellation.minute, cancellation.added_time, player)
