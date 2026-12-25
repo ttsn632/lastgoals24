@@ -1,4 +1,5 @@
-// Small self-drawn SVG icons: flags and a neutral shirt. No club logos, no external assets.
+// Small icons: self-drawn SVG flags, and club crests (hotlinked from the data
+// provider, never stored by us) with an initials badge as fallback.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -40,11 +41,22 @@ export function flagIcon(id) {
   return svg("0 0 24 16", "flag", FLAGS[id] ?? [rect(0, 0, 24, 16, "#888")]);
 }
 
-/** Neutral shirt silhouette; colour comes from the CSS variable --hue. */
-export function shirtIcon(hue) {
-  const el = svg("0 0 20 20", "shirt", [
-    ["path", { d: "M6 2.5 2 5l1.8 4 2.2-1V18h8V8l2.2 1L18 5l-4-2.5c-.6 1.4-2 2.2-4 2.2S6.6 3.9 6 2.5Z" }],
-  ]);
-  el.style.setProperty("--hue", String(hue));
-  return el;
+/**
+ * Club crest for a team: the provider's image (hotlinked, lazy, no referrer) or,
+ * without a logo or when it fails to load, the initials in a circle in the club
+ * colour. `fallback` builds that badge.
+ */
+export function crestIcon(team, fallback) {
+  if (!team.logo) return fallback();
+  const img = document.createElement("img");
+  img.className = "crest";
+  img.src = team.logo;
+  img.alt = team.name;
+  img.width = 18;
+  img.height = 18;
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
+  img.addEventListener("error", () => img.replaceWith(fallback()), { once: true });
+  return img;
 }

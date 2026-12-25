@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatMinute, matchesFilter, normalize, phaseOf, statusLabel } from "../../frontend/js/format.js";
+import { formatMinute, initials, matchesFilter, normalize, phaseOf, readableTextColor, statusLabel, teamColor } from "../../frontend/js/format.js";
 import { applyBatch, classifyBatch, filterBlocks, sectionsForTab, stateFromSnapshot, tabCounts } from "../../frontend/js/state.js";
 
 const team = (name) => ({ name, code: null });
@@ -124,4 +124,17 @@ test("unlinked named cancellation strikes through an anonymous goal of that team
     { type: "goal_cancelled", cancels: null, match_id: "a", side: "home", minute: 33, added_time: null, player: "Mueller" },
   ] });
   assert.equal(state.recentGoals.find((g) => g.id === "anon").cancelled, true);
+});
+
+test("crest fallback: initials and readable badge colours", () => {
+  assert.equal(initials("Borussia Dortmund"), "BD");
+  assert.equal(initials("FC Bayern München"), "BM");
+  assert.equal(initials("Arsenal"), "ARS");
+  assert.equal(initials("1. FC Köln"), "KÖL");
+  assert.equal(initials("Brighton & Hove Albion"), "BHA");
+  assert.equal(teamColor({ name: "X", color: "#DC052D" }), "#dc052d");
+  assert.match(teamColor({ name: "Unbekannt FC", color: null }), /^#[0-9a-f]{6}$/);
+  assert.equal(teamColor({ name: "Same" }), teamColor({ name: "Same" }));
+  assert.equal(readableTextColor("#fde100"), "#111827"); // yellow -> dark text
+  assert.equal(readableTextColor("#004170"), "#ffffff"); // navy -> white text
 });

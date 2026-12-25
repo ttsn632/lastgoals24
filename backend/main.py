@@ -29,17 +29,24 @@ from backend.models import ChangeBatch, Layout, Match, MatchEvent
 from backend.ordering import sort_matches
 from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
+from backend.providers.api_football import LOGO_HOSTS
 from backend.store import MatchStore
 
 logger = logging.getLogger("lastgoals24")
 
 SSE_RETRY_MS = 3000
 
-CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; "
-    "frame-ancestors 'none'; object-src 'none'"
-)
+
+def content_security_policy(*, allow_team_logos: bool) -> str:
+    """The page's CSP. Crest images may come from API-Football's image host only."""
+    img_src = "'self' data:"
+    if allow_team_logos:
+        img_src += "".join(f" https://{host}" for host in sorted(LOGO_HOSTS))
+    return (
+        f"default-src 'self'; script-src 'self'; style-src 'self'; img-src {img_src}; "
+        "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'; object-src 'none'"
+    )
 
 
 API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
@@ -156,13 +163,15 @@ def create_app(
             max_age=600,
         )
 
+    csp = content_security_policy(allow_team_logos=settings.show_team_logos)
+
     @app.middleware("http")
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
         if request.url.path not in API_DOCS_PATHS:  # Swagger UI loads from a CDN
-            response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+            response.headers.setdefault("Content-Security-Policy", csp)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         if request.url.path.startswith("/api/"):

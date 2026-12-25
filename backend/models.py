@@ -86,11 +86,20 @@ class Score(Frozen):
 
 
 class Team(Frozen):
-    """A team. We never ship club logos, only the name (and optionally a code)."""
+    """A team: name plus optional crest URL and club colour.
+
+    Crests are never stored or proxied by us: `logo` is the provider's own image
+    URL, which the browser loads directly (hotlink), and only while
+    `SHOW_TEAM_LOGOS` is on.
+    """
 
     name: str
     code: str | None = None
     """Short code such as "FCB", if the provider has one."""
+    logo: str | None = None
+    """Crest image URL from the data provider (https, allowed hosts only)."""
+    color: str | None = None
+    """Club colour as hex (e.g. "#dc052d"), for the initials badge fallback."""
 
 
 class Goal(Frozen):

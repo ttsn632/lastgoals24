@@ -23,6 +23,7 @@ import logging
 import time as time_module
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -57,6 +58,9 @@ STATUS_MAP: dict[str, MatchStatus] = {
 
 MAX_IDS_PER_REQUEST = 20
 
+LOGO_HOSTS = frozenset({"media.api-sports.io"})
+"""Image hosts the crest URLs may point to (also allowed in the page's CSP)."""
+
 
 class ApiFootballProvider(MatchProvider):
     """Fetches the followed leagues from API-Football. See module docstring."""
@@ -70,6 +74,7 @@ class ApiFootballProvider(MatchProvider):
         base_url: str,
         timezone: str,
         fixtures_refresh_seconds: float = 600,
+        include_logos: bool = True,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self._client = client or httpx.AsyncClient(
@@ -78,6 +83,7 @@ class ApiFootballProvider(MatchProvider):
             timeout=httpx.Timeout(10.0),
         )
         self._timezone = timezone
+        self._include_logos = include_logos
         self._refresh_seconds = fixtures_refresh_seconds
         self._day_fixtures: dict[str, Match] = {}
         self._day_loaded_at: float | None = None
@@ -143,11 +149,14 @@ class ApiFootballProvider(MatchProvider):
             payload = response.json()
         except (httpx.HTTPError, ValueError) as error:
             raise ProviderError(f"API-Football request failed: {error}") from error
-        return parse_fixtures_response(payload)
+        return parse_fixtures_response(payload, include_logos=self._include_logos)
 
 
-def parse_fixtures_response(payload: dict[str, Any]) -> list[Match]:
+def parse_fixtures_response(payload: dict[str, Any], *, include_logos: bool = True) -> list[Match]:
     """Turn a `/fixtures` response into matches of the followed leagues.
+
+    Args:
+        include_logos: Keep the crest URLs (see `SHOW_TEAM_LOGOS`).
 
     Raises:
         ProviderError: if the API reports errors (e.g. rate limit, bad key).
@@ -161,7 +170,7 @@ def parse_fixtures_response(payload: dict[str, Any]) -> list[Match]:
         if league_id not in LEAGUES_BY_API_FOOTBALL_ID:
             continue
         try:
-            matches.append(map_fixture(item))
+            matches.append(map_fixture(item, include_logos=include_logos))
         except (KeyError, TypeError, ValueError) as error:
             logger.warning(
                 "Skipping malformed fixture %s: %s", (item.get("fixture") or {}).get("id"), error
@@ -169,7 +178,7 @@ def parse_fixtures_response(payload: dict[str, Any]) -> list[Match]:
     return matches
 
 
-def map_fixture(item: dict[str, Any]) -> Match:
+def map_fixture(item: dict[str, Any], *, include_logos: bool = True) -> Match:
     """Map one entry of `response` to our `Match` model."""
     fixture = item["fixture"]
     status_info = fixture["status"]
@@ -186,8 +195,8 @@ def map_fixture(item: dict[str, Any]) -> Match:
         status=status,
         minute=minute if status.phase is Phase.LIVE else None,
         added_time=added if status.phase is Phase.LIVE else None,
-        home=Team(name=item["teams"]["home"]["name"]),
-        away=Team(name=item["teams"]["away"]["name"]),
+        home=_team(item["teams"]["home"], include_logos),
+        away=_team(item["teams"]["away"], include_logos),
         score=Score(home=goals.get("home") or 0, away=goals.get("away") or 0),
         halftime_score=(
             Score(home=halftime["home"], away=halftime["away"])
@@ -197,6 +206,21 @@ def map_fixture(item: dict[str, Any]) -> Match:
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id),
     )
+
+
+def _team(raw: dict[str, Any], include_logos: bool) -> Team:
+    """Name plus crest URL. Only https URLs on API-Football's image host are kept,
+    so the browser never loads images from anywhere else."""
+    logo = raw.get("logo") if include_logos else None
+    return Team(name=raw["name"], logo=logo if is_allowed_logo_url(logo) else None)
+
+
+def is_allowed_logo_url(url: object) -> bool:
+    """True for an https URL on one of `LOGO_HOSTS`."""
+    if not isinstance(url, str):
+        return False
+    parsed = urlsplit(url)
+    return parsed.scheme == "https" and parsed.hostname in LOGO_HOSTS and not parsed.username
 
 
 def _minute(

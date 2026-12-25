@@ -29,7 +29,7 @@ from datetime import UTC, datetime, timedelta
 from backend.leagues import LEAGUES
 from backend.models import Goal, GoalKind, Match, MatchStatus, Score, Side, Team
 from backend.providers.base import MatchProvider
-from backend.providers.mock_data import SCORER_INITIALS, SCORER_SURNAMES, TEAMS
+from backend.providers.mock_data import SCORER_INITIALS, SCORER_SURNAMES, TEAM_COLORS, TEAMS
 
 FIXTURES_PER_ROUND = 4
 HALF_LENGTH = 45
@@ -306,8 +306,8 @@ class MockProvider(MatchProvider):
         fixture = MockFixture(
             id=fixture_id,
             league=league_key,
-            home=Team(name=home),
-            away=Team(name=away),
+            home=Team(name=home, color=TEAM_COLORS.get(home)),
+            away=Team(name=away, color=TEAM_COLORS.get(away)),
             kickoff=kickoff,
             first_half_added=self._rng.randint(1, 5),
             second_half_added=self._rng.randint(2, 8),

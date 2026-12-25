@@ -6,8 +6,8 @@
 //   3. Apply buffered and live `changes` batches in version order. On a gap,
 //      a server restart or a `resync` message, reload the full state.
 
-import { goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, statusLabel, phaseOf, teamHue } from "./format.js";
-import { flagIcon, shirtIcon } from "./icons.js";
+import { goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
+import { crestIcon, flagIcon } from "./icons.js";
 import { GoalSound, SOUND_CHOICES } from "./sound.js";
 import { applyBatch, classifyBatch, sectionsForTab, stateFromSnapshot, tabCounts } from "./state.js";
 
@@ -160,10 +160,22 @@ function renderTeam(team, redCards, className) {
   return h(
     "span",
     { class: `m-team ${className}`, role: "cell" },
-    shirtIcon(teamHue(team.name)),
+    crestIcon(team, () => crestBadge(team)),
     h("span", { class: "m-name", title: team.name, text: team.name }),
     cards,
   );
+}
+
+/** Fallback crest: team initials in a circle in the club colour. */
+function crestBadge(team) {
+  const color = teamColor(team);
+  return h("span", {
+    class: "crest crest-badge",
+    "aria-hidden": "true",
+    "--club": color,
+    "--club-text": readableTextColor(color),
+    text: initials(team.name),
+  });
 }
 
 function renderGoals() {

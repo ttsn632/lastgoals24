@@ -14,7 +14,10 @@ Ligen: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champion
 - **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard), „Stadion-Jubel“ oder „Stumm“. Wegen der Autoplay-Regeln der Browser gibt es beim ersten Besuch einen „Sound aktivieren“-Button.
 - **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`), Liga-Auswahl per Checkboxen.
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
-- **Rechtliches:** keine Vereinslogos, nur neutrale Trikot-Icons und selbst gezeichnete Flaggen. Impressum und Datenschutz sind Platzhalter-Dialoge, dazu ein dezenter Werbeplatzhalter (728×90 / 320×50).
+- **Vereinswappen:** klein (18 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
+- **Rechtliches:** Impressum und Datenschutz sind Platzhalter-Dialoge, dazu ein dezenter Werbeplatzhalter (728×90 / 320×50). Flaggen sind selbst gezeichnet.
+
+> **Wichtig zu den Wappen:** Vereinswappen sind geschützt. Die Anzeige ist nur für die werbefreie Phase gedacht. Sobald Werbung geschaltet oder anderweitig Geld verdient wird, müssen die Wappen abgeschaltet (`SHOW_TEAM_LOGOS=false`) oder lizenziert werden. Beim Hotlink sieht außerdem der Bildserver von API-Football die IP-Adresse der Besucher; das gehört in die Datenschutzerklärung.
 
 ## Schnellstart
 
@@ -204,7 +207,7 @@ Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server s
 
 1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
-3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com`.
+3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend und die Wappen erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
 
 Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend selbst aus, dann ist keine CORS-Einstellung nötig.
 

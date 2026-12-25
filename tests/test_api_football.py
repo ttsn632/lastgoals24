@@ -12,7 +12,7 @@ import pytest
 from backend.config import ProviderName, Settings
 from backend.models import GoalKind, MatchStatus, Score, Side
 from backend.providers import ApiFootballProvider, MockProvider, ProviderError, create_provider
-from backend.providers.api_football import parse_fixtures_response
+from backend.providers.api_football import is_allowed_logo_url, parse_fixtures_response
 
 FIXTURE = Path(__file__).parent / "fixtures" / "api_football_live.json"
 
@@ -161,3 +161,29 @@ def test_provider_selection() -> None:
     missing_key = Settings(_env_file=None, data_provider="api_football")  # type: ignore[call-arg]
     with pytest.raises(ValueError):
         missing_key.resolved_provider()
+
+
+def test_crest_urls_only_from_api_football_image_host() -> None:
+    [match] = parse_fixtures_response(payload())
+    assert match.home.logo == "https://media.api-sports.io/football/teams/157.png"
+    assert match.away.logo is None  # plain http is rejected
+
+
+def test_crests_can_be_switched_off() -> None:
+    [match] = parse_fixtures_response(payload(), include_logos=False)
+    assert match.home.logo is None and match.away.logo is None
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://media.api-sports.io/football/teams/1.png", True),
+        ("http://media.api-sports.io/football/teams/1.png", False),
+        ("https://media.api-sports.io.evil.example/1.png", False),
+        ("https://user@media.api-sports.io/1.png", False),
+        ("javascript:alert(1)", False),
+        (None, False),
+    ],
+)
+def test_is_allowed_logo_url(url: object, allowed: bool) -> None:
+    assert is_allowed_logo_url(url) is allowed

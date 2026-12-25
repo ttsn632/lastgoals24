@@ -62,6 +62,17 @@ async def test_frontend_is_served_with_security_headers(app: FastAPI) -> None:
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 
+async def test_csp_allows_crest_host_only_when_logos_are_on(app: FastAPI) -> None:
+    async with client(app) as http:
+        on = (await http.get("/")).headers["content-security-policy"]
+    settings = Settings(_env_file=None, show_team_logos=False)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
+    async with client(application) as http:
+        off = (await http.get("/")).headers["content-security-policy"]
+    assert "img-src 'self' data: https://media.api-sports.io;" in on
+    assert "media.api-sports.io" not in off
+
+
 async def test_health(app: FastAPI) -> None:
     async with client(app) as http:
         data = (await http.get("/api/health")).json()

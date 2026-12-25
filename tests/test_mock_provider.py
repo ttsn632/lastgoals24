@@ -120,3 +120,10 @@ def test_force_goal_scores_in_a_running_match() -> None:
 def test_force_goal_without_running_match_returns_none() -> None:
     provider = MockProvider(seed=2, clock=lambda: NOW)
     assert provider.force_goal("does-not-exist") is None
+
+
+def test_mock_teams_have_club_colours_for_the_crest_badge() -> None:
+    for match in MockProvider(seed=8, clock=lambda: NOW).snapshot():
+        for team in (match.home, match.away):
+            assert team.color is not None and team.color.startswith("#")
+            assert team.logo is None  # mock mode never hotlinks crests

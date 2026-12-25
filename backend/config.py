@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     enable_dev_endpoints: bool = False
     """Allow `POST /api/dev/goal` (mock mode only). Off unless set explicitly."""
 
+    show_team_logos: bool = True
+    """Show club crests (hotlinked from the data provider). Switch off, or license
+    them, as soon as the site shows ads or earns money."""
+
     finished_visible_minutes: float = Field(default=15, ge=0)
     """How long a finished match stays in the bottom "Beendet" section."""
     cors_origins: str = ""

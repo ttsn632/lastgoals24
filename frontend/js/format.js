@@ -74,3 +74,41 @@ const GOAL_KIND = { penalty: "Elfmeter", own_goal: "Eigentor" };
 export function goalKindLabel(kind) {
   return GOAL_KIND[kind] ? `(${GOAL_KIND[kind]})` : "";
 }
+
+const NAME_NOISE = new Set(["FC", "SC", "AC", "AS", "SV", "VfB", "VfL", "RC", "SSC", "OGC", "AFC", "AJ", "TSG", "FSV", "SpVgg", "LOSC", "CP"]);
+
+/** Up to three letters for the crest fallback: "Borussia Dortmund" -> "BD", "Arsenal" -> "ARS". */
+export function initials(name) {
+  const words = name
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w && !/^\d+$/.test(w) && !NAME_NOISE.has(w));
+  if (words.length === 0) return name.replace(/[^\p{L}]/gu, "").slice(0, 3).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return words.slice(0, 3).map((w) => w[0]).join("").toUpperCase();
+}
+
+/** Club colour as hex: the provider's colour, or a stable colour derived from the name. */
+export function teamColor(team) {
+  if (team.color && /^#[0-9a-f]{6}$/i.test(team.color)) return team.color.toLowerCase();
+  return hslToHex(teamHue(team.name), 55, 42);
+}
+
+/** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
+export function readableTextColor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.4 ? "#111827" : "#ffffff";
+}
+
+function hslToHex(h, s, l) {
+  const sat = s / 100;
+  const light = l / 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = sat * Math.min(light, 1 - light);
+  const f = (n) => light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return `#${[0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("")}`;
+}

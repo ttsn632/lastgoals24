@@ -12,8 +12,8 @@
       },
       "league": {"id": 78, "name": "Bundesliga"},
       "teams": {
-        "home": {"id": 157, "name": "Bayern München"},
-        "away": {"id": 165, "name": "Borussia Dortmund"}
+        "home": {"id": 157, "name": "Bayern München", "logo": "https://media.api-sports.io/football/teams/157.png"},
+        "away": {"id": 165, "name": "Borussia Dortmund", "logo": "http://media.api-sports.io/football/teams/165.png"}
       },
       "goals": {"home": 2, "away": 1},
       "score": {"halftime": {"home": 1, "away": 0}},

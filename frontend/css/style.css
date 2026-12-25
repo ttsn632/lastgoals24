@@ -159,8 +159,13 @@ button, input, select { font: inherit; color: inherit; }
 
 .m-ht { color: var(--muted); font-size: var(--font-size-tiny); text-align: center; white-space: nowrap; }
 
-.shirt { width: 14px; height: 14px; flex: none; fill: hsl(var(--hue) 55% 48%); stroke: rgba(0, 0, 0, 0.2); stroke-width: 0.8; }
-html[data-theme="dark"] .shirt { fill: hsl(var(--hue) 50% 58%); }
+.crest { width: var(--crest-size); height: var(--crest-size); flex: none; object-fit: contain; }
+.crest-badge {
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--club); color: var(--club-text);
+  font-size: var(--crest-font); font-weight: 800; letter-spacing: -0.3px; line-height: 1;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
 
 .rc { display: inline-block; width: 8px; height: 11px; background: var(--red-card); border-radius: 2px; flex: none; }
 .rc-n { font-size: var(--font-size-tiny); color: var(--red-card); font-weight: 700; }
@@ -259,28 +264,18 @@ html[data-theme="dark"] .shirt { fill: hsl(var(--hue) 50% 58%); }
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { flex: 1 0 auto; padding: 7px 8px; }
 
+  /* One line per match: [minute or kickoff] [home + crest] [score] [crest + away] */
   .match {
-    grid-template-columns: 50px minmax(0, 1fr) 30px 42px;
-    grid-template-areas: "ko home sh ht" "st away sa ht";
-    padding: 6px 0;
-    row-gap: 3px;
+    grid-template-columns: 40px minmax(0, 1fr) 52px minmax(0, 1fr);
+    grid-template-areas: "time home score away";
+    min-height: 44px;
   }
-  .m-kickoff { grid-area: ko; padding: 0 10px; }
-  .m-status { grid-area: st; padding: 0 10px; }
-  .m-ht { grid-area: ht; }
-  .m-home { grid-area: home; flex-direction: row; text-align: left; padding: 0 6px; }
-  .m-away { grid-area: away; padding: 0 6px; }
-  .m-score { display: contents; }
-  .m-score .sep { display: none; }
-  .m-score .sh, .m-score .sa {
-    text-align: center; font-weight: 700; padding: 1px 0; border-radius: var(--radius-score);
-    background: var(--score-bg); color: var(--score-text);
-  }
-  .m-score .sh { grid-area: sh; }
-  .m-score .sa { grid-area: sa; }
-  .match.is-live .m-score .sh, .match.is-live .m-score .sa { background: var(--score-live-bg); color: var(--score-live-text); }
-  .match.is-upcoming .m-score .sh, .match.is-upcoming .m-score .sa { background: transparent; color: var(--score-upcoming-text); }
-  .match.flash .m-score .sh, .match.flash .m-score .sa { animation: flash-score 0.6s step-end 6; }
+  .m-kickoff, .m-status { grid-area: time; padding: 0 0 0 8px; font-size: var(--font-size-tiny); }
+  .match:not(.is-upcoming) .m-kickoff, .match.is-upcoming .m-status { display: none; }
+  .m-ht { display: none; }
+  .m-home { grid-area: home; padding: 0 6px 0 4px; }
+  .m-away { grid-area: away; padding: 0 4px 0 6px; }
+  .m-score { grid-area: score; min-width: 0; padding: 4px 6px; font-size: var(--font-size-mobile); }
 
   /* Last goals become a bottom sheet dialog, opened from the floating button. */
   .goals, .layout[data-dock] .goals {

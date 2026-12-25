@@ -25,5 +25,6 @@ def create_provider(settings: Settings) -> MatchProvider:
             base_url=settings.api_football_base_url,
             timezone=settings.timezone,
             fixtures_refresh_seconds=settings.api_football_fixtures_refresh_seconds,
+            include_logos=settings.show_team_logos,
         )
     return MockProvider(seed=settings.mock_seed, speed=settings.mock_speed)

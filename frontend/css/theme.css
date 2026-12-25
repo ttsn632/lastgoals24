@@ -39,6 +39,10 @@
   --font-size-heading: 16px;
   --line-height: 1.4;
 
+  /* Club crest (image or initials badge) */
+  --crest-size: 18px;
+  --crest-font: 7.5px;
+
   /* Radii */
   --radius-card: 12px;      /* ticker card, modals, ad placeholder */
   --radius-goals: 14px;     /* "Letzte Tore" card */
