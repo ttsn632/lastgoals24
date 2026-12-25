@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
 from backend.leagues import League
 
@@ -133,6 +134,7 @@ class TimelineEvent(Frozen):
     """One entry of a match's timeline, as reported by the provider.
 
     Names the provider does not have are None and simply left out by the frontend.
+    Fields that are None or False are left out of the JSON.
     """
 
     kind: TimelineKind
@@ -151,6 +153,14 @@ class TimelineEvent(Frozen):
     """VAR only: the decision as the provider words it, e.g. "Goal cancelled"."""
     cancelled: bool = False
     """Goals only: later taken back by VAR (the VAR entry follows)."""
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        return {
+            key: value
+            for key, value in handler(self).items()
+            if value is not None and value is not False
+        }
 
 
 class Match(Frozen):
@@ -180,6 +190,16 @@ class Match(Frozen):
     def phase(self) -> Phase:
         """Coarse phase derived from `status`."""
         return self.status.phase
+
+    @property
+    def events_missing(self) -> bool:
+        """True when the timeline is empty although the match must have, or may have had, events.
+
+        Mirrored by `eventsMissing` in the frontend.
+        """
+        return not self.timeline and (
+            self.phase is Phase.FINISHED or (self.phase is Phase.LIVE and self.score != Score())
+        )
 
 
 class EventType(StrEnum):

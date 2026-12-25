@@ -17,13 +17,17 @@ from backend.leagues import TOP_LEAGUES_BY_KEY, League, sorted_leagues
 from backend.models import ChangeBatch, EventType, Layout, Match, MatchEvent, Phase
 from backend.ordering import FINISHED_VISIBLE_FOR, build_layout
 
+GOAL_BUFFER_SIZE = 200
+"""Goals kept across all leagues. Much larger than what the "Letzte Tore" box shows,
+because browsers filter by league before they cut the list to `RECENT_GOALS_LIMIT`."""
+
 
 class MatchStore:
     """Holds the latest snapshot and turns new snapshots into change batches."""
 
     def __init__(
         self,
-        recent_goals_limit: int = 10,
+        goal_buffer_size: int = GOAL_BUFFER_SIZE,
         finished_visible_for: timedelta = FINISHED_VISIBLE_FOR,
     ) -> None:
         self.stream_id: str = secrets.token_hex(6)
@@ -31,7 +35,7 @@ class MatchStore:
         self.version: int = 0
         """Increases by one for every poll that changed anything."""
         self.matches: dict[str, Match] = {}
-        self.recent_goals: deque[MatchEvent] = deque(maxlen=recent_goals_limit)
+        self.recent_goals: deque[MatchEvent] = deque(maxlen=goal_buffer_size)
         """Newest goal last. Goals taken back stay in, flagged `cancelled`."""
         self.finished_at: dict[str, datetime] = {}
         """Match id -> when the diff engine saw the final whistle."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -136,6 +137,25 @@ def test_var_cancellation_removes_the_named_goal_not_the_newest() -> None:
     assert [(g.minute, g.scorer) for g in match.goals] == [(21, "B")]
 
 
+@pytest.mark.parametrize("detail", ["Goal cancelled", "Goal Disallowed - offside"])
+def test_goal_taken_back_by_var_is_gone_and_struck_through(detail: str) -> None:
+    data = payload()
+    fixture = data["response"][0]
+    home = fixture["teams"]["home"]["id"]
+    fixture["events"] = [
+        _event(20, home, "A", "Goal", "Normal Goal"),
+        _event(21, home, "A", "Var", detail),
+        _event(50, home, "B", "Goal", "Normal Goal"),
+    ]
+    match = first(parse_fixtures_response(data))
+    assert [goal.scorer for goal in match.goals] == ["B"]
+    assert [(e.kind, e.cancelled) for e in match.timeline] == [
+        (TimelineKind.GOAL, True),
+        (TimelineKind.VAR, False),
+        (TimelineKind.GOAL, False),
+    ]
+
+
 def test_var_cancellation_without_player_takes_the_latest_earlier_goal() -> None:
     data = payload()
     fixture = data["response"][0]
@@ -224,6 +244,78 @@ async def test_day_refresh_keeps_event_data_of_matches_finished_via_ids() -> Non
     assert refreshed.goals == finished.goals and len(refreshed.goals) == 3
     assert refreshed.timeline == finished.timeline and len(refreshed.timeline) == 7
     await provider.aclose()
+
+
+class FakeApi:
+    """A provider on a fake API: a day list per date, a live list and `ids=` answers."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+        self.day: dict[str, list[dict[str, Any]]] = {}
+        self.live: list[dict[str, Any]] = []
+        self.by_id: list[dict[str, Any]] = []
+        self.id_requests: list[str] = []
+        self.provider = ApiFootballProvider(
+            api_key="k",
+            base_url="https://api.test",
+            timezone="Europe/Berlin",
+            fixtures_refresh_seconds=0,
+            client=httpx.AsyncClient(
+                base_url="https://api.test", transport=httpx.MockTransport(self._answer)
+            ),
+            clock=lambda: self.now,
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if "ids" in params:
+            self.id_requests.append(params["ids"])
+            return httpx.Response(200, json={"response": self.by_id})
+        items = self.live if "live" in params else self.day.get(params["date"], [])
+        return httpx.Response(200, json={"response": items})
+
+
+def _fixture(status: str, *, events: bool) -> dict[str, Any]:
+    [item] = bundesliga_only()["response"]
+    item["fixture"]["status"] = {"short": status, "elapsed": 90, "extra": None}
+    if not events:
+        del item["events"]
+    return item  # type: ignore[no-any-return]
+
+
+async def test_match_finished_around_midnight_stays_for_15_minutes() -> None:
+    api = FakeApi(datetime(2026, 12, 25, 22, 50, tzinfo=UTC))  # 23:50 in Berlin
+    api.day["2026-12-25"] = api.live = [_fixture("2H", events=True)]
+    await api.provider.fetch_matches()
+    api.now += timedelta(minutes=5)
+    api.live, api.by_id = [], [_fixture("FT", events=True)]
+    [finished] = await api.provider.fetch_matches()
+    assert finished.status is MatchStatus.FINISHED
+    api.now += timedelta(minutes=14)  # 00:09, today's list no longer has the match
+    assert await api.provider.fetch_matches() == [finished]
+    api.now += timedelta(minutes=1)
+    assert await api.provider.fetch_matches() == []
+    await api.provider.aclose()
+
+
+async def test_events_are_loaded_at_most_once_per_match_and_day() -> None:
+    api = FakeApi(datetime(2026, 12, 25, 17, 0, tzinfo=UTC))
+    day_item = _fixture("FT", events=False)
+    api.day = {"2026-12-25": [day_item], "2026-12-26": [day_item]}
+    [match] = await api.provider.fetch_matches()
+    assert match.events_missing
+    assert await api.provider.load_events(match.id) is None  # the API has no events yet
+    api.by_id = [_fixture("FT", events=True)]
+    assert await api.provider.load_events(match.id) is None
+    assert api.id_requests == ["1001"]
+    api.now += timedelta(days=1)
+    await api.provider.fetch_matches()
+    loaded = await api.provider.load_events(match.id)
+    assert loaded is not None and len(loaded.timeline) == 7
+    assert loaded.red_cards == Score(home=0, away=1)
+    assert api.id_requests == ["1001", "1001"]
+    assert await api.provider.fetch_matches() == [loaded]  # kept over a day refresh
+    await api.provider.aclose()
 
 
 def test_provider_selection() -> None:

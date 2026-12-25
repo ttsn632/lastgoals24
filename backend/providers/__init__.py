@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from backend.config import ProviderName, Settings
 from backend.providers.api_football import ApiFootballProvider
 from backend.providers.base import MatchProvider, ProviderError
@@ -27,5 +29,6 @@ def create_provider(settings: Settings) -> MatchProvider:
             fixtures_refresh_seconds=settings.api_football_fixtures_refresh_seconds,
             include_logos=settings.show_team_logos,
             include_league_logos=settings.show_league_logos,
+            finished_visible_for=timedelta(minutes=settings.finished_visible_minutes),
         )
     return MockProvider(seed=settings.mock_seed, speed=settings.mock_speed)

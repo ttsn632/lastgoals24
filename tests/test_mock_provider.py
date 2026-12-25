@@ -177,7 +177,21 @@ def test_mock_timeline_matches_the_score_and_has_yellow_cards_and_substitutions(
 
 
 def test_mock_timeline_extras_do_not_change_the_seeded_plan() -> None:
-    """Yellow cards etc. use their own generator: scores stay as before for a seed."""
-    a = MockProvider(seed=42, clock=lambda: NOW).snapshot()
-    b = MockProvider(seed=42, clock=lambda: NOW).snapshot()
-    assert [m.timeline for m in a] == [m.timeline for m in b]
+    """Yellow cards etc. use their own generator: the plan is the same without them."""
+
+    class WithoutExtras(MockProvider):
+        def _plan_timeline_extras(self, fixture: MockFixture) -> None:
+            pass
+
+    clock = FakeClock()
+    full = MockProvider(seed=42, clock=clock)
+    plain = WithoutExtras(seed=42, clock=clock)
+    timelines_differ = False
+    for _ in range(24):
+        with_extras, without = full.snapshot(), plain.snapshot()
+        timelines_differ |= with_extras != without
+        assert [m.model_copy(update={"timeline": ()}) for m in with_extras] == [
+            m.model_copy(update={"timeline": ()}) for m in without
+        ]
+        clock.advance(minutes=10)
+    assert timelines_differ

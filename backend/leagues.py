@@ -151,15 +151,10 @@ TOP_LEAGUES: tuple[League, ...] = (
     ),
 )
 
-LEAGUES = TOP_LEAGUES
-"""Backwards-compatible name for the top leagues."""
-
 TOP_LEAGUES_BY_KEY: dict[str, League] = {league.key: league for league in TOP_LEAGUES}
 TOP_LEAGUES_BY_API_FOOTBALL_ID: dict[int, League] = {
     league.api_football_id: league for league in TOP_LEAGUES if league.api_football_id is not None
 }
-LEAGUES_BY_KEY = TOP_LEAGUES_BY_KEY
-LEAGUES_BY_API_FOOTBALL_ID = TOP_LEAGUES_BY_API_FOOTBALL_ID
 
 DYNAMIC_PALETTE: tuple[str, ...] = (
     "#2f5f8f",  # steel blue

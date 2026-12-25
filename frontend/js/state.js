@@ -20,7 +20,8 @@ export function stateFromSnapshot(snapshot) {
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
     recentGoalsLimit: snapshot.recent_goals_limit,
-    recentGoals: snapshot.recent_goals.slice(0, snapshot.recent_goals_limit),
+    goalBufferSize: snapshot.goal_buffer_size,
+    recentGoals: [...snapshot.recent_goals],
   };
 }
 
@@ -56,8 +57,13 @@ export function applyBatch(state, batch) {
       if (target) target.cancelled = true;
     }
   }
-  state.recentGoals.length = Math.min(state.recentGoals.length, state.recentGoalsLimit);
+  state.recentGoals.length = Math.min(state.recentGoals.length, state.goalBufferSize);
   return freshGoals;
+}
+
+/** Goals for the "Letzte Tore" box: newest first, league filter first, then the display limit. */
+export function shownGoals(state, leagues = null) {
+  return state.recentGoals.filter((g) => !leagues || leagues.has(g.league)).slice(0, state.recentGoalsLimit);
 }
 
 /**
@@ -136,8 +142,7 @@ export function tabCounts(state, { query = "", leagues = null } = {}) {
 // --- League filter --------------------------------------------------------------
 //
 // filter = { hiddenTop: Set of top league keys switched off,
-//            topOnly: bool ("Nur Top-Ligen", default off = all matches),
-//            hiddenCountries: Set of country names switched off (non-top leagues) }
+//            topOnly: bool ("Nur Top-Ligen", default off = all matches) }
 
 /** A stand-in for a league the client does not know (never expected, but safe). */
 export function unknownLeague(key) {
@@ -145,9 +150,9 @@ export function unknownLeague(key) {
 }
 
 /** Is a league shown under the current filter? */
-export function leagueVisible(league, { hiddenTop = new Set(), topOnly = false, hiddenCountries = new Set() } = {}) {
+export function leagueVisible(league, { hiddenTop = new Set(), topOnly = false } = {}) {
   if (league.top) return !hiddenTop.has(league.key);
-  return !topOnly && !hiddenCountries.has(league.country ?? "");
+  return !topOnly;
 }
 
 /** Keys of all leagues (known ones and those of current matches) shown under `filter`. */
@@ -161,30 +166,4 @@ export function visibleLeagueKeys(state, filter) {
     if (!state.leagues.has(match.league)) check(unknownLeague(match.league));
   }
   return keys;
-}
-
-/**
- * Non-top leagues that have matches, grouped by country for the filter.
- * Returns [{ country, label, flag, leagues: [league], matches: n }] sorted by label.
- * `label(league)` gives the display name of a league's country.
- */
-export function countryGroups(state, label = (league) => league.country) {
-  const counts = new Map();
-  for (const match of state.matches.values()) counts.set(match.league, (counts.get(match.league) ?? 0) + 1);
-  const groups = new Map();
-  for (const [key, n] of counts) {
-    const league = state.leagues.get(key) ?? unknownLeague(key);
-    if (league.top) continue;
-    const country = league.country ?? "";
-    let group = groups.get(country);
-    if (!group) {
-      group = { country, label: label(league), flag: league.flag, leagues: [], matches: 0 };
-      groups.set(country, group);
-    }
-    group.leagues.push(league);
-    group.matches += n;
-  }
-  const result = [...groups.values()];
-  for (const group of result) group.leagues.sort((a, b) => a.name.localeCompare(b.name, "de"));
-  return result.sort((a, b) => a.label.localeCompare(b.label, "de"));
 }

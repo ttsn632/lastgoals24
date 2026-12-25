@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import mimetypes
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,12 +26,12 @@ from pydantic import BaseModel
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
 from backend.leagues import League
-from backend.models import ChangeBatch, Layout, Match, MatchEvent
+from backend.models import ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
 from backend.ordering import sort_matches
 from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
 from backend.providers.api_football import LOGO_HOSTS
-from backend.store import MatchStore
+from backend.store import GOAL_BUFFER_SIZE, MatchStore
 
 logger = logging.getLogger("lastgoals24")
 
@@ -52,9 +52,6 @@ def content_security_policy(*, allow_team_logos: bool) -> str:
 
 API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
-# Not known to every Python version's mimetypes table.
-mimetypes.add_type("application/manifest+json", ".webmanifest")
-
 
 class MatchesResponse(BaseModel):
     """Full state for a fresh page load."""
@@ -69,9 +66,11 @@ class MatchesResponse(BaseModel):
     layout: Layout
     """Display order: sections and league blocks of match ids."""
     recent_goals: list[MatchEvent]
-    """Newest first."""
+    """The whole goal buffer, all leagues, newest first."""
     recent_goals_limit: int
-    """How many goals the "Letzte Tore" box keeps."""
+    """How many goals the "Letzte Tore" box shows, after the league filter."""
+    goal_buffer_size: int
+    """How many goals server and client keep."""
 
 
 class HealthResponse(BaseModel):
@@ -120,7 +119,6 @@ def create_app(
     settings = settings or get_settings()
     provider = provider or create_provider(settings)
     store = MatchStore(
-        recent_goals_limit=settings.recent_goals_limit,
         finished_visible_for=timedelta(minutes=settings.finished_visible_minutes),
     )
     broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
@@ -158,6 +156,7 @@ def create_app(
     app = FastAPI(title="Lastgoals24", version="0.1.0", lifespan=lifespan)
     app.state.lastgoals = state
 
+    app.add_middleware(GZipMiddleware, compresslevel=5)  # leaves the SSE stream alone
     if settings.cors_origin_list():
         # Only needed when the static frontend is hosted on another domain.
         app.add_middleware(
@@ -198,7 +197,20 @@ def create_app(
             layout=store.layout,
             recent_goals=list(reversed(store.recent_goals)),
             recent_goals_limit=settings.recent_goals_limit,
+            goal_buffer_size=GOAL_BUFFER_SIZE,
         )
+
+    @app.get("/api/matches/{match_id}/timeline")
+    async def get_timeline(match_id: str) -> list[TimelineEvent]:
+        """Timeline of one match; loads missing events from the provider first."""
+        try:
+            timeline = await state.poller.load_timeline(match_id)
+        except ProviderError as error:
+            logger.warning("Loading events of %s failed: %s", match_id, error)
+            raise HTTPException(status_code=502, detail="Events could not be loaded") from error
+        if timeline is None:
+            raise HTTPException(status_code=404, detail="Unknown match")
+        return list(timeline)
 
     @app.get("/api/stream", response_class=EventSourceResponse)
     async def stream(

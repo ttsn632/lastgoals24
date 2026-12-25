@@ -26,6 +26,17 @@ class MatchProvider(ABC):
             ProviderError: if the data could not be fetched.
         """
 
+    async def load_events(self, match_id: str) -> Match | None:
+        """Fetch the events of one match that came without any.
+
+        Returns the match including its events, or None when there is nothing to
+        load. Default: None, the snapshots already carry every event.
+
+        Raises:
+            ProviderError: if the data could not be fetched.
+        """
+        return None
+
     def leagues(self) -> Mapping[str, League]:
         """Every league the matches returned so far may refer to, by key.
 

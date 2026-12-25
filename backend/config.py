@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     """Comma-separated origins allowed to call the API from another domain,
     e.g. "https://lastgoals24.com,https://www.lastgoals24.com". Empty = same origin only."""
     recent_goals_limit: int = Field(default=10, ge=1, le=50)
+    """How many goals the "Letzte Tore" box shows, after the league filter."""
     sse_replay_buffer: int = Field(default=200, ge=0)
     frontend_dir: Path = PROJECT_ROOT / "frontend"
 

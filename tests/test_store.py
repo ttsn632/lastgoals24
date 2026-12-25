@@ -27,11 +27,26 @@ def test_unchanged_snapshot_returns_none() -> None:
 
 
 def test_goals_are_kept_newest_last_and_limited() -> None:
-    store = MatchStore(recent_goals_limit=2)
+    store = MatchStore(goal_buffer_size=2)
     store.apply([make_match()], NOW)
     for home in range(1, 4):
         store.apply([make_match(minute=30 + home, score=Score(home=home))], NOW)
     assert [goal.score.home for goal in store.recent_goals] == [2, 3]
+
+
+def test_var_finds_a_goal_behind_many_goals_of_other_leagues() -> None:
+    store = MatchStore()
+    others = [make_match(id=f"o{i}", league="pl") for i in range(60)]
+    store.apply([make_match(), *others], NOW)
+    batch = store.apply([make_match(minute=31, score=Score(home=1)), *others], NOW)
+    assert batch is not None
+    goal_id = batch.events[0].id
+    scored = [other.model_copy(update={"score": Score(home=1)}) for other in others]
+    store.apply([make_match(minute=32, score=Score(home=1)), *scored], NOW)
+    batch = store.apply([make_match(minute=33), *scored], NOW)
+    assert batch is not None
+    assert [event.cancels for event in batch.events] == [goal_id]
+    assert [goal.id for goal in store.recent_goals if goal.cancelled] == [goal_id]
 
 
 def test_cancelled_goal_is_flagged_and_linked() -> None:
@@ -118,7 +133,7 @@ def test_reinstated_goal_gets_a_new_id() -> None:
 
 
 def test_var_cancel_of_goal_no_longer_in_feed_leaves_valid_goals_alone() -> None:
-    store = MatchStore(recent_goals_limit=1)
+    store = MatchStore(goal_buffer_size=1)
     goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
     goal_b = Goal(side=Side.HOME, minute=21, scorer="B")
     store.apply([make_match(minute=19)], NOW)

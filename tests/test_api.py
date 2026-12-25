@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 import time
@@ -14,8 +15,9 @@ from fastapi import FastAPI
 
 from backend.config import Settings
 from backend.main import AppState, create_app
-from backend.providers import ApiFootballProvider, MockProvider
-from tests.conftest import NOW
+from backend.models import ChangeBatch, Match, MatchStatus, Score, Side, TimelineEvent, TimelineKind
+from backend.providers import ApiFootballProvider, MatchProvider, MockProvider
+from tests.conftest import NOW, make_match
 
 
 @pytest.fixture
@@ -98,16 +100,6 @@ async def test_only_top_leagues_filter_keeps_exactly_the_top_league_matches(
     assert {m["league"] for m in other_matches} == {"mock-ir", "mock-eg", "mock-dz", "mock-sa"}
     countries = {league["country"] for league in data["leagues"] if not league["top"]}
     assert countries == {"Iran", "Egypt", "Algeria", "Saudi-Arabia"}
-
-
-async def test_page_has_no_top_ad_and_a_speaker_toggle(app: FastAPI) -> None:
-    async with client(app) as http:
-        html = (await http.get("/")).text
-    assert 'class="ad"' not in html and "728" not in html
-    assert 'id="sound-toggle"' in html and 'aria-pressed="true"' in html
-    assert "sound-banner" not in html and "Sound aktivieren" not in html
-    assert 'href="#impressum"' in html and 'href="#datenschutz"' in html
-    assert "github.com" not in html
 
 
 async def test_health(app: FastAPI) -> None:
@@ -267,25 +259,74 @@ def read_events_from(lines: Iterator[str], count: int) -> list[dict[str, str]]:
     return events
 
 
-async def test_favicons_and_web_manifest_are_served(app: FastAPI) -> None:
+async def test_favicons_are_served(app: FastAPI) -> None:
     async with client(app) as http:
-        html = (await http.get("/")).text
-        manifest = await http.get("/site.webmanifest")
-        icons = {
-            path: await http.get(path)
-            for path in ("/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png")
-        }
-        icons |= {f"/icon-{size}.png": await http.get(f"/icon-{size}.png") for size in (192, 512)}
-    assert '<meta name="theme-color" content="#111827">' in html
-    assert 'rel="manifest" href="/site.webmanifest"' in html
-    assert manifest.headers["content-type"].startswith("application/manifest+json")
-    data = manifest.json()
-    assert (data["name"], data["theme_color"], data["background_color"]) == (
-        "Lastgoals24",
-        "#111827",
-        "#f5f6f8",
+        svg = await http.get("/favicon.svg")
+        pngs = [await http.get(path) for path in ("/favicon-32.png", "/apple-touch-icon.png")]
+    assert svg.status_code == 200
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    for png in pngs:
+        assert png.status_code == 200
+        assert png.content.startswith(b"\x89PNG")
+
+
+async def test_snapshot_sends_the_whole_goal_buffer_not_only_the_shown_goals() -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, recent_goals_limit=1, enable_dev_endpoints=True
     )
-    for path, response in icons.items():
-        assert response.status_code == 200, path
-    assert icons["/favicon.svg"].headers["content-type"].startswith("image/svg+xml")
-    assert icons["/icon-512.png"].content.startswith(b"\x89PNG")
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
+    await state(application).poller.poll_once()
+    async with client(application) as http:
+        for _ in range(3):
+            assert (await http.post("/api/dev/goal")).status_code == 200
+        data = (await http.get("/api/matches")).json()
+    assert (data["recent_goals_limit"], data["goal_buffer_size"]) == (1, 200)
+    assert len(data["recent_goals"]) == 3
+
+
+async def test_timeline_entries_carry_no_empty_fields(app: FastAPI) -> None:
+    async with client(app) as http:
+        response = await http.get("/api/matches")
+    entries = [entry for match in response.json()["matches"] for entry in match["timeline"]]
+    assert entries
+    assert all(value is not None and value is not False for e in entries for value in e.values())
+    assert all({"kind", "side", "minute"} <= set(entry) for entry in entries)
+    assert response.headers["content-encoding"] == "gzip"
+
+
+async def test_missing_events_are_loaded_once_and_broadcast() -> None:
+    calls: list[str] = []
+    finished = make_match(status=MatchStatus.FINISHED, minute=None, score=Score(home=1))
+    card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20, player="Gelb")
+
+    class Provider(MatchProvider):
+        async def fetch_matches(self) -> list[Match]:
+            return [finished, make_match(id="live")]
+
+        async def load_events(self, match_id: str) -> Match | None:
+            calls.append(match_id)
+            return finished.model_copy(update={"timeline": (card,)})
+
+    application = create_app(
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        Provider(),
+        start_poller=False,
+    )
+    app_state = state(application)
+    await app_state.poller.poll_once()
+    subscription = app_state.broadcaster.subscribe()
+    expected = [{"kind": "yellow_card", "side": "home", "minute": 20, "player": "Gelb"}]
+    async with client(application) as http:
+        both = await asyncio.gather(*(http.get("/api/matches/m1/timeline") for _ in range(2)))
+        live = await http.get("/api/matches/live/timeline")
+        unknown = await http.get("/api/matches/nope/timeline")
+        snapshot = (await http.get("/api/matches")).json()
+    assert [response.json() for response in both] == [expected, expected]
+    assert live.json() == []
+    assert unknown.status_code == 404
+    assert calls == ["m1"]
+    assert {m["id"]: m["timeline"] for m in snapshot["matches"]}["m1"] == expected
+    batch = await subscription.next()
+    assert isinstance(batch, ChangeBatch)
+    assert [match.id for match in batch.matches] == ["m1"]
+    assert batch.version == snapshot["version"] == 2

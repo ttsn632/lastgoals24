@@ -6,10 +6,10 @@
 //   3. Apply buffered and live `changes` batches in version order. On a gap,
 //      a server restart or a `resync` message, reload the full state.
 
-import { countryLabel, describeTimelineEvent, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
+import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
 import { crestIcon, flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
 import { GoalSound, soundSettings } from "./sound.js";
-import { applyBatch, classifyBatch, countryGroups, sectionsForTab, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
+import { applyBatch, classifyBatch, sectionsForTab, shownGoals, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
 
 const FLASH_MS = 3600; // must match 6 x 0.6 s in .match.flash
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
@@ -71,16 +71,15 @@ const ui = {
   filter: {
     hiddenTop: new Set(), // top league keys switched off
     topOnly: false, // "Nur Top-Ligen"
-    hiddenCountries: new Set(), // countries (of non-top leagues) switched off
   },
   leagues: null, // Set of visible league keys, recomputed on every render
-  countriesSignature: "", // last rendered country list of the filter
   flashUntil: new Map(), // match id -> timestamp
   freshGoalIds: new Set(),
   unseenGoals: 0,
   sheetOpen: false,
   detailId: null, // match shown in the "Spielstatistik" dialog
   detailMatch: null, // the match object last rendered there
+  loadingTimeline: null, // id of the match whose missing events are being loaded
 };
 
 let state = null;
@@ -94,13 +93,14 @@ function leagueOf(key) {
   return state.leagues.get(key) ?? unknownLeague(key);
 }
 
-/** Recompute which leagues are shown (top-league checkboxes, "Nur Top-Ligen", countries). */
+/** Recompute which leagues are shown (top-league checkboxes, "Nur Top-Ligen"). */
 function updateVisibleLeagues() {
   ui.leagues = visibleLeagueKeys(state, ui.filter);
 }
 
 function renderTicker() {
   const ticker = $("ticker");
+  const focused = ticker.contains(document.activeElement) ? document.activeElement.dataset.detail : null;
   const sections = sectionsForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
   if (sections.length === 0) {
     ticker.replaceChildren(h("div", { class: "ticker-empty", text: emptyText() }));
@@ -125,6 +125,12 @@ function renderTicker() {
     }
   }
   ticker.replaceChildren(...nodes);
+  if (focused) focusScore(focused);
+}
+
+/** Focus a match's score button again after the ticker was rebuilt. */
+function focusScore(matchId) {
+  $("ticker").querySelector(`[data-detail="${CSS.escape(matchId)}"]`)?.focus({ preventScroll: true });
 }
 
 function emptyText() {
@@ -196,7 +202,7 @@ function crestBadge(team) {
 }
 
 function renderGoals() {
-  const goals = state.recentGoals.filter((g) => !ui.leagues || ui.leagues.has(g.league));
+  const goals = shownGoals(state, ui.leagues);
   $("goals-empty").hidden = goals.length > 0;
   $("goals-list").replaceChildren(...goals.map(renderGoal));
   ui.freshGoalIds.clear();
@@ -252,7 +258,6 @@ function renderCounts() {
 function renderAll() {
   if (!state) return;
   updateVisibleLeagues();
-  renderCountryFilter();
   updateLeagueCount();
   renderTicker();
   renderGoals();
@@ -264,15 +269,35 @@ function renderAll() {
 //
 // Opened by the score in the middle of a match row. Shows the match's timeline
 // (goals, cards incl. yellow, substitutions, VAR, missed penalties), which the
-// live data already carries; updated live like everything else.
+// live data already carries; updated live like everything else. Matches that were
+// over before the server started have none: the backend loads them on demand.
 
 function openDetail(matchId) {
   ui.detailId = matchId;
   ui.detailMatch = null;
+  const match = state.matches.get(matchId);
+  if (match && eventsMissing(match)) loadTimeline(matchId);
   renderDetail();
   const dialog = $("match-detail");
   if (!dialog.open) dialog.showModal();
   $("md-close").focus();
+}
+
+async function loadTimeline(matchId) {
+  ui.loadingTimeline = matchId;
+  let timeline = [];
+  try {
+    const response = await fetch(api(`/api/matches/${encodeURIComponent(matchId)}/timeline`), { headers: { Accept: "application/json" } });
+    if (response.ok) timeline = await response.json();
+  } catch {
+    // Offline: the dialog says that there are no event data.
+  }
+  const match = state.matches.get(matchId);
+  if (match && timeline.length && !match.timeline?.length) state.matches.set(matchId, { ...match, timeline });
+  if (ui.loadingTimeline !== matchId) return;
+  ui.loadingTimeline = null;
+  ui.detailMatch = null;
+  renderDetail();
 }
 
 function renderDetail() {
@@ -318,7 +343,9 @@ function renderDetail() {
 
 function renderTimeline(match) {
   const events = match.timeline ?? [];
-  if (events.length === 0) return h("p", { class: "md-empty", text: "Noch keine Ereignisse." });
+  if (events.length === 0) {
+    return h("p", { class: "md-empty", text: ui.loadingTimeline === match.id ? "Lade Ereignisse…" : emptyTimelineText(match) });
+  }
   const rows = [];
   let secondHalf = false;
   for (const event of events) {
@@ -360,6 +387,7 @@ function initDetail() {
     if (e.target === dialog) close(); // click on the backdrop
   });
   dialog.addEventListener("close", () => {
+    if (ui.detailId) focusScore(ui.detailId);
     ui.detailId = null;
     ui.detailMatch = null;
   });
@@ -507,8 +535,6 @@ function initLeagues() {
   if (Array.isArray(hidden)) ui.filter.hiddenTop = new Set(hidden.filter((k) => topKeys.includes(k)));
   else if (Array.isArray(legacy)) ui.filter.hiddenTop = new Set(LEGACY_TOP_KEYS.filter((k) => !legacy.includes(k)));
   ui.filter.topOnly = prefs.get("topOnly", false) === true;
-  const countries = prefs.get("hiddenCountries", []);
-  ui.filter.hiddenCountries = new Set(Array.isArray(countries) ? countries : []);
 
   const box = $("league-checks");
   box.replaceChildren(
@@ -526,8 +552,8 @@ function initLeagues() {
     h(
       "div",
       { class: "league-checks-actions" },
-      h("button", { type: "button", class: "link-btn", "data-all": "top-1", text: "alle" }),
-      h("button", { type: "button", class: "link-btn", "data-all": "top-0", text: "keine" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "1", text: "alle" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "0", text: "keine" }),
     ),
     h(
       "label",
@@ -536,37 +562,20 @@ function initLeagues() {
       h("span", { class: "lf-switch-track", "aria-hidden": "true" }),
       h("span", { text: "Nur Top-Ligen" }),
     ),
-    h(
-      "fieldset",
-      { class: "lf-others", id: "lf-others", disabled: ui.filter.topOnly },
-      h("legend", { class: "lf-title" }, "Weitere Ligen nach Land ", h("span", { class: "lf-n", id: "lf-countries-n" })),
-      h("div", { class: "lf-countries", id: "lf-countries" }),
-      h(
-        "div",
-        { class: "league-checks-actions" },
-        h("button", { type: "button", class: "link-btn", "data-all": "countries-1", text: "alle" }),
-        h("button", { type: "button", class: "link-btn", "data-all": "countries-0", text: "keine" }),
-      ),
-    ),
   );
   box.addEventListener("change", (e) => {
     const input = e.target;
     const kind = input.dataset?.kind;
     if (kind === "top") toggle(ui.filter.hiddenTop, input.value, !input.checked);
-    else if (kind === "country") toggle(ui.filter.hiddenCountries, input.value, !input.checked);
-    else if (kind === "top-only") {
-      ui.filter.topOnly = input.checked;
-      $("lf-others").disabled = input.checked;
-    } else return;
+    else if (kind === "top-only") ui.filter.topOnly = input.checked;
+    else return;
     saveLeagues();
   });
   box.addEventListener("click", (e) => {
     const all = e.target.dataset?.all;
     if (all === undefined) return;
-    const [group, on] = all.split("-");
-    if (group === "top") ui.filter.hiddenTop = new Set(on === "1" ? [] : topKeys);
-    else ui.filter.hiddenCountries = new Set(on === "1" ? [] : countryGroups(state, countryLabel).map((g) => g.country));
-    for (const input of box.querySelectorAll(`input[data-kind="${group === "top" ? "top" : "country"}"]`)) input.checked = on === "1";
+    ui.filter.hiddenTop = new Set(all === "1" ? [] : topKeys);
+    for (const input of box.querySelectorAll('input[data-kind="top"]')) input.checked = all === "1";
     saveLeagues();
   });
 }
@@ -579,50 +588,17 @@ function toggle(set, value, present) {
   else set.delete(value);
 }
 
-/** Country list of the league filter; rebuilt only when the set of countries changes. */
-function renderCountryFilter() {
-  const list = $("lf-countries");
-  if (!list) return;
-  const groups = countryGroups(state, countryLabel);
-  const signature = groups.map((g) => `${g.country}:${g.leagues.map((l) => l.key).join(",")}:${g.matches}`).join("|");
-  if (signature === ui.countriesSignature) return;
-  ui.countriesSignature = signature;
-  $("lf-countries-n").textContent = `(${groups.length})`;
-  if (groups.length === 0) {
-    list.replaceChildren(h("p", { class: "lf-empty", text: "Gerade keine Spiele außerhalb der Top-Ligen." }));
-    return;
-  }
-  list.replaceChildren(
-    ...groups.map((group) =>
-      h(
-        "label",
-        { class: "league-check country-check", title: group.leagues.map((l) => l.name).join(", ") },
-        h("input", { type: "checkbox", "data-kind": "country", value: group.country, checked: !ui.filter.hiddenCountries.has(group.country) }),
-        flagIcon(group.flag),
-        h(
-          "span",
-          { class: "cc-text" },
-          h("span", { class: "cc-name", text: group.label }),
-          h("span", { class: "cc-leagues", text: group.leagues.map((l) => l.name).join(" · ") }),
-        ),
-        h("span", { class: "cc-n", text: String(group.matches) }),
-      ),
-    ),
-  );
-}
-
 function saveLeagues() {
   prefs.set("hiddenTopLeagues", [...ui.filter.hiddenTop]);
   prefs.set("topOnly", ui.filter.topOnly);
-  prefs.set("hiddenCountries", [...ui.filter.hiddenCountries]);
   renderAll();
 }
 
 function updateLeagueCount() {
-  const { hiddenTop, topOnly, hiddenCountries } = ui.filter;
+  const { hiddenTop, topOnly } = ui.filter;
   let text = "";
   if (topOnly) text = "(nur Top)";
-  else if (hiddenTop.size || hiddenCountries.size) text = "(gefiltert)";
+  else if (hiddenTop.size) text = "(gefiltert)";
   $("league-filter-count").textContent = text;
 }
 

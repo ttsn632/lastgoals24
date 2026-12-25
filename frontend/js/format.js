@@ -136,6 +136,18 @@ export function countryLabel(league) {
   return country.replace(/-/g, " ") || "International";
 }
 
+/** Is the timeline empty although the match must have, or may have had, events? Mirrors Match.events_missing in the backend. */
+export function eventsMissing(match) {
+  if (match.timeline?.length) return false;
+  const phase = phaseOf(match);
+  return phase === "finished" || (phase === "live" && match.score.home + match.score.away > 0);
+}
+
+/** Text shown instead of an empty timeline. */
+export function emptyTimelineText(match) {
+  return eventsMissing(match) ? "Keine Ereignisdaten verfügbar" : "Noch keine Ereignisse.";
+}
+
 const VAR_DETAIL = {
   "goal cancelled": "Tor aberkannt",
   "goal disallowed": "Tor aberkannt",

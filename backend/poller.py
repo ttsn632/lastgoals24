@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 
 from backend.broadcaster import Broadcaster
 from backend.config import Settings
-from backend.models import ChangeBatch
+from backend.models import ChangeBatch, Match, TimelineEvent
 from backend.providers.base import MatchProvider, ProviderError
 from backend.schedule import poll_interval
 from backend.store import MatchStore
@@ -46,12 +46,35 @@ class Poller:
         async with self._lock:  # the dev endpoint may poll concurrently with the loop
             matches = await self.provider.fetch_matches()
             now = self._clock()
-            batch = self.store.apply(matches, now, self.provider.leagues())
             self.last_success = now
             self.last_error = None
-            if batch is not None:
-                self.broadcaster.publish(batch)
-            return batch
+            return self._publish(matches, now)
+
+    async def load_timeline(self, match_id: str) -> tuple[TimelineEvent, ...] | None:
+        """The timeline of a match, loaded from the provider first if events are missing.
+
+        Loaded events are stored and broadcast like any other change. Returns
+        None for an unknown match.
+
+        Raises:
+            ProviderError: if the provider failed.
+        """
+        async with self._lock:
+            match = self.store.matches.get(match_id)
+            if match is None:
+                return None
+            if match.events_missing:
+                loaded = await self.provider.load_events(match_id)
+                if loaded is not None:
+                    match = loaded
+                    self._publish({**self.store.matches, match_id: loaded}.values(), self._clock())
+            return match.timeline
+
+    def _publish(self, matches: Iterable[Match], now: datetime) -> ChangeBatch | None:
+        batch = self.store.apply(matches, now, self.provider.leagues())
+        if batch is not None:
+            self.broadcaster.publish(batch)
+        return batch
 
     def next_interval(self) -> float:
         """Seconds until the next poll, depending on the time of day."""

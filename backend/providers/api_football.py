@@ -16,7 +16,8 @@ Requests per poll:
   finished matches of the day. This query carries no events, so goals and red
   cards of already known matches are kept.
 * `GET /fixtures?ids=...` (up to 20 ids each): only when matches drop out of
-  the live list, to pick up their final whistle immediately.
+  the live list, to pick up their final whistle immediately, and when a visitor
+  opens a match without events (`load_events`, at most once per match and day).
 
 The response mapping (`map_fixture`) is a pure function with tests against a
 sample payload in `tests/fixtures/`. Before going live, verify it against real
@@ -27,8 +28,8 @@ from __future__ import annotations
 
 import logging
 import time as time_module
-from collections.abc import Mapping
-from datetime import datetime
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -48,6 +49,7 @@ from backend.models import (
     TimelineEvent,
     TimelineKind,
 )
+from backend.ordering import FINISHED_VISIBLE_FOR
 from backend.providers.base import MatchProvider, ProviderError
 
 logger = logging.getLogger(__name__)
@@ -94,7 +96,9 @@ class ApiFootballProvider(MatchProvider):
         fixtures_refresh_seconds: float = 600,
         include_logos: bool = True,
         include_league_logos: bool = True,
+        finished_visible_for: timedelta = FINISHED_VISIBLE_FOR,
         client: httpx.AsyncClient | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._client = client or httpx.AsyncClient(
             base_url=base_url,
@@ -110,6 +114,10 @@ class ApiFootballProvider(MatchProvider):
         self._day_loaded_at: float | None = None
         self._day_date: str | None = None
         self._live_ids: set[str] = set()
+        self._finished_visible_for = finished_visible_for
+        self._clock = clock
+        self._finished_at: dict[str, datetime] = {}
+        self._events_requested: set[str] = set()
 
     async def fetch_matches(self) -> list[Match]:
         """Merge today's fixtures with the live list (live data wins)."""
@@ -119,9 +127,23 @@ class ApiFootballProvider(MatchProvider):
         if dropped:
             for match in await self._get_by_ids(dropped):
                 self._day_fixtures[match.id] = match
+                if match.status is MatchStatus.FINISHED:
+                    self._finished_at[match.id] = self._clock()
         self._live_ids = set(live)
         self._day_fixtures.update(live)
         return list(self._day_fixtures.values())
+
+    async def load_events(self, match_id: str) -> Match | None:
+        """Load the events of a match once per day via `ids=` and keep them."""
+        known = self._day_fixtures.get(match_id)
+        if known is None or match_id in self._events_requested:
+            return None
+        self._events_requested.add(match_id)
+        for loaded in await self._get_by_ids([match_id]):
+            if loaded.id == match_id:
+                self._day_fixtures[match_id] = _with_events_of(known, loaded)
+                return self._day_fixtures[match_id]
+        return None
 
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()
@@ -130,7 +152,8 @@ class ApiFootballProvider(MatchProvider):
         await self._client.aclose()
 
     async def _refresh_day_if_due(self) -> None:
-        today = datetime.now(ZoneInfo(self._timezone)).date().isoformat()
+        now = self._clock()
+        today = now.astimezone(ZoneInfo(self._timezone)).date().isoformat()
         due = (
             self._day_loaded_at is None
             or self._day_date != today
@@ -140,20 +163,20 @@ class ApiFootballProvider(MatchProvider):
             return
         matches = await self._get_fixtures({"date": today, "timezone": self._timezone})
         known = self._day_fixtures
+        # Matches of the day before leave the list, but not right after their final whistle.
+        self._finished_at = {
+            match_id: whistle
+            for match_id, whistle in self._finished_at.items()
+            if now - whistle < self._finished_visible_for
+        }
         self._day_fixtures = {
-            match.id: (
-                match.model_copy(
-                    update={
-                        "red_cards": known[match.id].red_cards,
-                        "goals": known[match.id].goals,
-                        "timeline": known[match.id].timeline,
-                    }
-                )
-                if match.id in known
-                else match
-            )
+            match_id: known[match_id] for match_id in self._finished_at if match_id in known
+        } | {
+            match.id: _with_events_of(match, known[match.id]) if match.id in known else match
             for match in matches
         }
+        if self._day_date != today:
+            self._events_requested.clear()
         self._day_loaded_at = time_module.monotonic()
         self._day_date = today
 
@@ -178,6 +201,17 @@ class ApiFootballProvider(MatchProvider):
             include_logos=self._include_logos,
             include_league_logos=self._include_league_logos,
         )
+
+
+def _with_events_of(match: Match, source: Match) -> Match:
+    """`match` with everything that `source` derived from its event list."""
+    return match.model_copy(
+        update={
+            "red_cards": source.red_cards,
+            "goals": source.goals,
+            "timeline": source.timeline,
+        }
+    )
 
 
 def parse_fixtures_response(
@@ -300,13 +334,13 @@ def _side(event: dict[str, Any], home_id: int) -> Side:
 
 
 def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
-    """Goals from the event list; a "Goal cancelled" VAR event removes the goal it names."""
+    """Goals from the event list; a VAR event that takes a goal back removes that goal."""
     goals: list[Goal] = []
     for event in events:
         event_type = (event.get("type") or "").lower()
         detail = (event.get("detail") or "").lower()
         side = _side(event, home_id)
-        if event_type == "var" and "goal cancelled" in detail:
+        if event_type == "var" and _takes_goal_back(detail):
             index = _cancelled_goal_index(
                 [(g.side, g.minute, g.added_time, g.scorer) for g in goals], side, event
             )
@@ -336,6 +370,11 @@ def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
     return tuple(goals)
 
 
+def _takes_goal_back(detail: str) -> bool:
+    """True for the (lower-case) VAR details "goal cancelled" and "goal disallowed - ..."."""
+    return "goal cancelled" in detail or "goal disallowed" in detail
+
+
 GoalRef = tuple[Side, int, int | None, str | None]
 """(side, minute, added time, scorer) of a goal that VAR may take back."""
 
@@ -343,7 +382,7 @@ GoalRef = tuple[Side, int, int | None, str | None]
 def _cancelled_goal_index(
     goals: list[GoalRef], side: Side, var_event: dict[str, Any]
 ) -> int | None:
-    """Index of the goal a VAR "Goal cancelled" event takes back.
+    """Index of the goal a VAR event takes back (see `_takes_goal_back`).
 
     Prefers the latest goal of `side` by the event's player that is not after the
     event, then the latest goal of `side` not after the event, then the latest
@@ -379,8 +418,8 @@ def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEv
     * Card / Yellow Card, Second Yellow card, Red Card.
     * subst: `player` is the player coming off, `assist` the one coming on
       (API-Football's convention; verify with real responses).
-    * Var: kept with its detail; "Goal cancelled" also marks the goal it takes
-      back as cancelled.
+    * Var: kept with its detail; "Goal cancelled" and "Goal Disallowed" also mark
+      the goal they take back as cancelled.
 
     Unknown types are skipped. Missing names stay None.
     """
@@ -444,7 +483,7 @@ def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEv
                 player_off=player,
             )
         elif event_type == "var":
-            if "goal cancelled" in detail:
+            if _takes_goal_back(detail):
                 _cancel_goal(timeline, side, event)
             entry = TimelineEvent(
                 kind=TimelineKind.VAR,
@@ -465,7 +504,7 @@ _GOAL_KINDS = frozenset({TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineK
 
 
 def _cancel_goal(timeline: list[TimelineEvent], side: Side, var_event: dict[str, Any]) -> None:
-    """Mark the goal a VAR "Goal cancelled" event takes back (same rules as `_goals`)."""
+    """Mark the goal a VAR event takes back (same rules as `_goals`)."""
     open_goals = [i for i, e in enumerate(timeline) if e.kind in _GOAL_KINDS and not e.cancelled]
     refs: list[GoalRef] = [
         (timeline[i].side, timeline[i].minute, timeline[i].added_time, timeline[i].player)

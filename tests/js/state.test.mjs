@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { countryLabel, describeTimelineEvent, formatMinute, initials, matchesFilter, normalize, phaseOf, readableTextColor, statusLabel, teamColor, varDecision } from "../../frontend/js/format.js";
+import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatMinute, initials, matchesFilter, normalize, phaseOf, readableTextColor, statusLabel, teamColor, varDecision } from "../../frontend/js/format.js";
 import { soundSettings } from "../../frontend/js/sound.js";
-import { applyBatch, classifyBatch, countryGroups, filterBlocks, leagueVisible, sectionsForTab, stateFromSnapshot, tabCounts, visibleLeagueKeys } from "../../frontend/js/state.js";
+import { applyBatch, classifyBatch, filterBlocks, sectionsForTab, shownGoals, stateFromSnapshot, tabCounts, visibleLeagueKeys } from "../../frontend/js/state.js";
 
 const team = (name) => ({ name, code: null });
 const match = (id, league, status, extra = {}) => ({
@@ -30,6 +30,7 @@ function snapshot() {
     },
     recent_goals: [],
     recent_goals_limit: 10,
+    goal_buffer_size: 200,
   };
 }
 
@@ -70,14 +71,29 @@ test("applyBatch adds goals newest first, dedupes and marks cancellations", () =
   assert.equal(state.recentGoals.find((g) => g.id === "g1").cancelled, true);
 });
 
-test("recent goals follow the server limit", () => {
-  const state = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 2, recent_goals: [goal("g2"), goal("g1"), goal("g0")] });
-  assert.deepEqual(state.recentGoals.map((g) => g.id), ["g2", "g1"]);
-  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [goal("g3")] });
-  assert.deepEqual(state.recentGoals.map((g) => g.id), ["g3", "g2"]);
-  const big = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 20 });
-  for (let i = 0; i < 15; i++) applyBatch(big, { stream: "s1", version: 4 + i, matches: [], removed: [], events: [goal(`x${i}`)] });
-  assert.equal(big.recentGoals.length, 15);
+test("the display limit applies after the league filter, VAR reaches the whole buffer", () => {
+  const state = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 2, recent_goals: [goal("old", { league: "pl" })] });
+  const events = Array.from({ length: 30 }, (_, i) => goal(`x${i}`));
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events });
+  assert.deepEqual(shownGoals(state).map((g) => g.id), ["x29", "x28"]);
+  assert.deepEqual(shownGoals(state, new Set(["pl"])).map((g) => g.id), ["old"]);
+  applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [{ type: "goal_cancelled", cancels: "old" }] });
+  assert.equal(shownGoals(state, new Set(["pl"]))[0].cancelled, true);
+});
+
+test("the goal buffer has the server's size", () => {
+  const state = stateFromSnapshot({ ...snapshot(), goal_buffer_size: 3, recent_goals: [goal("g3"), goal("g2"), goal("g1")] });
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [goal("g4")] });
+  assert.deepEqual(state.recentGoals.map((g) => g.id), ["g4", "g3", "g2"]);
+});
+
+test("an empty timeline claims 'no events yet' only for a running 0:0", () => {
+  const score = { home: 1, away: 0 };
+  assert.equal(emptyTimelineText(match("x", "bl1", "first_half")), "Noch keine Ereignisse.");
+  assert.equal(emptyTimelineText(match("x", "bl1", "first_half", { score })), "Keine Ereignisdaten verfügbar");
+  assert.equal(emptyTimelineText(match("x", "bl1", "finished")), "Keine Ereignisdaten verfügbar");
+  assert.ok(!eventsMissing(match("x", "bl1", "scheduled")));
+  assert.ok(!eventsMissing(match("x", "bl1", "finished", { timeline: [{ kind: "goal", side: "home", minute: 3 }] })));
 });
 
 test("unlinked cancellation marks the goal with the same minute and scorer", () => {
@@ -180,13 +196,6 @@ test("'Nur Top-Ligen' hides every non-top league but keeps the top-league select
   assert.deepEqual(section.blocks.map((b) => b.league), ["bl1"]);
 });
 
-test("countries can be switched off one by one", () => {
-  const state = stateFromSnapshot(worldSnapshot());
-  const keys = visibleLeagueKeys(state, { hiddenCountries: new Set(["Egypt"]) });
-  assert.deepEqual([...keys].sort(), ["af290", "bl1", "pl"]);
-  assert.ok(leagueVisible(top("bl1"), { hiddenCountries: new Set(["Deutschland"]) }), "country filter is for non-top leagues only");
-});
-
 test("a match of a league the client does not know is still shown unless top only", () => {
   const state = stateFromSnapshot(worldSnapshot());
   state.matches.set("x", match("x", "af999", "first_half"));
@@ -203,15 +212,6 @@ test("leagues in a batch are merged before its matches", () => {
   // Older servers send no `leagues` at all.
   applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [] });
   assert.equal(state.version, 5);
-});
-
-test("non-top leagues are grouped by country with match counts", () => {
-  const state = stateFromSnapshot(worldSnapshot());
-  const groups = countryGroups(state, countryLabel);
-  assert.deepEqual(
-    groups.map((g) => [g.label, g.leagues.map((l) => l.key), g.matches]),
-    [["Ägypten", ["af234", "af233"], 3], ["Iran", ["af290"], 1]],
-  );
 });
 
 test("country labels are German", () => {
