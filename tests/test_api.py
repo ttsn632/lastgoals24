@@ -352,6 +352,52 @@ async def test_timeline_entries_carry_no_empty_fields(app: FastAPI) -> None:
     assert response.headers["content-encoding"] == "gzip"
 
 
+@pytest.mark.parametrize("loaded_by", ["visitor", "poll"])
+@pytest.mark.parametrize(
+    "bare",
+    [
+        make_match(status=MatchStatus.FINISHED, minute=None),
+        make_match(status=MatchStatus.SECOND_HALF, minute=80, score=Score(home=1)),
+    ],
+    ids=["finished", "live"],
+)
+async def test_red_cards_loaded_late_are_no_new_events(bare: Match, loaded_by: str) -> None:
+    card = TimelineEvent(kind=TimelineKind.RED_CARD, side=Side.AWAY, minute=55, player="Rot")
+    complete = bare.model_copy(update={"red_cards": Score(away=1), "timeline": (card,)})
+
+    class Provider(MatchProvider):
+        current = bare
+
+        async def fetch_matches(self) -> list[Match]:
+            return [self.current]
+
+        async def load_events(self, match_id: str) -> Match | None:
+            return complete
+
+    provider = Provider()
+    application = create_app(
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        provider,
+        start_poller=False,
+    )
+    app_state = state(application)
+    await app_state.poller.poll_once()
+    subscription = app_state.broadcaster.subscribe()
+    async with client(application) as http:
+        if loaded_by == "visitor":
+            await http.get("/api/matches/m1/timeline")
+        else:
+            provider.current = complete
+            await app_state.poller.poll_once()
+        snapshot = (await http.get("/api/matches")).json()
+    batch = await subscription.next()
+    assert isinstance(batch, ChangeBatch)
+    assert batch.events == ()
+    assert snapshot["recent_red_cards"] == []
+    assert snapshot["matches"][0]["red_cards"] == {"home": 0, "away": 1}
+    assert snapshot["matches"][0]["timeline"][0]["player"] == "Rot"
+
+
 async def test_missing_events_are_loaded_once_and_broadcast() -> None:
     calls: list[str] = []
     finished = make_match(status=MatchStatus.FINISHED, minute=None, score=Score(home=1))

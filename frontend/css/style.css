@@ -227,16 +227,17 @@ button, input, select { font: inherit; color: inherit; }
   background: var(--league); color: var(--badge-text); font-size: var(--font-size-tiny); font-weight: 600; letter-spacing: 0.3px;
 }
 .g-minute {
-  justify-self: center; background: var(--goal-minute-bg); color: var(--badge-text); font-weight: 700;
+  grid-column: 1; justify-self: center; background: var(--goal-minute-bg); color: var(--badge-text); font-weight: 700;
   padding: 1px 5px; border-radius: var(--radius-badge); font-size: var(--font-size-tiny); white-space: nowrap;
 }
 .g-team { grid-row: 1; display: flex; min-width: 0; padding-top: 1px; }
 .g-team:not(:has(.g-by)) { grid-row: 1 / span 2; }
-.g-home { justify-content: flex-end; }
+.g-home { grid-column: 2; justify-content: flex-end; }
+.g-away { grid-column: 4; }
 .g-name { padding: 2px 5px; border-radius: var(--radius-badge); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-by { background: var(--scorer-pill-bg); color: var(--scorer-pill-text); font-weight: 600; }
-.g-score { text-align: center; white-space: nowrap; font-size: var(--font-size); font-weight: 700; }
-.goal .tl-icon { justify-self: center; }
+.g-score { grid-column: 3; text-align: center; white-space: nowrap; font-size: var(--font-size); font-weight: 700; }
+.goal .tl-icon { grid-column: 5; justify-self: center; }
 .g-minute, .goal .tl-icon, .g-score { grid-row: 1 / span 2; }
 .g-scorer { grid-row: 2; padding: 1px 5px 3px; font-size: var(--font-size-micro); line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-scorer-home { grid-column: 2; text-align: right; }

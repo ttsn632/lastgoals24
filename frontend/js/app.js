@@ -140,10 +140,11 @@ class GoalEntry {
     const details = describeEvent(event);
     const time = new Date(event.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     this.node.title = [`${league.name} (${countryLabel(league)})`, details.label, details.player, `${time} Uhr`].filter(Boolean).join(" · ");
+    const minute = formatMinute(event.minute, event.added_time);
     const team = (side) => h("span", { class: `g-team g-${side}` }, h("span", { class: `g-name${event.side === side ? " g-by" : ""}`, text: event[side] }));
     this.node.replaceChildren(
       h("span", { class: "g-country", text: countryCode(league) }),
-      h("span", { class: "g-minute", text: formatMinute(event.minute, event.added_time) }),
+      ...(minute ? [h("span", { class: "g-minute", text: minute })] : []),
       team("home"),
       h("b", { class: "g-score", text: `${event.score.home}:${event.score.away}` }),
       team("away"),
@@ -153,7 +154,7 @@ class GoalEntry {
   }
 }
 
-/** Symbol, its name and the scorer for a line of "Letzte Tore". */
+/** Symbol, its name and the player for a line of "Letzte Tore". */
 function describeEvent(event) {
   const player = event.player ? `${event.player} ${goalKindLabel(event.goal_kind)}`.trim() : "";
   const red = event.type === "red_card";

@@ -153,6 +153,23 @@ test("a red card joins 'Letzte Tore' without a sound; known lines stay", () => {
   assert.ok(before.every((node) => lines.includes(node)));
 });
 
+test("a red card without a known minute has no minute badge", () => {
+  const [tones, toasts] = [page.tonesPlayed(), $("toasts").children.length];
+  const lineOf = (id, extra) => {
+    const before = [...$("goals-list").children];
+    send([{ ...goal(id), type: "red_card", ...extra }]);
+    return $("goals-list").children.find((node) => !before.includes(node));
+  };
+  const known = lineOf("red-known", { minute: 67, player: "Rot" });
+  assert.equal(text(known, "g-minute"), "67'");
+  assert.equal(text(known, "g-scorer"), "Rot");
+  const unknown = lineOf("red-unknown", { minute: null });
+  assert.equal(unknown.querySelector(".g-minute"), null);
+  assert.equal(text(unknown, "g-score"), "1:0");
+  assert.equal(page.tonesPlayed(), tones);
+  assert.equal($("toasts").children.length, toasts);
+});
+
 test("coming back to the tab merges the current state without a reload", async () => {
   const nodes = [...$("ticker").children];
   const { now } = Date;
