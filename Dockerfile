@@ -24,7 +24,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend ./backend
 COPY frontend ./frontend
 
-RUN useradd --system --no-create-home lastgoals
+# /app/data holds the visitor statistics; mount a volume there to keep them.
+RUN useradd --system --no-create-home lastgoals \
+    && mkdir data && chown lastgoals data
 USER lastgoals
 
 ENV PATH="/app/.venv/bin:$PATH"

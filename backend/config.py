@@ -73,6 +73,11 @@ class Settings(BaseSettings):
     45 s without any message (`WATCHDOG_MS` in `frontend/js/sync.js`)."""
     frontend_dir: Path = PROJECT_ROOT / "frontend"
 
+    stats_db_path: Path = PROJECT_ROOT / "data" / "stats.sqlite"
+    """SQLite file with the anonymous daily visitor totals."""
+    stats_token: SecretStr | None = None
+    """Secret for `GET /api/stats`. Without one the endpoint does not exist (404)."""
+
     def resolved_provider(self) -> ProviderName:
         """Return the concrete provider to use, resolving `auto`.
 

@@ -20,6 +20,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **Vereinswappen:** klein (18 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
+- **Besucherzählung:** anonyme Tageszahlen ohne Cookies und ohne Drittanbieter, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
 
@@ -126,10 +127,40 @@ Ablauf:
 | GET | `/api/matches/{id}/timeline` | Spielverlauf eines Spiels, fehlende Ereignisse werden vorher einmal nachgeladen |
 | GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen, `resync` bei Überlast, `ping` nach 20 s ohne Nachricht |
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
+| GET | `/api/stats` | Besucherzahlen, nur mit `STATS_TOKEN` (sonst 404) |
 | POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
 
 Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
+
+## Besucherzählung
+
+Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Cookies, ohne Kennung im Browser, ohne Drittanbieter.
+
+- **Eindeutige Besucher pro Tag** erkennt es an einem Hash aus täglich neuem Zufalls-Salt, IP-Adresse und User-Agent. Salt und Hashes liegen nur im Arbeitsspeicher und werden mit dem Tageswechsel (in `TIMEZONE`) verworfen. Nach einem Neustart zählt ein Besucher desselben Tages deshalb noch einmal.
+- **Gespeichert** werden nur Tageszahlen in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`): Besucher, Seitenaufrufe, Gerät (mobil/desktop), Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). IP-Adresse, User-Agent und Hash werden nie gespeichert.
+- **Gezählt** wird jeder Aufruf von `/`. `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots (User-Agent leer oder mit `bot`, `crawler`, `spider`, `preview`, `curl`, `python`) zählen nicht.
+- **Hinter einem Proxy** kommt die Besucher-IP aus `CF-Connecting-IP`, sonst aus `X-Forwarded-For`.
+
+Abruf der letzten 30 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
+
+```bash
+curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
+```
+
+```json
+{
+  "live_viewers": 3,
+  "days": [
+    {
+      "day": "2026-12-25", "visitors": 42, "page_views": 97, "mobile": 30, "desktop": 12,
+      "live_peak": 9, "referrers": {"direkt": 35, "google.com": 7}
+    }
+  ]
+}
+```
+
+`mobile`, `desktop` und `referrers` zählen Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages.
 
 ## Ordnerstruktur
 
@@ -144,6 +175,7 @@ lastgoals24/
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
 │   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
+│   ├── stats.py           # anonyme Besucherzählung, Tageszahlen in SQLite
 │   ├── store.py           # In-Memory-Zustand, Versionen, letzte Tore und rote Karten, Abpfiff-Zeiten
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
@@ -182,7 +214,9 @@ docker run --rm -p 8000:8000 lastgoals24                                 # Mock-
 docker run --rm -p 8000:8000 -e API_FOOTBALL_KEY=dein-key lastgoals24     # echte Daten
 ```
 
-Der Zustand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für mehrere Instanzen müsste der `MatchStore` z. B. auf Redis umziehen. Hinter einem Reverse-Proxy (z. B. nginx) darf die SSE-Antwort nicht gepuffert werden. Der Server setzt dafür `X-Accel-Buffering: no`.
+Damit die Besucherzahlen ein neues Image oder einen neuen Container überleben, `/app/data` als Volume einbinden (`-v lastgoals24-data:/app/data`) und für den Abruf `-e STATS_TOKEN=...` setzen.
+
+Der Spielstand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für mehrere Instanzen müsste der `MatchStore` z. B. auf Redis umziehen. Hinter einem Reverse-Proxy (z. B. nginx) darf die SSE-Antwort nicht gepuffert werden. Der Server setzt dafür `X-Accel-Buffering: no`.
 
 ## Design anpassen
 
@@ -197,6 +231,7 @@ Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.tx
 ```bash
 docker build -t lastgoals24 .
 docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
+  -v lastgoals24-data:/app/data -e STATS_TOKEN=dein-token \
   -e API_FOOTBALL_KEY=dein-key -e CORS_ORIGINS=https://lastgoals24.com lastgoals24
 ```
 

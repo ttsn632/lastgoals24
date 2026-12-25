@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
 from backend.providers.api_football import LOGO_HOSTS
 from backend.static_files import VersionedStaticFiles
+from backend.stats import StatsResponse, VisitorStats, client_ip
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
 
 logger = logging.getLogger("lastgoals24")
@@ -103,6 +105,7 @@ class AppState:
     broadcaster: Broadcaster
     provider: MatchProvider
     poller: Poller
+    stats: VisitorStats
 
 
 def create_app(
@@ -130,6 +133,7 @@ def create_app(
         broadcaster=broadcaster,
         provider=provider,
         poller=Poller(provider, store, broadcaster, settings),
+        stats=VisitorStats(settings.stats_db_path, settings.timezone),
     )
 
     @asynccontextmanager
@@ -154,6 +158,7 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
             await provider.aclose()
+            state.stats.close()
 
     app = FastAPI(title="Lastgoals24", version="0.1.0", lifespan=lifespan)
     app.state.lastgoals = state
@@ -184,6 +189,12 @@ def create_app(
             response.headers.setdefault("Cache-Control", "no-store")
         else:
             response.headers.setdefault("Cache-Control", "no-cache")
+        if (
+            request.method == "GET"
+            and request.url.path in ("/", "/api/matches")
+            and response.status_code in (200, 304)
+        ):
+            _count_visit(state.stats, request)
         return response
 
     @app.get("/api/matches", response_model=MatchesResponse)
@@ -242,6 +253,8 @@ def create_app(
                 for batch in replay:
                     yield _batch_event(batch)
             while True:
+                # At least once per ping, so viewers staying past midnight count too.
+                state.stats.record_live(broadcaster.subscriber_count)
                 try:
                     async with asyncio.timeout(settings.sse_ping_seconds):
                         item = await subscription.next()
@@ -272,6 +285,15 @@ def create_app(
             last_error=state.poller.last_error,
         )
 
+    @app.get("/api/stats", response_model=StatsResponse, include_in_schema=False)
+    async def get_stats(authorization: Annotated[str, Header()] = "") -> StatsResponse:
+        """Visitor totals for the operator. Without the token it looks like an unknown path."""
+        if not _has_token(authorization, settings):
+            raise HTTPException(status_code=404, detail="Not found")
+        return StatsResponse(
+            live_viewers=broadcaster.subscriber_count, days=state.stats.last_days()
+        )
+
     if settings.enable_dev_endpoints and isinstance(provider, MockProvider):
         mock = provider
 
@@ -296,6 +318,30 @@ def create_app(
     frontend = VersionedStaticFiles(directory=settings.frontend_dir, html=True)
     app.mount("/", frontend, name="frontend")
     return app
+
+
+def _count_visit(stats: VisitorStats, request: Request) -> None:
+    """Count a page load, or a data request as a visit if it is the visitor's first today."""
+    is_page = request.url.path == "/"
+    stats.record_visit(
+        ip=client_ip(request.headers, request.client.host if request.client else ""),
+        user_agent=request.headers.get("user-agent", ""),
+        # The referrer of a data request is our own page, not where the visitor came from.
+        referrer=request.headers.get("referer", "") if is_page else "",
+        own_host=request.headers.get("host", ""),
+        page_view=is_page,
+    )
+
+
+def _has_token(authorization: str, settings: Settings) -> bool:
+    """Check an `Authorization: Bearer <STATS_TOKEN>` header in constant time."""
+    expected = settings.stats_token.get_secret_value().strip() if settings.stats_token else ""
+    scheme, _, token = authorization.partition(" ")
+    return (
+        bool(expected)
+        and scheme.lower() == "bearer"
+        and secrets.compare_digest(token.strip().encode(), expected.encode())
+    )
 
 
 def _batch_event(batch: ChangeBatch) -> ServerSentEvent:
