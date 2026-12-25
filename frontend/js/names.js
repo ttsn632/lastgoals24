@@ -1,4 +1,4 @@
-// Short team names for the match rows on phones, e.g. "FC Bayern München" -> "Bayern".
+// Short team names for the match rows and "Letzte Tore" on phones, e.g. "FC Bayern München" -> "Bayern".
 // Pure functions, no DOM. The live feed of API-Football has no short team names,
 // so they are made here.
 
