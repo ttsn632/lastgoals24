@@ -39,7 +39,6 @@ export class FakeElement extends FakeNode {
     this.parent = null;
     this.listeners = {};
     this.open = false;
-    this.value = "";
     this.style = { setProperty() {} };
     this.classList = new FakeClassList(this);
     this.dataset = new Proxy(this.attrs, {
@@ -79,9 +78,6 @@ export class FakeElement extends FakeNode {
     node.parent = this;
     this.children.splice(following ? this.children.indexOf(following) : this.children.length, 0, node);
     this.insertions = (this.insertions ?? 0) + 1;
-  }
-  after(node) {
-    this.parent?.insertBefore(node, this.parent.children[this.parent.children.indexOf(this) + 1] ?? null);
   }
   removeChild(node) {
     if (node.contains?.(document.activeElement)) document.activeElement = document.body;
@@ -196,7 +192,6 @@ export async function startApp(respond, { phone = false } = {}) {
       title: "",
       fonts,
       documentElement: new FakeElement("html"),
-      head: new FakeElement("head"),
       body: new FakeElement("body"),
       activeElement: null,
       createElement: (tag) => new FakeElement(tag),
@@ -209,7 +204,6 @@ export async function startApp(respond, { phone = false } = {}) {
     },
     window: {
       matchMedia: () => ({ matches: phone, addEventListener() {} }),
-      scrollTo() {},
       ...eventTarget(),
       AudioContext: class {
         state = "running";

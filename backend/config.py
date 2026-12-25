@@ -79,11 +79,16 @@ class Settings(BaseSettings):
     """Secret for `GET /api/stats`. Without one the endpoint does not exist (404)."""
 
     enable_accounts: bool = False
-    """Version 2: accounts, own bet slips and the assistant chat (`backend/accounts`).
+    """API for the Lastgoals24 app: accounts, own bet slips and the assistant
+    (`backend/accounts`, below `/api/app`). The website stays the same either way.
     While off, none of that code is loaded and its endpoints do not exist."""
     database_path: Path = PROJECT_ROOT / "data" / "app.sqlite"
     public_base_url: str = "http://localhost:8000"
     """Address of the site, for the links in login mails."""
+    app_apple_team_id: str = ""
+    """Apple team id, so that login links open the iOS app. Empty = they open the browser."""
+    app_android_cert_sha256: str = ""
+    """SHA-256 fingerprints of the Android signing certificates, comma-separated, likewise."""
     session_days: int = Field(default=60, ge=1)
     client_ip_header: str = ""
     """Header a trusted proxy sets to the visitor's address, e.g. "CF-Connecting-IP".

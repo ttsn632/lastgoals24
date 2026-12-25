@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 SMTP_TIMEOUT_SECONDS = 15
 TEXT = """Hallo,
 
-mit diesem Link meldest du dich bei Lastgoals24 an:
+mit diesem Link meldest du dich in der Lastgoals24-App an. Öffne ihn auf dem Handy,
+auf dem die App installiert ist:
 
 {link}
 

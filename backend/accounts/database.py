@@ -19,7 +19,7 @@ from typing import Any
 
 from backend.models import Match, MatchStatus, Phase, Score, Team
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA = """
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +50,8 @@ CREATE TABLE slips (
     created_at TEXT NOT NULL,
     name TEXT NOT NULL,
     bookmaker TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    ticket TEXT NOT NULL,
     stake_cents INTEGER NOT NULL,
     payout_cents INTEGER NOT NULL
 );
@@ -232,8 +234,9 @@ class Database:
         with self._transaction():
             cursor = self._db.execute(
                 "INSERT INTO slips"
-                " (user_id, created_at, name, bookmaker, stake_cents, payout_cents) VALUES ("
-                ":user_id, :created_at, :name, :bookmaker, :stake_cents, :payout_cents)",
+                " (user_id, created_at, name, bookmaker, origin, ticket, stake_cents, payout_cents)"
+                " VALUES (:user_id, :created_at, :name, :bookmaker, :origin, :ticket,"
+                " :stake_cents, :payout_cents)",
                 {**slip, "user_id": user_id, "created_at": _iso(now)},
             )
             slip_id = cursor.lastrowid

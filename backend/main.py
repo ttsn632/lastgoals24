@@ -21,7 +21,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
@@ -78,8 +78,6 @@ class MatchesResponse(BaseModel):
     """How many entries the "Letzte Tore" box shows, after the league filter."""
     goal_buffer_size: int
     """How many goals (and as many red cards) server and client keep."""
-    accounts: bool = Field(default=False, exclude_if=lambda on: not on)
-    """Only present (true) with `ENABLE_ACCOUNTS`: the page then loads "Meine Scheine"."""
 
 
 class HealthResponse(BaseModel):
@@ -112,7 +110,7 @@ class AppState:
     poller: Poller
     stats: VisitorStats
     accounts: Accounts | None = None
-    """Version 2, None unless `ENABLE_ACCOUNTS` is set."""
+    """The API for the app, None unless `ENABLE_ACCOUNTS` is set."""
 
 
 def create_app(
@@ -230,7 +228,6 @@ def create_app(
             recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
-            accounts=accounts is not None,
         )
 
     @app.get("/api/matches/{match_id}/timeline")

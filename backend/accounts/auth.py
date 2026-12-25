@@ -1,11 +1,11 @@
 """Login by magic link, without passwords.
 
-1. The visitor enters an address and gets a mail with `<site>/#login=<token>`. The
-   token is in the fragment, so it never reaches a server log.
-2. The page shows a button that posts the token. Opening the link alone does nothing,
-   so mail scanners that follow links do not use it up.
-3. A new account needs the 18+ confirmation. The session is a cookie; the database only
-   holds hashes of tokens.
+1. The user enters an address in the app and gets a mail with a link that opens the app
+   (see `app_links.py`).
+2. The app posts the token of the link. Opening the link alone does nothing, so mail
+   scanners that follow links do not use it up.
+3. A new account needs the 18+ confirmation. The answer holds a session token, which the
+   app sends as `Authorization: Bearer <token>`; the database only holds hashes of tokens.
 """
 
 from __future__ import annotations
@@ -20,8 +20,6 @@ from datetime import datetime, timedelta
 from backend.accounts.database import Database, Row
 
 LINK_MINUTES = 20
-SESSION_COOKIE = "__Host-lg24_session"
-"""The prefix makes browsers insist on Secure, Path=/ and no Domain."""
 
 _EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+")
 
@@ -66,7 +64,7 @@ def log_in(
 
 
 def session_user(database: Database, session: str | None, now: datetime) -> Row | None:
-    """The user of a session cookie."""
+    """The user a session token belongs to."""
     return database.session_user(_hash(session), now) if session else None
 
 

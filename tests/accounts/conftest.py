@@ -138,12 +138,14 @@ class Site:
 
     @asynccontextmanager
     async def user(self, email: str = "a@example.com") -> AsyncIterator[httpx.AsyncClient]:
-        """A logged-in browser."""
+        """A logged-in app."""
         async with self.visitor() as http:
-            sent = await http.post("/api/account/login-link", json={"email": email})
+            sent = await http.post("/api/app/account/login-link", json={"email": email})
             assert sent.status_code == 202
             body = {"token": self.links()[-1], "adult": True}
-            assert (await http.post("/api/account/login", json=body)).status_code == 200
+            login = await http.post("/api/app/account/login", json=body)
+            assert login.status_code == 200
+            http.headers["Authorization"] = f"Bearer {login.json()['session']}"
             yield http
 
 
@@ -174,7 +176,7 @@ def make_site(
             )
 
         def links() -> list[str]:
-            return re.findall(r"https://test/#login=([\w-]+)", caplog.text)
+            return re.findall(r"https://test/app/login\?token=([\w-]+)", caplog.text)
 
         accounts = app.state.lastgoals.accounts
         sites.append(Site(app, accounts, provider, claude, clock, links))

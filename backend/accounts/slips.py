@@ -10,11 +10,20 @@ import contextlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime
+from enum import StrEnum
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
+from backend.accounts.bookmakers import BETTING_SHOP, canonical_bookmaker
 from backend.accounts.database import Database, Row
 from backend.accounts.evaluate import (
     Bet,
@@ -30,6 +39,7 @@ from backend.models import Match, MatchStatus, Phase, Score
 
 MAX_TIPS = 20
 MAX_SLIPS = 1000
+MAX_TICKET = 40
 MAX_CENTS = 100_000_000
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
@@ -63,11 +73,23 @@ class TipInput(BaseModel):
         return self
 
 
+class SlipOrigin(StrEnum):
+    """How a slip got here."""
+
+    PHOTO = "photo"
+    MANUAL = "manual"
+    ACCOUNT = "account"
+    """Read by the app from the user's betting account."""
+
+
 class SlipInput(BaseModel):
     """A slip as the user confirmed it: a single or an accumulator bet."""
 
     name: ShortText = ""
-    bookmaker: ShortText = ""
+    bookmaker: Annotated[ShortText, AfterValidator(canonical_bookmaker)] = BETTING_SHOP
+    origin: SlipOrigin = SlipOrigin.MANUAL
+    ticket: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_TICKET)] = ""
+    """Ticket number as printed, if any."""
     stake_cents: Cents
     payout_cents: Cents
     """Possible payout including the stake, as printed on the slip."""
@@ -136,6 +158,8 @@ class SlipView(BaseModel):
     id: int
     name: str
     bookmaker: str
+    origin: SlipOrigin
+    ticket: str
     created_at: datetime
     stake_cents: int
     payout_cents: int
@@ -296,6 +320,8 @@ def _slip_view(row: Row, states: dict[str, Match]) -> SlipView:
         id=row["id"],
         name=row["name"],
         bookmaker=row["bookmaker"],
+        origin=SlipOrigin(row["origin"]),
+        ticket=row["ticket"],
         created_at=row["created_at"],
         stake_cents=row["stake_cents"],
         payout_cents=possible_payout(

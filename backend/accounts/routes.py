@@ -1,7 +1,9 @@
-"""HTTP API and wiring of version 2. Mounted only with `ENABLE_ACCOUNTS`.
+"""HTTP API for the Lastgoals24 app, and its wiring. Mounted only with `ENABLE_ACCOUNTS`.
 
-Everything except the login needs the session cookie, and every query is limited to the
-user it belongs to. Cross-site requests are kept out by the cookie's SameSite=Lax.
+The website shows live scores only and uses nothing of this. Everything except the login
+needs the session token as `Authorization: Bearer <token>`, and every query is limited to
+the user it belongs to. There are no cookies, so other websites cannot act for a user; the
+app is no browser and needs no CORS headers.
 """
 
 # No `from __future__ import annotations`: FastAPI has to read the aliases (`User`) that
@@ -15,17 +17,21 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 
 from backend.accounts import auth
 from backend.accounts.ai import AIError, Assistant, ScannedSlip, ScannedTip
+from backend.accounts.app_links import HideLoginTokens, link_router, login_link
+from backend.accounts.bookmakers import BOOKMAKERS, canonical_bookmaker
 from backend.accounts.database import Database, Row
 from backend.accounts.evaluate import Bet, Market, is_valid_bet
 from backend.accounts.fixtures import Fixtures, FixturesUnavailable
 from backend.accounts.images import MAX_BYTES, ImageError, prepare_photo
 from backend.accounts.mail import MailError, send_login_link
 from backend.accounts.slips import (
+    MAX_TICKET,
     MAX_TIPS,
     FixtureView,
     SlipBook,
@@ -39,6 +45,7 @@ from backend.store import MatchStore
 
 logger = logging.getLogger(__name__)
 
+PREFIX = "/api/app"
 KEEP_MESSAGES = 60
 SCAN, CHAT = "scan", "chat"
 
@@ -66,6 +73,15 @@ class AccountView(BaseModel):
     email: str | None
     scan: Feature
     chat: Feature
+    bookmakers: tuple[str, ...] = BOOKMAKERS
+    """The choices of the slip form; the last one stands for a betting shop."""
+
+
+class LoginView(AccountView):
+    """The account after logging in."""
+
+    session: str
+    """Token for the `Authorization` header. Only sent here, so the app has to keep it safe."""
 
 
 class DraftTip(BaseModel):
@@ -89,6 +105,7 @@ class DraftSlip(BaseModel):
     """A slip read from a photo. Nothing of it is stored."""
 
     bookmaker: str
+    ticket: str
     supported: bool
     """False for system bets and several bets on one slip."""
     stake_cents: int | None
@@ -138,7 +155,12 @@ class Accounts:
         self._mails_from_ip = auth.RateLimiter(10, 60 * 60)
         self._logins_from_ip = auth.RateLimiter(30, 60 * 60)
         self._decoding = asyncio.Semaphore(1)
-        self.router = self._routes()
+        self.router = APIRouter()
+        self.router.include_router(self._routes())
+        self.router.include_router(link_router(settings))
+        access_log = logging.getLogger("uvicorn.access")
+        if not any(isinstance(known, HideLoginTokens) for known in access_log.filters):
+            access_log.addFilter(HideLoginTokens())
 
     def start(self) -> None:
         """Keep results of matches with tips up to date in the background."""
@@ -194,7 +216,8 @@ class Accounts:
         if payout is None and scanned.stake is not None and scanned.total_odds is not None:
             payout = scanned.stake * scanned.total_odds
         return DraftSlip(
-            bookmaker=(scanned.bookmaker or "")[:80],
+            bookmaker=canonical_bookmaker((scanned.bookmaker or "")[:80]),
+            ticket=(scanned.ticket or "").strip()[:MAX_TICKET],
             supported=supported,
             stake_cents=_cents(scanned.stake),
             payout_cents=_cents(payout),
@@ -228,47 +251,40 @@ class Accounts:
     # --- Routes -----------------------------------------------------------------------
 
     def _routes(self) -> APIRouter:
-        router = APIRouter(prefix="/api", tags=["accounts"])
+        router = APIRouter(prefix=PREFIX, tags=["app"])
         settings, database, book = self.settings, self.database, self.book
-        SessionCookie = Annotated[str | None, Cookie(alias=auth.SESSION_COOKIE)]
+        bearer = HTTPBearer(auto_error=False, description="Session token from the login")
+        Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 
-        async def visitor(session: SessionCookie = None) -> Row | None:
+        async def caller(bearer: Bearer) -> Row | None:
+            session = bearer.credentials if bearer else None
             return auth.session_user(database, session, self.clock())
 
-        async def logged_in(user: Annotated[Row | None, Depends(visitor)]) -> Row:
+        async def logged_in(user: Annotated[Row | None, Depends(caller)]) -> Row:
             if user is None:
-                raise HTTPException(401, "Bitte melde dich an.")
+                raise HTTPException(
+                    401, "Bitte melde dich an.", headers={"WWW-Authenticate": "Bearer"}
+                )
             return user
 
         User = Annotated[Row, Depends(logged_in)]
 
-        def set_cookie(response: Response, value: str, max_age: int) -> None:
-            response.set_cookie(
-                auth.SESSION_COOKIE,
-                value,
-                max_age=max_age,
-                path="/",
-                secure=True,
-                httponly=True,
-                samesite="lax",
-            )
-
         # Account
 
         @router.get("/account")
-        async def account(user: Annotated[Row | None, Depends(visitor)]) -> AccountView:
-            """The logged-in user (`email` is null for visitors)."""
+        async def account(user: Annotated[Row | None, Depends(caller)]) -> AccountView:
+            """The logged-in user (`email` is null without a session)."""
             return self._view(user)
 
         @router.post("/account/login-link", status_code=202)
-        async def login_link(body: LoginLinkRequest, request: Request) -> None:
+        async def request_link(body: LoginLinkRequest, request: Request) -> None:
             """Mail a login link. The answer never tells whether an account exists."""
             email = auth.normalize_email(body.email)
             if email is None:
                 raise HTTPException(422, "Das ist keine gültige E-Mail-Adresse.")
             ip = self._client_ip(request)
             if not self._mails_from_ip.allow(ip):
-                # Behind a proxy without CLIENT_IP_HEADER all visitors share one address.
+                # Behind a proxy without CLIENT_IP_HEADER all users share one address.
                 logger.warning(
                     "Too many login mails from one address (CLIENT_IP_HEADER is %s)",
                     "set" if settings.client_ip_header else "not set",
@@ -277,7 +293,7 @@ class Accounts:
             if not self._mails_to_address.allow(email):
                 raise HTTPException(429, "Zu viele Anfragen. Bitte warte eine Viertelstunde.")
             token = auth.create_login_token(database, email, self.clock())
-            link = f"{settings.public_base_url.rstrip('/')}/#login={token}"
+            link = login_link(settings, token)
             try:
                 await send_login_link(settings, email, link, auth.LINK_MINUTES)
             except MailError as error:
@@ -286,7 +302,7 @@ class Accounts:
                 ) from error
 
         @router.post("/account/login")
-        async def login(body: LoginRequest, request: Request, response: Response) -> AccountView:
+        async def login(body: LoginRequest, request: Request) -> LoginView:
             """Exchange the token of a mail for a session. 409: confirm 18+ first."""
             if not self._logins_from_ip.allow(self._client_ip(request)):
                 raise HTTPException(429, "Zu viele Anfragen. Bitte warte eine Stunde.")
@@ -304,19 +320,17 @@ class Accounts:
                 raise HTTPException(
                     400, "Der Link ist abgelaufen oder schon benutzt. Fordere einen neuen an."
                 )
-            set_cookie(response, session, settings.session_days * 86400)
-            return self._view(auth.session_user(database, session, self.clock()))
+            view = self._view(auth.session_user(database, session, self.clock()))
+            return LoginView(**view.model_dump(), session=session)
 
         @router.post("/account/logout", status_code=204)
-        async def logout(response: Response, session: SessionCookie = None) -> None:
-            auth.log_out(database, session)
-            set_cookie(response, "", 0)
+        async def logout(bearer: Bearer) -> None:
+            auth.log_out(database, bearer.credentials if bearer else None)
 
         @router.delete("/account", status_code=204)
-        async def delete_account(user: User, response: Response) -> None:
+        async def delete_account(user: User) -> None:
             """Delete the account and everything stored for it, at once."""
             database.delete_user(user["id"])
-            set_cookie(response, "", 0)
 
         # Slips
 

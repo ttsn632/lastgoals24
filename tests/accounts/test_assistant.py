@@ -38,7 +38,8 @@ def scanned(**changes: Any) -> dict[str, Any]:
         | {"home": "FOO", "away": "BAR", "time": None, "text": "HC 0:1 Tipp 1", "odds": None}
         | {"market": "over_under", "selection": "over", "line": 2.25},
     ]
-    values = {"is_bet_slip": True, "bet_type": "combo", "bookmaker": "Wettbüro", "stake": 10}
+    values = {"is_bet_slip": True, "bet_type": "combo", "bookmaker": "TIPICO Shop", "stake": 10}
+    values["ticket"] = " 48213-77 "
     return values | {"total_odds": 5.09, "payout": None, "tips": tips} | changes
 
 
@@ -48,11 +49,12 @@ async def test_a_photo_becomes_a_draft_and_nothing_is_stored(site: Site) -> None
     )
     site.claude.says(scanned())
     async with site.user() as http:
-        response = await http.post("/api/slips/scan", content=photo())
+        response = await http.post("/api/app/slips/scan", content=photo())
         assert response.status_code == 200
         draft = response.json()
         assert (draft["stake_cents"], draft["payout_cents"]) == (1000, 5090)
-        assert (draft["supported"], draft["bookmaker"]) == (True, "Wettbüro")
+        assert (draft["supported"], draft["bookmaker"]) == (True, "Tipico")
+        assert draft["ticket"] == "48213-77"
         first, second, third = draft["tips"]
         assert first["fixture"]["id"] == "m1"
         assert (second["market"], second["line"]) == ("over_under", 2.5)
@@ -60,8 +62,8 @@ async def test_a_photo_becomes_a_draft_and_nothing_is_stored(site: Site) -> None
         assert (third["market"], third["selection"], third["line"]) == ("other", None, None)
         assert (third["text"], third["fixture"], third["kickoff"]) == ("HC 0:1 Tipp 1", None, None)
 
-        assert (await http.get("/api/slips")).json() == []
-        assert (await http.get("/api/account")).json()["scan"]["left_today"] == 14
+        assert (await http.get("/api/app/slips")).json() == []
+        assert (await http.get("/api/app/account")).json()["scan"]["left_today"] == 14
 
     [request] = site.claude.requests
     assert request["model"] == "claude-sonnet-5-5"
@@ -77,7 +79,7 @@ async def test_system_bets_are_refused_without_looking_up_matches(site: Site, ki
     [first, *_] = scanned()["tips"]
     site.claude.says(scanned(bet_type=kind, tips=[first | {"date": "2026-12-27"}]))
     async with site.user() as http:
-        draft = (await http.post("/api/slips/scan", content=photo())).json()
+        draft = (await http.post("/api/app/slips/scan", content=photo())).json()
     assert draft["supported"] is False
     assert site.provider.requests == []
 
@@ -85,7 +87,7 @@ async def test_system_bets_are_refused_without_looking_up_matches(site: Site, ki
 async def scan_one(http: Any, site: Site, **changes: Any) -> dict[str, Any]:
     [first, *_] = scanned()["tips"]
     site.claude.says(scanned(tips=[first | changes]))
-    return (await http.post("/api/slips/scan", content=photo())).json()["tips"][0]
+    return (await http.post("/api/app/slips/scan", content=photo())).json()["tips"][0]
 
 
 def day_game(id: str, day: date) -> Match:
@@ -126,21 +128,21 @@ async def test_a_date_without_a_match_is_kept_and_searched_again_on_save(site: S
         assert found["kickoff_date"] == "2027-01-05"
 
         body = slip(tip("Arsenal", "Chelsea", kickoff=None, kickoff_date=found["kickoff_date"]))
-        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        [saved] = (await http.post("/api/app/slips", json=body)).json()["tips"]
         assert (saved["fixture"], saved["kickoff"]) == (None, None)
         assert saved["kickoff_date"] == "2027-01-05"
         assert site.accounts.book.month_summary(1, "2027-01").open == 1
 
         site.accounts.fixtures._days.clear()
         site.provider.days[day] = [day_game("later", day)]
-        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        [saved] = (await http.post("/api/app/slips", json=body)).json()["tips"]
         assert saved["fixture"]["id"] == "later"
 
         # A kickoff the user entered wins over the printed date.
         other = day_game("typed", date(2026, 12, 28))
         site.provider.days[date(2026, 12, 28)] = [other]
         body["tips"][0]["kickoff"] = other.kickoff.isoformat()
-        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        [saved] = (await http.post("/api/app/slips", json=body)).json()["tips"]
         assert saved["fixture"]["id"] == "typed"
 
 
@@ -164,58 +166,60 @@ async def test_a_slip_with_too_many_tips_is_refused(site: Site) -> None:
     [first, *_] = scanned()["tips"]
     async with site.user() as http:
         site.claude.says(scanned(tips=[first] * 20))
-        accepted = await http.post("/api/slips/scan", content=photo())
+        accepted = await http.post("/api/app/slips/scan", content=photo())
         assert len(accepted.json()["tips"]) == 20
         site.claude.says(scanned(tips=[first] * 22))
-        refused = await http.post("/api/slips/scan", content=photo())
+        refused = await http.post("/api/app/slips/scan", content=photo())
         assert refused.status_code == 422
         assert "22 Tipps" in refused.json()["detail"] and "höchstens 20" in refused.json()["detail"]
 
 
 async def test_photos_that_cannot_be_used(site: Site) -> None:
     async with site.user() as http:
-        assert (await http.post("/api/slips/scan", content=b"nope")).status_code == 422
-        too_large = await http.post("/api/slips/scan", content=b"x" * (MAX_BYTES + 1))
+        assert (await http.post("/api/app/slips/scan", content=b"nope")).status_code == 422
+        too_large = await http.post("/api/app/slips/scan", content=b"x" * (MAX_BYTES + 1))
         assert too_large.status_code == 413
 
         async def stream() -> Any:
             for _ in range(9):
                 yield b"x" * 1024 * 1024
 
-        assert (await http.post("/api/slips/scan", content=stream())).status_code == 413
+        assert (await http.post("/api/app/slips/scan", content=stream())).status_code == 413
         assert site.claude.requests == []
-        assert (await http.get("/api/account")).json()["scan"]["left_today"] == 15
+        assert (await http.get("/api/app/account")).json()["scan"]["left_today"] == 15
 
         site.claude.says(scanned(is_bet_slip=False, tips=[]))
-        no_slip = await http.post("/api/slips/scan", content=photo())
+        no_slip = await http.post("/api/app/slips/scan", content=photo())
         assert no_slip.status_code == 422 and "kein Fußball-Wettschein" in no_slip.text
 
         site.claude.says(scanned(), stop="max_tokens")
-        assert (await http.post("/api/slips/scan", content=photo())).status_code == 502
+        assert (await http.post("/api/app/slips/scan", content=photo())).status_code == 502
 
 
 async def test_without_a_key_photos_and_chat_are_off(make_site: Callable[..., Site]) -> None:
     site = make_site(anthropic_api_key="")
     async with site.user() as http:
-        account = (await http.get("/api/account")).json()
+        account = (await http.get("/api/app/account")).json()
         assert not account["scan"]["available"] and not account["chat"]["available"]
-        assert (await http.post("/api/slips/scan", content=photo())).status_code == 503
-        assert (await http.post("/api/chat", json={"text": "Hallo"})).status_code == 503
+        assert (await http.post("/api/app/slips/scan", content=photo())).status_code == 503
+        assert (await http.post("/api/app/chat", json={"text": "Hallo"})).status_code == 503
         # Slips can still be typed in.
-        assert (await http.post("/api/slips", json=slip(tip("A", "B")))).status_code == 201
+        assert (await http.post("/api/app/slips", json=slip(tip("A", "B")))).status_code == 201
 
 
 async def test_the_chat_uses_tools_and_answers_with_cards(site: Site) -> None:
     await site.poll(game("m1", "Arsenal", "Chelsea", (1, 0)))
     async with site.user("other@example.com") as other, site.user() as http:
-        foreign = (await other.post("/api/slips", json=slip(tip("X", "Y")))).json()
-        own = (await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea")))).json()
+        foreign = (await other.post("/api/app/slips", json=slip(tip("X", "Y")))).json()
+        own = (await http.post("/api/app/slips", json=slip(tip("Arsenal", "Chelsea")))).json()
         site.claude.calls("list_slips", status="open")
         site.claude.says(
             {"text": "Du hast 1 offenen Schein.", "slip_ids": [own["id"], foreign["id"], 99]}
             | {"note": "Läuft."}
         )
-        answer = (await http.post("/api/chat", json={"text": "Welche Scheine sind offen?"})).json()
+        answer = (
+            await http.post("/api/app/chat", json={"text": "Welche Scheine sind offen?"})
+        ).json()
         assert answer["text"] == "Du hast 1 offenen Schein."
         assert answer["note"] == "Läuft."
         assert [card["id"] for card in answer["slips"]] == [own["id"]]  # never the foreign one
@@ -238,22 +242,22 @@ async def test_the_chat_uses_tools_and_answers_with_cards(site: Site) -> None:
 
         # Cards show the current state, and the next question knows the chat.
         await site.poll(game("m1", "Arsenal", "Chelsea", (1, 3), status=MatchStatus.FINISHED))
-        history = (await http.get("/api/chat")).json()
+        history = (await http.get("/api/app/chat")).json()
         assert [message["role"] for message in history] == ["user", "assistant"]
         assert history[1]["slips"][0]["status"] == "lost"
         site.claude.says({"text": "Gern.", "slip_ids": [], "note": None})
-        await http.post("/api/chat", json={"text": "Danke"})
+        await http.post("/api/app/chat", json={"text": "Danke"})
         roles = [message["role"] for message in site.claude.requests[-1]["messages"]]
         assert roles == ["user", "assistant", "user"]
-        assert (await http.delete("/api/chat")).status_code == 204
-        assert (await http.get("/api/chat")).json() == []
+        assert (await http.delete("/api/app/chat")).status_code == 204
+        assert (await http.get("/api/app/chat")).json() == []
 
 
 async def test_tools_only_know_the_users_own_data(site: Site) -> None:
     await site.poll(game("m1", "Arsenal", "Chelsea", (1, 0)), game("m2", "Foo", "Bar"))
     async with site.user("other@example.com") as other, site.user() as http:
-        await other.post("/api/slips", json=slip(tip("Foo", "Bar")))
-        await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea")))
+        await other.post("/api/app/slips", json=slip(tip("Foo", "Bar")))
+        await http.post("/api/app/slips", json=slip(tip("Arsenal", "Chelsea")))
     assistant = site.accounts.assistant
     assert assistant is not None
     user_id = 2
@@ -273,7 +277,7 @@ async def test_tools_only_know_the_users_own_data(site: Site) -> None:
 async def test_a_lost_slip_pays_nothing_in_the_models_data(site: Site) -> None:
     await site.poll(game("m1", "Arsenal", "Chelsea", (0, 1), status=MatchStatus.FINISHED))
     async with site.user() as http:
-        await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea")))
+        await http.post("/api/app/slips", json=slip(tip("Arsenal", "Chelsea")))
     assert site.accounts.assistant is not None
     data = site.accounts.assistant.tool_result(1, "list_slips", {"status": "all"})
     assert data["decided"] == {"count": 1, "stake": "10,00 €", "paid_out": "0,00 €"}
@@ -286,8 +290,8 @@ async def test_possible_and_real_payouts_are_never_added_up(site: Site) -> None:
         game("m2", "Foo", "Bar", (1, 0)),
     )
     async with site.user() as http:
-        await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea"), payout_cents=2500))
-        await http.post("/api/slips", json=slip(tip("Foo", "Bar"), payout_cents=50000))
+        await http.post("/api/app/slips", json=slip(tip("Arsenal", "Chelsea"), payout_cents=2500))
+        await http.post("/api/app/slips", json=slip(tip("Foo", "Bar"), payout_cents=50000))
     assert site.accounts.assistant is not None
     data = site.accounts.assistant.tool_result(1, "list_slips", {"status": "all"})
     assert data["decided"] == {"count": 1, "stake": "10,00 €", "paid_out": "25,00 €"}
@@ -299,8 +303,8 @@ async def test_possible_and_real_payouts_are_never_added_up(site: Site) -> None:
 async def test_a_month_may_be_written_without_the_zero(site: Site) -> None:
     async with site.user() as http:
         body = slip(tip("A", "B", kickoff="2026-07-05T15:00:00Z"))
-        view = (await http.post("/api/slips", json=body)).json()
-        await http.patch(f"/api/tips/{view['tips'][0]['id']}", json={"result": "won"})
+        view = (await http.post("/api/app/slips", json=body)).json()
+        await http.patch(f"/api/app/tips/{view['tips'][0]['id']}", json={"result": "won"})
     assert site.accounts.assistant is not None
     data = site.accounts.assistant.tool_result(1, "month_summary", {"month": "2026-7"})
     assert (data["month"], data["won_slips"]) == ("2026-07", 1)
@@ -311,7 +315,7 @@ async def test_daily_limit_and_refund(make_site: Callable[..., Site]) -> None:
     async with site.user() as http:
 
         async def ask() -> int:
-            return (await http.post("/api/chat", json={"text": "Hallo"})).status_code
+            return (await http.post("/api/app/chat", json={"text": "Hallo"})).status_code
 
         site.claude.replies = [529]
         assert await ask() == 502  # not answered, not counted
@@ -330,10 +334,10 @@ async def test_unusable_answers_are_an_error_and_not_stored(site: Site) -> None:
         for _ in range(6):  # never stops calling tools
             site.claude.calls("list_slips", status="all")
         for _ in range(3):
-            assert (await http.post("/api/chat", json={"text": "Hallo"})).status_code == 502
+            assert (await http.post("/api/app/chat", json={"text": "Hallo"})).status_code == 502
         assert site.claude.replies == []
-        assert (await http.get("/api/chat")).json() == []
-        assert (await http.post("/api/chat", json={"text": " "})).status_code == 422
+        assert (await http.get("/api/app/chat")).json() == []
+        assert (await http.post("/api/app/chat", json={"text": " "})).status_code == 422
 
 
 def test_euros() -> None:

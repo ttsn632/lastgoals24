@@ -105,7 +105,7 @@ class Fixtures:
             return DayFixtures(live, complete=True)
         if not today - timedelta(days=DAYS_BACK) <= day <= today + timedelta(days=DAYS_AHEAD):
             return DayFixtures([], complete=True)
-        async with self._lock:  # two visitors asking for the same day cost one request
+        async with self._lock:  # two users asking for the same day cost one request
             cached = self._days.get(day)
             expired = cached is None or cached[0] < time.monotonic()
             if expired and self._requests.allow("days"):
