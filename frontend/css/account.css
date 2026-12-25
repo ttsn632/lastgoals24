@@ -113,8 +113,7 @@ html[data-theme="dark"] {
 .sl-head .sl-bars > .st-open, .sl-head .sl-bars > .st-void { background: #4b5563; }
 .sl-head .sl-info { color: #d1d5db; }
 .sl-badge { padding: 3px 10px; border-radius: var(--radius-fab); background: var(--st); color: #fff; font-size: var(--font-size-tiny); font-weight: 700; }
-.sl-badge.st-open, .sl-badge.st-void { background: #4b5563; }
-.sl-badge.st-shaky { color: #111827; }
+.sl-badge.st-void { background: #4b5563; }
 .sl-money { display: flex; justify-content: space-between; align-items: end; }
 .sl-money > span { display: flex; flex-direction: column; gap: 2px; }
 .sl-money small { color: #9ca3af; font-size: var(--font-size-small); }

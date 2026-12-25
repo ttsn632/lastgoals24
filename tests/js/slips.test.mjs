@@ -19,7 +19,7 @@ globalThis.FileReader = class {
     this.loaded();
   }
 };
-const { slipFormView } = await import("../../frontend/js/slips.js");
+const { slipCard, slipFormView, slipView } = await import("../../frontend/js/slips.js");
 const { toLocalInput } = await import("../../frontend/js/slip-format.js");
 
 const KICKOFF = "2026-12-27T17:30:00Z";
@@ -182,4 +182,29 @@ test("the form shows the goal line that was read, also a high one", async () => 
   await button(node, "Korrigieren").fire("click");
   const chosen = node.querySelectorAll("option").filter((option) => option.getAttribute("selected") !== null);
   assert.deepEqual(chosen.map((option) => option.textContent), ["Über … Tore", "7,5"]);
+});
+
+test("the head card says running until the slip is decided", () => {
+  const running = ["● LÄUFT", "good"];
+  const cases = [
+    ["open", ["open", "open"], running],
+    ["good", ["won", "open"], running],
+    ["shaky", ["won", "shaky", "open"], running],
+    ["won", ["won", "won"], ["✓ GEWONNEN", "won"]],
+    ["lost", ["lost", "open", "good"], ["✕ VERLOREN", "lost"]],
+    ["void", ["void", "void"], ["⊘ STORNIERT", "void"]],
+  ];
+  for (const [status, tips, [text, colour]] of cases) {
+    const slip = {
+      id: 1, name: "Kombi", bookmaker: "", status, summary: "", stake_cents: 1000, payout_cents: 5090,
+      tips: tips.map((tipStatus, id) => ({ id, status: tipStatus, note: "", home: "A", away: "B", kickoff: null, kickoff_date: null, label: "1", odds: null, manual: false, fixture: null })),
+    };
+    const { node } = slipView({ slips: [slip], recentGoals: () => [], account: { chat: { available: false } } }, "1");
+    const badge = node.querySelector(".sl-badge");
+    assert.equal(badge.textContent, text);
+    assert.ok(badge.classList.contains(`st-${colour}`), `${status}: ${badge.className}`);
+    const bars = node.querySelector(".sl-bars").children;
+    assert.ok(tips.every((tipStatus, index) => bars[index].classList.contains(`st-${tipStatus}`)));
+    assert.ok(slipCard(slip).classList.contains(`st-${status}`));
+  }
 });

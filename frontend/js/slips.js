@@ -4,7 +4,7 @@ import { backHead, busy, dangerButton, errorLine, fill } from "./account-ui.js";
 import { h } from "./dom.js";
 import { formatMinute, phaseOf } from "./format.js";
 import { cameraIcon, chatIcon } from "./icons.js";
-import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, lineChoices, missingIn, numberText, parseNumber, slipBody, STATUS, tipClock, tipKickoff, tipStateText, tipWhen, toLocalInput } from "./slip-format.js";
+import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, lineChoices, missingIn, numberText, parseNumber, slipBadge, slipBody, tipClock, tipKickoff, tipStateText, tipWhen, toLocalInput } from "./slip-format.js";
 
 const DECIDED_SHOWN = 20; // decided slips before "Mehr anzeigen"
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // same as in the backend
@@ -105,13 +105,14 @@ export function slipView(app, id) {
       return;
     }
     const focused = body.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const badge = slipBadge(slip);
     const news = latestGoal(slip, app.recentGoals());
     fill(
       body,
       h(
         "section",
         { class: "sl-head" },
-        h("div", { class: "sl-line" }, h("h2", { class: "sl-name", text: slip.name }), h("span", { class: `sl-badge st-${slip.status}`, text: STATUS[slip.status].slip })),
+        h("div", { class: "sl-line" }, h("h2", { class: "sl-name", text: slip.name }), h("span", { class: `sl-badge st-${badge.status}`, text: badge.text })),
         h(
           "div",
           { class: "sl-money" },

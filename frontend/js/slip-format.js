@@ -3,20 +3,27 @@
 import { formatKickoff, formatMinute, phaseOf } from "./format.js";
 
 /** Symbol and wording per tip status; the colours are in account.css (`.st-<status>`). */
-export const STATUS = {
-  open: { icon: "⏳", tip: "Offen", slip: "OFFEN" },
-  good: { icon: "●", tip: "Läuft gut", slip: "● LÄUFT" },
-  shaky: { icon: "◐", tip: "Wackelt", slip: "◐ WACKELT" },
-  won: { icon: "✓", tip: "Gewonnen", slip: "✓ GEWONNEN" },
-  lost: { icon: "✕", tip: "Verloren", slip: "✕ VERLOREN" },
-  void: { icon: "⊘", tip: "Storniert", slip: "⊘ STORNIERT" },
+const STATUS = {
+  open: { icon: "⏳", word: "Offen" },
+  good: { icon: "●", word: "Läuft gut" },
+  shaky: { icon: "◐", word: "Wackelt" },
+  won: { icon: "✓", word: "Gewonnen" },
+  lost: { icon: "✕", word: "Verloren" },
+  void: { icon: "⊘", word: "Storniert" },
 };
 
 export const isSettled = (status) => status === "won" || status === "lost" || status === "void";
 
+/** The badge on the head card of a slip: running until it is decided, however its tips stand. */
+export function slipBadge({ status }) {
+  if (!isSettled(status)) return { status: "good", text: "● LÄUFT" };
+  const { icon, word } = STATUS[status];
+  return { status, text: `${icon} ${word.toUpperCase()}` };
+}
+
 /** "◐ Wackelt · noch 1 Tor nötig" */
 export function tipStateText(tip) {
-  const { icon, tip: word } = STATUS[tip.status];
+  const { icon, word } = STATUS[tip.status];
   return `${icon} ${word}${tip.note ? ` · ${tip.note}` : ""}`;
 }
 
