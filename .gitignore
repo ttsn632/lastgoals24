@@ -11,6 +11,9 @@ __pycache__/
 .env.*
 !.env.example
 
+# Visitor statistics (SQLite)
+/data/
+
 # Editors and OS
 .idea/
 .vscode/
