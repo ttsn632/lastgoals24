@@ -37,6 +37,11 @@ test("nothing is removed that the name needs", () => {
 
 test("reserve, youth and women's teams stay recognisable", () => {
   check({ "Bayern München II": "Bayern II", "Borussia Dortmund U19": "Dortmund U19", "Manchester United W": "Man Utd W", "FC Porto B": "Porto B" });
+  check({ "Czech Republic U19 W": "Czechia U19 W", "Northern Ireland U17 W": "N. Ireland U17 W", "Blackburn Rovers U21 W": "Blackburn U21 W" });
+});
+
+test("United is abbreviated only after the town", () => {
+  check({ "Leeds United": "Leeds Utd", "United Arab Emirates": "UAE", "United Arab Emirates U19 W": "UAE U19 W", "United States": "United States" });
 });
 
 test("long words are abbreviated only in names that are still long", () => {

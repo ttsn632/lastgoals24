@@ -83,6 +83,7 @@ const EXCEPTIONS = new Map(
     "Gimnasia L.P.": "Gimnasia",
     "Defensa y Justicia": "Defensa",
     "Argentinos JRS": "Argentinos",
+    "Racing Club de Montevideo": "Racing Montevideo",
     "Central Cordoba de Santiago": "C. Córdoba",
     "New York Red Bulls": "NY Red Bulls",
     "New York City": "NYCFC",
@@ -96,11 +97,16 @@ const EXCEPTIONS = new Map(
     "Czech Republic": "Czechia",
     "Northern Ireland": "N. Ireland",
     "Bosnia & Herzegovina": "Bosnia",
+    "United Arab Emirates": "UAE",
+    "Dominican Republic": "Dominican Rep.",
+    "Antigua and Barbuda": "Antigua",
+    "Saint Vincent and the Grenadines": "St. Vincent",
+    "St. Vincent and the Grenadines": "St. Vincent",
   }).map(([name, short]) => [lookupKey(name), short]),
 );
 
 // "II", "U19", "W" (women): another team of the same club, so this always stays.
-const SQUAD = /\s+(?:II|III|B|W|U-?\d{2})$/;
+const SQUAD = /(?:\s+(?:II|III|B|W|U-?\d{2}))+$/;
 const AFFIX = new Set(["FC", "SC", "SV", "AC", "AS", "CF", "SSC", "VfB", "VfL", "AFC", "FSV", "TSG", "TSV", "SpVgg", "RC", "OGC", "LOSC", "AJ", "FK", "BSC", "Calcio", "Club", "e.V.", "1."]);
 const YEAR = /^(?:1[89]\d\d|20\d\d|\d\d)$/;
 const LINK_WORD = /^(?:de|del|do|da|di)$/i; // "12 de Octubre", "Club de Lyon": belongs to the name
@@ -140,7 +146,7 @@ export function shortTeamName(name) {
   const rest = withoutAffixes(base);
   const known = EXCEPTIONS.get(lookupKey(base)) ?? EXCEPTIONS.get(lookupKey(rest));
   if (known) return known + squad;
-  let short = rest.replace(/\bUnited\b/g, "Utd");
+  let short = rest.replace(/(?<=\S\s)United\b/, "Utd");
   if (short.length > SHORT) short = short.replace(NICKNAME, "");
   if (short.length > SHORT) {
     short = short.split(" ").map((word) => ABBREVIATIONS.get(word) ?? word).join(" ");

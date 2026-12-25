@@ -120,6 +120,11 @@ export class MatchRow {
     }
     setText(view.full, team.name);
     setText(view.short, shortName);
+    const label = `${shortName}|${redCards}`;
+    if (view.label !== label) {
+      view.label = label;
+      view.fitted = false;
+    }
     setClass(view.name, `m-name${scored ? " scorer" : ""}`);
     if (view.redCards !== redCards) {
       view.redCards = redCards;
@@ -138,6 +143,25 @@ export class MatchRow {
   }
 }
 
+const overflows = ({ name }) => name.scrollWidth > name.clientWidth;
+
+/**
+ * On phones, make the names that do not fit smaller, and let those that still do
+ * not fit wrap (`data-fit`, see style.css). Only names whose text or space changed
+ * are measured, or all of them with `all` (new width or font).
+ */
+export function fitTeamNames(rows, { all = false } = {}) {
+  if (!window.matchMedia("(max-width: 600px)").matches) return; // same as in style.css
+  const teams = [...rows].flatMap((row) => Object.values(row.teams)).filter((team) => all || !team.fitted);
+  for (const team of teams) {
+    team.fitted = true;
+    setAttr(team.name, "data-fit", null);
+  }
+  const long = teams.filter(overflows);
+  for (const { name } of long) setAttr(name, "data-fit", "small");
+  for (const { name } of long.filter(overflows)) setAttr(name, "data-fit", "wrap");
+}
+
 function teamCell(side) {
   const crest = h("span", { class: "m-crest" });
   // Both forms are in the page; style.css shows the short one on phones.
@@ -145,5 +169,5 @@ function teamCell(side) {
   const short = h("span", { class: "m-short" });
   const name = h("span", { class: "m-name" }, full, short);
   const cards = h("span", { class: "m-cards" });
-  return { crest, name, full, short, cards, crestKey: null, redCards: 0, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
+  return { crest, name, full, short, cards, crestKey: null, redCards: 0, label: null, fitted: false, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
 }

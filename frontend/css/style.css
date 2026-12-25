@@ -404,11 +404,11 @@ button, input, select { font: inherit; color: inherit; }
 /* --- Phones: both team names readable from 360 px ---------------------------- */
 
 @media (max-width: 600px) {
-  .match { grid-template-columns: 32px 38px minmax(0, 1fr) 44px minmax(0, 1fr) 2px; }
+  .match { grid-template-columns: 32px 38px minmax(0, 1fr) 44px minmax(0, 1fr) 2px; height: auto; min-height: var(--row-height); }
   .m-country { letter-spacing: 0; }
   .m-minute { letter-spacing: -0.2px; }
   .m-team { gap: 2px; padding: 0 1px; }
-  .m-name { padding: 2px; }
+  .m-name { padding: 2px; text-overflow: clip; }
   .m-full { display: none; }
   .m-short { display: inline; }
   .m-team .crest { width: var(--crest-size-phone); height: var(--crest-size-phone); }
@@ -417,6 +417,12 @@ button, input, select { font: inherit; color: inherit; }
 }
 @media (max-width: 389px) {
   .m-name { font-size: var(--font-size-small); letter-spacing: -0.2px; }
+}
+/* Set by fitTeamNames in rows.js: names that do not fit get smaller, then wrap. */
+@media (max-width: 600px) {
+  .m-name[data-fit] { font-size: var(--font-size-tiny); }
+  .m-name[data-fit="wrap"] { white-space: normal; overflow-wrap: break-word; line-height: 1.15; }
+  .m-name[data-fit="wrap"] + .m-cards { flex-direction: column; gap: 0; line-height: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

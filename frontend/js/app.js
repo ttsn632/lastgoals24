@@ -13,7 +13,7 @@ import { countryCode } from "./codes.js";
 import { h, KeyedList, setClass, setText } from "./dom.js";
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatKickoffLong, formatMinute, goalKindLabel, phaseOf, splitShootout, statusLabel } from "./format.js";
 import { flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
-import { MatchRow, teamCrest } from "./rows.js";
+import { fitTeamNames, MatchRow, teamCrest } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
 import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
 import { LiveSync } from "./sync.js";
@@ -94,11 +94,18 @@ function renderTicker() {
   $("ticker").hidden = matches.length === 0;
   $("ticker-empty").hidden = matches.length > 0;
   if (matches.length === 0) setText($("ticker-empty"), emptyText());
+  fitTeamNames(matchList.views.values());
 
   // Take the next goal highlight off when its minute is over.
   clearTimeout(highlightTimer);
   const ends = [...highlights.values()].flatMap((sides) => Object.values(sides));
   if (ends.length) highlightTimer = setTimeout(renderTicker, Math.min(...ends) - now + 50);
+}
+
+function initNameFit() {
+  const refit = () => fitTeamNames(matchList.views.values(), { all: true });
+  window.addEventListener("resize", refit);
+  document.fonts.addEventListener("loadingdone", refit);
 }
 
 /** Focus a match's score button (after its detail was closed). */
@@ -670,4 +677,5 @@ initTheme();
 initGoalsBox();
 initModals();
 initDetail();
+initNameFit();
 sync.start();
