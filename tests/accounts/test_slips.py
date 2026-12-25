@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from backend.accounts.fixtures import REQUESTS_PER_HOUR
 from backend.models import Match, MatchStatus, Score, Team
 from backend.providers.base import ProviderError
 from tests.accounts.conftest import Site
@@ -55,7 +56,7 @@ async def test_a_slip_follows_its_matches(site: Site) -> None:
         view = created.json()
         assert view["name"] == "Kombi · 3 Tipps"
         assert view["status"] == "shaky"
-        assert view["summary"] == "1 sitzt · 1 wackelt · 1 noch offen"
+        assert view["summary"] == "1 sitzt · 1 wackelt · 1 noch nicht angefangen"
         assert [t["label"] for t in view["tips"]] == ["1", "Über 2,5", "Beide treffen"]
         assert [t["fixture"]["id"] for t in view["tips"]] == ["m1", "m2", "m3"]
         assert view["tips"][1]["note"] == "noch 1 Tor nötig"
@@ -151,6 +152,90 @@ async def test_a_failing_provider_leaves_the_tip_unassigned(
             view = (await http.post("/api/slips", json=body)).json()
             assert view["tips"][0]["fixture"] is None
     assert calls == 1
+
+
+async def test_day_requests_are_limited_for_the_whole_site(site: Site) -> None:
+    days = [date(2026, 12, 26) + timedelta(days=offset) for offset in range(8)]
+    for day in days:
+        kickoff = TOMORROW + (day - days[0])
+        site.provider.days[day] = [
+            game(f"d{day}", "Arsenal", "Chelsea", kickoff=kickoff, status=MatchStatus.SCHEDULED)
+        ]
+    async with site.user() as http, site.user("b@example.com") as other:
+        for number in range(REQUESTS_PER_HOUR):
+            visitor = http if number % 2 else other
+            params = {"day": str(days[1 + number % 7])}
+            assert (await visitor.get("/api/fixtures", params=params)).status_code == 200
+        assert len(site.provider.requests) == REQUESTS_PER_HOUR
+
+        params = {"day": str(days[0])}
+        refused = await http.get("/api/fixtures", params=params)
+        assert refused.status_code == 503 and "später" in refused.json()["detail"]
+        body = slip(tip("Arsenal", "Chelsea", kickoff=TOMORROW.isoformat(), fixture_id="x"))
+        created = await http.post("/api/slips", json=body)
+        assert created.status_code == 201
+        [unassigned] = created.json()["tips"]
+        assert unassigned["fixture"] is None
+        change = {"fixture_id": "x", "kickoff": TOMORROW.isoformat()}
+        changed = await http.patch(f"/api/tips/{unassigned['id']}", json=change)
+        assert changed.status_code == 503
+        # A day that is still cached, and today's matches, need no request.
+        cached = await http.get("/api/fixtures", params={"day": str(days[1 + 29 % 7])})
+        assert len(cached.json()) == 1
+        await site.poll(game("m1", "Arsenal", "Chelsea"))
+        assert len((await http.get("/api/fixtures", params={"day": "2026-12-25"})).json()) == 1
+    assert len(site.provider.requests) == REQUESTS_PER_HOUR
+
+
+async def test_looking_up_results_is_limited_too(site: Site) -> None:
+    """Filing and deleting the same slip again and again must not ask every time."""
+    yesterday = KICKOFF - timedelta(days=1)
+    late = game("y1", "Arsenal", "Chelsea", kickoff=yesterday, status=MatchStatus.POSTPONED)
+    site.provider.days[yesterday.date()] = [late]
+    async with site.user() as http:
+        body = slip(tip("Arsenal", "Chelsea", kickoff=yesterday.isoformat()))
+        for _ in range(REQUESTS_PER_HOUR + 5):
+            view = (await http.post("/api/slips", json=body)).json()
+            assert view["tips"][0]["fixture"]["id"] == "y1"
+            await http.delete(f"/api/slips/{view['id']}")
+    assert site.provider.requests.count(["y1"]) == REQUESTS_PER_HOUR
+
+
+async def test_a_walkover_stays_open_until_the_user_settles_it(site: Site) -> None:
+    walkover = {"status": MatchStatus.FINISHED, "score_counts": False}
+    await site.poll(game("m1", "Arsenal", "Chelsea", (3, 0), **walkover))
+    async with site.user() as http:
+        await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea")))
+        assert "score_counts" not in (await http.get("/api/matches")).json()["matches"][0]
+        for matches in ([game("m1", "Arsenal", "Chelsea", (3, 0), **walkover)], []):
+            await site.poll(*matches)
+            [view] = (await http.get("/api/slips")).json()
+            assert (view["status"], view["summary"]) == ("open", "1 ohne Auswertung")
+            assert "trag es selbst ein" in view["tips"][0]["note"]
+        await http.patch(f"/api/tips/{view['tips'][0]['id']}", json={"result": "void"})
+        [view] = (await http.get("/api/slips")).json()
+        assert (view["status"], view["summary"]) == ("void", "1 selbst eingetragen")
+
+
+async def test_the_summary_names_every_kind_of_open_tip(site: Site) -> None:
+    await site.poll(
+        game("m1", "Arsenal", "Chelsea", (1, 0)),
+        game("m2", "Liverpool", "Everton", status=MatchStatus.SCHEDULED, minute=None),
+    )
+    other = {"market": "other", "selection": None, "text": "Handicap"}
+    async with site.user() as http:
+        tips = [
+            tip("Arsenal", "Chelsea", **other),
+            tip("Liverpool", "Everton", **other),
+            tip("Foo", "Bar"),
+            tip("Foo", "Baz"),
+        ]
+        view = (await http.post("/api/slips", json=slip(*tips))).json()
+        await http.patch(f"/api/tips/{view['tips'][3]['id']}", json={"result": "won"})
+        [view] = (await http.get("/api/slips")).json()
+    assert view["summary"] == (
+        "1 noch nicht angefangen · 1 ohne Auswertung · 1 nicht zugeordnet · 1 selbst eingetragen"
+    )
 
 
 async def test_choosing_the_match_and_the_result_by_hand(site: Site) -> None:

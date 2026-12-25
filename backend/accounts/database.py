@@ -411,6 +411,7 @@ def _dump_match(match: Match) -> str:
             "fulltime": [match.fulltime_score.home, match.fulltime_score.away]
             if match.fulltime_score
             else None,
+            "score_counts": match.score_counts,
         }
     )
 
@@ -430,4 +431,5 @@ def _load_match(state: str) -> Match:
         away=Team(name=away),
         score=Score(home=data["score"][0], away=data["score"][1]),
         fulltime_score=Score(home=full[0], away=full[1]) if full else None,
+        score_counts=data["score_counts"],
     )

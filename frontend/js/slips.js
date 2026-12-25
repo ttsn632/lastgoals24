@@ -4,7 +4,7 @@ import { backHead, busy, dangerButton, errorLine, fill } from "./account-ui.js";
 import { h } from "./dom.js";
 import { formatMinute, phaseOf } from "./format.js";
 import { cameraIcon, chatIcon } from "./icons.js";
-import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, LINES, missingIn, numberText, parseNumber, slipBody, STATUS, tipClock, tipStateText, toLocalInput } from "./slip-format.js";
+import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, lineChoices, missingIn, numberText, parseNumber, slipBody, STATUS, tipClock, tipStateText, toLocalInput } from "./slip-format.js";
 
 const DECIDED_SHOWN = 20; // decided slips before "Mehr anzeigen"
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // same as in the backend
@@ -245,6 +245,8 @@ function fixturePicker(app, tip, onPick) {
 
 export function slipFormView(app) {
   const content = h("div");
+  /** The chosen photo, only here in the browser, to compare it with what was read. Hidden while empty. */
+  const photo = h("div");
   const node = h("div", {}, backHead("Wettschein hinzufügen", "#scheine"), content);
 
   /** Step 1: a photo, or typing it in. */
@@ -252,6 +254,7 @@ export function slipFormView(app) {
     const { scan } = app.account;
     const error = errorLine();
     error.show(message);
+    photo.replaceChildren();
     const file = h("input", { type: "file", accept: "image/*,.heic,.heif", class: "ac-file" });
     file.addEventListener("change", () => file.files[0] && read(file.files[0]));
     const manual = h("button", { type: "button", class: "ac-btn", text: "Von Hand eintragen" });
@@ -280,7 +283,10 @@ export function slipFormView(app) {
     const reader = new FileReader();
     reader.addEventListener("load", () => image.setAttribute("src", reader.result));
     reader.readAsDataURL(file);
-    content.replaceChildren(h("div", { class: "sl-scan", role: "status" }, image, h("span", { class: "sl-scan-line" }), h("span", { class: "sl-scan-text", text: "Schein wird gelesen …" })));
+    const progress = [h("span", { class: "sl-scan-line" }), h("span", { class: "sl-scan-text", role: "status", text: "Schein wird gelesen …" })];
+    photo.className = "sl-scan";
+    photo.replaceChildren(image, ...progress);
+    content.replaceChildren(photo);
     try {
       const draft = await app.request("POST", "/api/slips/scan", await fitPhoto(file));
       app.account.scan.left_today = Math.max(0, app.account.scan.left_today - 1);
@@ -288,6 +294,8 @@ export function slipFormView(app) {
         choose("Systemwetten und mehrere Einzelwetten auf einem Schein kann Lastgoals24 noch nicht auswerten.");
         return;
       }
+      for (const part of progress) part.remove();
+      photo.className = "sl-scan sl-photo";
       check({ ...draft, name: "" });
     } catch (error) {
       if (app.account.email) choose(error.message);
@@ -306,6 +314,7 @@ export function slipFormView(app) {
     save.addEventListener("click", () => busy(save, error, () => store(draft)));
     correct.addEventListener("click", () => edit(draft, true));
     content.replaceChildren(
+      photo,
       h(
         "section",
         { class: "ac-card sl-check" },
@@ -314,7 +323,13 @@ export function slipFormView(app) {
           h(
             "div",
             { class: "sl-check-tip" },
-            h("span", { class: "sl-check-match" }, h("b", { text: tip.fixture ? `${tip.fixture.home} – ${tip.fixture.away}` : `${tip.home} – ${tip.away}` }), h("small", { class: tip.fixture ? "" : "warn", text: tip.fixture ? formatWhen(tip.fixture.kickoff) : "kein Spiel zugeordnet, tippe auf Korrigieren" })),
+            h(
+              "span",
+              { class: "sl-check-match" },
+              h("b", { text: tip.fixture ? `${tip.fixture.home} – ${tip.fixture.away}` : `${tip.home} – ${tip.away}` }),
+              tip.kickoff && h("small", { text: formatWhen(tip.kickoff) }),
+              !tip.fixture && h("small", { class: "warn", text: "Spiel nicht gefunden – Korrigieren" }),
+            ),
             h("span", { class: "sl-pick", text: betLabel(tip) }),
             h("span", { text: numberText(tip.odds) }),
           ),
@@ -370,7 +385,7 @@ export function slipFormView(app) {
       else busy(save, error, () => store(draft));
     });
     renderTips();
-    content.replaceChildren(form);
+    content.replaceChildren(photo, form);
   }
 
   async function store(draft) {
@@ -450,7 +465,7 @@ function tipFields(app, tip, index, onRemove) {
       field("Quote", { value: numberText(tip.odds), inputmode: "decimal", placeholder: "1,85" }, (value) => {
         tip.odds = value.trim() ? (parseNumber(value) ?? NaN) : null;
       }),
-      tip.market === "over_under" && select("Tore", LINES.map((line) => [line, String(line).replace(".", ",")]), tip.line, (value) => (tip.line = Number(value))),
+      tip.market === "over_under" && select("Tore", lineChoices(tip.line).map((line) => [line, String(line).replace(".", ",")]), tip.line, (value) => (tip.line = Number(value))),
       tip.market === "other" && field("Beschreibung (wird nicht ausgewertet)", { value: tip.text, maxlength: 80, placeholder: "z. B. Handicap 0:1, Tipp 1" }, (value) => (tip.text = value)),
       match,
     );

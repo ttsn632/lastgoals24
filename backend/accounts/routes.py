@@ -22,10 +22,17 @@ from backend.accounts import auth
 from backend.accounts.ai import AIError, Assistant, ScannedSlip, ScannedTip
 from backend.accounts.database import Database, Row
 from backend.accounts.evaluate import Bet, Market, is_valid_bet
-from backend.accounts.fixtures import Fixtures
+from backend.accounts.fixtures import Fixtures, FixturesUnavailable
 from backend.accounts.images import MAX_BYTES, ImageError, prepare_photo
 from backend.accounts.mail import MailError, send_login_link
-from backend.accounts.slips import FixtureView, SlipBook, SlipInput, SlipView, TipChange
+from backend.accounts.slips import (
+    MAX_TIPS,
+    FixtureView,
+    SlipBook,
+    SlipInput,
+    SlipView,
+    TipChange,
+)
 from backend.config import Settings
 from backend.providers.base import MatchProvider
 from backend.store import MatchStore
@@ -177,7 +184,7 @@ class Accounts:
         return self.assistant
 
     async def _draft(self, scanned: ScannedSlip) -> DraftSlip:
-        tips = [await self._draft_tip(tip) for tip in scanned.tips[:20]]
+        tips = [await self._draft_tip(tip) for tip in scanned.tips]
         payout = scanned.payout
         if payout is None and scanned.stake is not None and scanned.total_odds is not None:
             payout = scanned.stake * scanned.total_odds
@@ -333,6 +340,12 @@ class Accounts:
                     422,
                     "Auf dem Bild ist kein Fußball-Wettschein zu erkennen. Versuch es noch mal.",
                 )
+            if len(scanned.tips) > MAX_TIPS:
+                raise HTTPException(
+                    422,
+                    f"Auf dem Schein stehen {len(scanned.tips)} Tipps. "
+                    f"Lastgoals24 kann höchstens {MAX_TIPS} Tipps je Schein auswerten.",
+                )
             return await self._draft(scanned)
 
         @router.get("/slips")
@@ -354,7 +367,11 @@ class Accounts:
         @router.patch("/tips/{tip_id}", status_code=204)
         async def change_tip(tip_id: int, change: TipChange, user: User) -> None:
             """Choose the match of a tip, or set its result by hand."""
-            if not await book.change_tip(user["id"], tip_id, change):
+            try:
+                found = await book.change_tip(user["id"], tip_id, change)
+            except FixturesUnavailable as error:
+                raise HTTPException(503, str(error)) from error
+            if not found:
                 raise HTTPException(404, "Tipp oder Spiel nicht gefunden.")
 
         @router.get("/fixtures")
@@ -362,7 +379,11 @@ class Accounts:
             user: User, day: date, q: Annotated[str, Query(max_length=80)] = ""
         ) -> list[FixtureView]:
             """Matches of a day, for choosing one by hand."""
-            return [FixtureView.of(match) for match in await self.fixtures.search(day, q)]
+            try:
+                found = await self.fixtures.search(day, q)
+            except FixturesUnavailable as error:
+                raise HTTPException(503, str(error)) from error
+            return [FixtureView.of(match) for match in found]
 
         # Chat
 

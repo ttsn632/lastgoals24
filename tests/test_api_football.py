@@ -642,6 +642,31 @@ def test_score_after_90_minutes_is_kept_apart_from_extra_time() -> None:
     assert (match.score, match.fulltime_score) == (Score(home=2, away=1), Score(home=1, away=1))
 
 
+@pytest.mark.parametrize(
+    ("short", "goals", "fulltime", "counts"),
+    [
+        ("FT", (2, 1), (2, 1), True),
+        ("FT", (2, 1), (None, None), True),
+        ("FT", (None, None), (None, None), False),
+        ("WO", (None, None), (None, None), False),
+        ("AWD", (3, 0), (3, 0), False),
+        ("AET", (2, 1), (1, 1), True),
+        ("AET", (2, 1), (None, None), False),
+        ("2H", (1, 0), (None, None), True),
+        ("NS", (None, None), (None, None), True),
+    ],
+)
+def test_only_a_played_out_score_counts_for_bets(
+    short: str, goals: tuple[int, int], fulltime: tuple[int, int], counts: bool
+) -> None:
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    fixture["fixture"]["status"]["short"] = short
+    fixture["goals"] = {"home": goals[0], "away": goals[1]}
+    fixture["score"]["fulltime"] = {"home": fulltime[0], "away": fulltime[1]}
+    assert first(parse_fixtures_response(data)).score_counts is counts
+
+
 async def test_other_days_and_single_matches_for_bet_slips() -> None:
     asked: list[dict[str, str]] = []
 

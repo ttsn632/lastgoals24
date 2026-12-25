@@ -98,6 +98,8 @@ def evaluate_tip(bet: Bet, match: Match | None, manual: TipStatus | None = None)
         return TipResult(TipStatus.OPEN, "Spiel verlegt")
     if match.phase is Phase.UPCOMING:
         return TipResult(TipStatus.OPEN, "noch nicht angefangen")
+    if not match.score_counts:
+        return TipResult(TipStatus.OPEN, "kein Ergebnis nach 90 Minuten, trag es selbst ein")
 
     score = match.fulltime_score or match.score
     holds, note = _check(bet, score, match)

@@ -6,6 +6,7 @@ the HTTP API and the assistant's tools go through it.
 
 from __future__ import annotations
 
+import contextlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
@@ -24,8 +25,8 @@ from backend.accounts.evaluate import (
     is_valid_bet,
     possible_payout,
 )
-from backend.accounts.fixtures import Fixtures
-from backend.models import Match, MatchStatus, Score
+from backend.accounts.fixtures import Fixtures, FixturesUnavailable
+from backend.models import Match, MatchStatus, Phase, Score
 
 MAX_TIPS = 20
 MAX_SLIPS = 1000
@@ -182,7 +183,8 @@ class SlipBook:
         for tip in slip.tips:
             match = None
             if tip.fixture_id:
-                match = await self._fixtures.by_id(tip.fixture_id, tip.kickoff)
+                with contextlib.suppress(FixturesUnavailable):
+                    match = await self._fixtures.by_id(tip.fixture_id, tip.kickoff)
             matches.append(match or await self._fixtures.assign(tip.home, tip.away, tip.kickoff))
         tips = [
             {
@@ -222,7 +224,11 @@ class SlipBook:
         return self._database.delete_slip(user_id, slip_id)
 
     async def change_tip(self, user_id: int, tip_id: int, change: TipChange) -> bool:
-        """Apply a change to a tip. False if the tip or the fixture is unknown."""
+        """Apply a change to a tip. False if the tip or the fixture is unknown.
+
+        Raises:
+            FixturesUnavailable: if the fixture cannot be looked up right now.
+        """
         found = True
         if change.fixture_id is not None:
             match = await self._fixtures.by_id(change.fixture_id, change.kickoff)
@@ -315,16 +321,30 @@ _SUMMARY = (
     (TipStatus.LOST, "verloren", "verloren"),
     (TipStatus.GOOD, "läuft gut", "laufen gut"),
     (TipStatus.SHAKY, "wackelt", "wackeln"),
-    (TipStatus.OPEN, "noch offen", "noch offen"),
+    ("not_started", "noch nicht angefangen", "noch nicht angefangen"),
+    ("not_evaluated", "ohne Auswertung", "ohne Auswertung"),
+    ("unassigned", "nicht zugeordnet", "nicht zugeordnet"),
+    ("manual", "selbst eingetragen", "selbst eingetragen"),
     (TipStatus.VOID, "storniert", "storniert"),
 )
 
 
 def _summary(tips: Iterable[TipView]) -> str:
-    """E.g. "1 sitzt · 1 wackelt · 1 noch offen"."""
-    count = Counter(tip.status for tip in tips)
+    """E.g. "1 sitzt · 1 wackelt · 1 noch nicht angefangen"."""
+    count = Counter(_summary_group(tip) for tip in tips)
     return " · ".join(
-        f"{count[status]} {one if count[status] == 1 else many}"
-        for status, one, many in _SUMMARY
-        if count[status]
+        f"{count[group]} {one if count[group] == 1 else many}"
+        for group, one, many in _SUMMARY
+        if count[group]
     )
+
+
+def _summary_group(tip: TipView) -> str:
+    """The entry of `_SUMMARY` a tip counts for."""
+    if tip.manual:
+        return "manual"
+    if tip.status is not TipStatus.OPEN:
+        return tip.status
+    if tip.fixture is None:
+        return "unassigned"
+    return "not_started" if tip.fixture.status.phase is Phase.UPCOMING else "not_evaluated"

@@ -80,7 +80,10 @@ export const BETS = [
   ["other", "Anderer Tipp"],
 ];
 
-export const LINES = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5];
+const LINES = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5];
+
+/** The lines to choose from; a slip may carry a higher one, up to 19.5. */
+export const lineChoices = (line) => (LINES.includes(line) ? LINES : [...LINES, line].sort((a, b) => a - b));
 
 /** Short name of a bet, like `bet_label` in the backend. */
 export function betLabel({ market, selection, line, text }) {

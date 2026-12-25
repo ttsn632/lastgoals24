@@ -12,9 +12,11 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from backend.accounts.auth import RateLimiter
 from backend.accounts.database import Database
 from backend.accounts.matching import find_fixture, search_fixtures
 from backend.models import Match, Phase
@@ -28,17 +30,40 @@ DAYS_AHEAD = 30
 """Tips may refer to matches this far from today; other days are never requested."""
 DAY_CACHE_SECONDS = 6 * 3600
 DAY_RETRY_SECONDS = 300
-"""After a failed request a day counts as empty for this long."""
+"""After a failed request a day is not asked for again for this long."""
 MAX_CACHED_DAYS = 5
+REQUESTS_PER_HOUR = 30
+"""For the whole site, once for days and once for results. The provider's daily quota is
+shared with the live scores, which must always keep theirs."""
 UNDATED_DAYS = 3
 """A tip without a readable date is searched from today on over this many days."""
 
 SYNC_SECONDS = 60
+RESULTS_PER_SYNC = 20
+"""As many as fit into one provider request; the next round takes the rest."""
 RECHECK_SOON = timedelta(minutes=10)
 RECHECK_LATER = timedelta(hours=12)
 RECENT = timedelta(hours=6)
 """Matches that kicked off within this time are rechecked soon, older ones later."""
 GIVE_UP = timedelta(days=21)
+
+
+class FixturesUnavailable(RuntimeError):
+    """The fixtures of a day are not known right now. The message is shown to the user."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Die Spiele dieses Tages lassen sich gerade nicht laden. Versuch es später noch mal."
+        )
+
+
+@dataclass(frozen=True)
+class DayFixtures:
+    """What is known of a day."""
+
+    matches: list[Match]
+    complete: bool
+    """False if the day could not be loaded; then `matches` holds live ones at most."""
 
 
 class Fixtures:
@@ -57,7 +82,9 @@ class Fixtures:
         self._database = database
         self._zone = ZoneInfo(timezone)
         self._clock = clock
-        self._days: OrderedDict[date, tuple[float, list[Match]]] = OrderedDict()
+        self._days: OrderedDict[date, tuple[float, list[Match] | None]] = OrderedDict()
+        """Day -> (valid until, its matches or None if loading them failed)."""
+        self._requests = RateLimiter(REQUESTS_PER_HOUR, 3600)
         self._lock = asyncio.Lock()
 
     # --- Finding ------------------------------------------------------------------
@@ -66,30 +93,37 @@ class Fixtures:
         """Calendar day in the site's time zone."""
         return moment.astimezone(self._zone).date()
 
-    async def on_day(self, day: date) -> list[Match]:
-        """All known fixtures of a day; other days than today are requested and cached."""
+    async def on_day(self, day: date) -> DayFixtures:
+        """The fixtures of a day; other days than today are requested and cached."""
         today = self.day_of(self._clock())
         live = [m for m in self._store.matches.values() if self.day_of(m.kickoff) == day]
         if day == today:
-            return live
+            return DayFixtures(live, complete=True)
         if not today - timedelta(days=DAYS_BACK) <= day <= today + timedelta(days=DAYS_AHEAD):
-            return []
+            return DayFixtures([], complete=True)
         async with self._lock:  # two visitors asking for the same day cost one request
             cached = self._days.get(day)
-            if cached is None or cached[0] < time.monotonic():
+            expired = cached is None or cached[0] < time.monotonic()
+            if expired and self._requests.allow("days"):
+                matches: list[Match] | None
                 try:
                     matches = [_slim(match) for match in await self._provider.fetch_day(day)]
                     lifetime = DAY_CACHE_SECONDS
                 except ProviderError as error:
                     logger.warning("Loading fixtures of %s failed: %s", day, error)
-                    matches, lifetime = (cached[1] if cached else []), DAY_RETRY_SECONDS
+                    matches, lifetime = (cached[1] if cached else None), DAY_RETRY_SECONDS
                 cached = (time.monotonic() + lifetime, matches)
                 self._days[day] = cached
                 while len(self._days) > MAX_CACHED_DAYS:
                     self._days.popitem(last=False)
-            self._days.move_to_end(day)
+            if cached is not None:
+                self._days.move_to_end(day)
+        loaded = cached[1] if cached else None
         known = {match.id for match in live}
-        return live + [match for match in cached[1] if match.id not in known]
+        return DayFixtures(
+            live + [match for match in loaded or [] if match.id not in known],
+            complete=loaded is not None,
+        )
 
     async def assign(self, home: str, away: str, kickoff: datetime | None) -> Match | None:
         """The fixture a tip means, or None (see `matching.find_fixture`)."""
@@ -98,20 +132,34 @@ class Fixtures:
         else:
             today = self.day_of(self._clock())
             days = [today + timedelta(days=offset) for offset in range(UNDATED_DAYS)]
-        candidates = {m.id: m for day in days for m in await self.on_day(day)}
+        candidates = {m.id: m for day in days for m in (await self.on_day(day)).matches}
         # Comparing names with a whole matchday takes a moment: keep the live stream going.
         return await asyncio.to_thread(find_fixture, home, away, kickoff, list(candidates.values()))
 
     async def search(self, day: date, query: str) -> list[Match]:
-        """Fixtures of a day for the manual choice."""
-        return search_fixtures(query, await self.on_day(day))
+        """Fixtures of a day for the manual choice.
+
+        Raises:
+            FixturesUnavailable: if none is found and the day could not be loaded.
+        """
+        fixtures = await self.on_day(day)
+        found = search_fixtures(query, fixtures.matches)
+        if not found and not fixtures.complete:
+            raise FixturesUnavailable
+        return found
 
     async def by_id(self, fixture_id: str, kickoff: datetime | None) -> Match | None:
-        """A fixture the user picked; `kickoff` tells the day if it is not known here."""
+        """A fixture the user picked; `kickoff` tells the day if it is not known here.
+
+        Raises:
+            FixturesUnavailable: if it is not found and the day could not be loaded.
+        """
         known = self.states([fixture_id]).get(fixture_id)
         if known is None and kickoff is not None:
             day = await self.on_day(self.day_of(kickoff))
-            known = next((match for match in day if match.id == fixture_id), None)
+            known = next((match for match in day.matches if match.id == fixture_id), None)
+            if known is None and not day.complete:
+                raise FixturesUnavailable
         return known
 
     # --- Following ------------------------------------------------------------------
@@ -139,7 +187,8 @@ class Fixtures:
             elif match.phase is not Phase.FINISHED and _is_due(match, checked_at, now):
                 missing.append(match.id)
         self._database.save_fixtures(live)
-        if not missing:
+        missing = missing[:RESULTS_PER_SYNC]
+        if not missing or not self._requests.allow("results"):
             return
         self._database.mark_checked(missing, now)  # first, so that errors do not repeat at once
         try:

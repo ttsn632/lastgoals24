@@ -1,6 +1,6 @@
 """Claude: reads slip photos and answers questions about the user's own slips.
 
-The chat model has no data of its own. It gets four tools, and each one is bound to the
+The chat model has no data of its own. It gets three tools, and each one is bound to the
 id of the logged-in user on the server; the model cannot name a user. It answers with
 text plus ids of slips, which the browser shows as cards from our own data.
 """
@@ -173,11 +173,12 @@ def _tool(name: str, description: str, properties: dict[str, object]) -> ToolPar
 TOOLS: list[ToolParam] = [
     _tool(
         "list_slips",
-        "Scheine des Nutzers mit Stand jedes Tipps, dazu Anzahl und Summen. Status: open = noch "
+        "Scheine des Nutzers mit Stand jedes Tipps, dazu Anzahl und Summen: undecided = "
+        "offene Scheine mit Einsatz und möglicher Auszahlung (noch nicht gewonnen), decided = "
+        "entschiedene Scheine mit Einsatz und tatsächlicher Auszahlung. Status: open = noch "
         "nicht entschieden (auch laufende), won, lost, void = storniert, all.",
         {"status": {"type": "string", "enum": ["open", "won", "lost", "void", "all"]}},
     ),
-    _tool("get_slip", "Ein einzelner Schein des Nutzers.", {"id": {"type": "integer"}}),
     _tool(
         "month_summary",
         "Einsatz, Auszahlung und Gewinn oder Verlust eines Monats, nur entschiedene Scheine.",
@@ -348,21 +349,27 @@ class Assistant:
         """
         if name == "list_slips":
             slips = self._book.list(user_id, cast(SlipFilter, args["status"]))
+            undecided = [slip for slip in slips if not slip.status.settled]
+            decided = [slip for slip in slips if slip.status.settled]
             return {
                 "count": len(slips),
-                "total_stake": euros(sum(slip.stake_cents for slip in slips)),
-                "total_payout": euros(sum(_payout(slip) for slip in slips)),
+                "undecided": {
+                    "count": len(undecided),
+                    "stake": euros(sum(slip.stake_cents for slip in undecided)),
+                    "possible_payout": euros(sum(slip.payout_cents for slip in undecided)),
+                },
+                "decided": {
+                    "count": len(decided),
+                    "stake": euros(sum(slip.stake_cents for slip in decided)),
+                    "paid_out": euros(sum(_paid_out(slip) for slip in decided)),
+                },
                 "slips": [self._describe(slip) for slip in slips[:MAX_LISTED_SLIPS]],
             }
-        if name == "get_slip":
-            slip = self._book.get(user_id, int(args["id"]))
-            if slip is None:
-                raise LookupError("Diesen Schein gibt es nicht.")
-            return self._describe(slip)
         if name == "month_summary":
             month = args["month"]
             if month is not None:
-                datetime.strptime(month, "%Y-%m")  # ValueError for anything else
+                # ValueError for anything else; "2026-7" becomes "2026-07".
+                month = datetime.strptime(month, "%Y-%m").strftime("%Y-%m")
             total = self._book.month_summary(user_id, month)
             return {
                 "month": total.month,
@@ -388,12 +395,18 @@ class Assistant:
         raise LookupError(f"Unbekanntes Werkzeug {name}")
 
     def _describe(self, slip: SlipView) -> dict[str, Any]:
+        money = (
+            {"paid_out": euros(_paid_out(slip))}
+            if slip.status.settled
+            else {"possible_payout": euros(slip.payout_cents)}
+        )
         return {
             "id": slip.id,
             "name": slip.name,
             "status": slip.status,
+            "summary": slip.summary,
             "stake": euros(slip.stake_cents),
-            "payout": euros(_payout(slip)),
+            **money,
             "tips": [
                 {
                     "match": f"{tip.home} – {tip.away}",
@@ -426,8 +439,8 @@ class Assistant:
         }
 
 
-def _payout(slip: SlipView) -> int:
-    """A lost slip pays nothing: do not let the model call it a win."""
+def _paid_out(slip: SlipView) -> int:
+    """What a decided slip paid; a lost one pays nothing."""
     return 0 if slip.status is TipStatus.LOST else slip.payout_cents
 
 

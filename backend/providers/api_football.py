@@ -76,6 +76,9 @@ STATUS_MAP: dict[str, MatchStatus] = {
     "WO": MatchStatus.FINISHED,
 }
 
+NOT_PLAYED_OUT = frozenset({"AWD", "WO"})
+BEYOND_90_MINUTES = frozenset({"ET", "BT", "P", "AET", "PEN"})
+
 MAX_IDS_PER_REQUEST = 20
 
 LOGO_HOSTS = frozenset({"media.api-sports.io"})
@@ -301,6 +304,11 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
     fulltime = (item.get("score") or {}).get("fulltime") or {}
     goals = item.get("goals") or {}
     score = Score(home=goals.get("home") or 0, away=goals.get("away") or 0)
+    fulltime_score = (
+        Score(home=fulltime["home"], away=fulltime["away"])
+        if fulltime.get("home") is not None and fulltime.get("away") is not None
+        else None
+    )
     return Match(
         id=f"af-{fixture['id']}",
         league=league.key,
@@ -316,14 +324,24 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
             if halftime.get("home") is not None
             else None
         ),
-        fulltime_score=(
-            Score(home=fulltime["home"], away=fulltime["away"])
-            if fulltime.get("home") is not None and fulltime.get("away") is not None
-            else None
-        ),
+        fulltime_score=fulltime_score,
+        score_counts=_score_counts(status_info.get("short"), status, goals, fulltime_score),
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id, score),
         timeline=map_timeline(events, home_id, score),
+    )
+
+
+def _score_counts(
+    short: str | None, status: MatchStatus, goals: dict[str, Any], fulltime_score: Score | None
+) -> bool:
+    """See `Match.score_counts`."""
+    if short in NOT_PLAYED_OUT:
+        return False
+    if short in BEYOND_90_MINUTES:
+        return fulltime_score is not None
+    return status is not MatchStatus.FINISHED or (
+        goals.get("home") is not None and goals.get("away") is not None
     )
 
 

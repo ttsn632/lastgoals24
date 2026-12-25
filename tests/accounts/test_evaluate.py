@@ -101,6 +101,14 @@ def test_extra_time_does_not_count() -> None:
         assert evaluate_tip(Bet(Market.RESULT, "X"), cup).status == "won"
 
 
+@pytest.mark.parametrize("bet", [HOME_WIN, OVER, UNDER, BOTH, NOT_BOTH])
+def test_a_match_without_a_valid_score_settles_nothing(bet: Bet) -> None:
+    for home, away in ((0, 0), (3, 0)):
+        awarded = match(home, away, DONE, score_counts=False)
+        assert evaluate_tip(bet, awarded).status == "open"
+        assert evaluate_tip(bet, awarded, TipStatus.WON).status == "won"
+
+
 def test_a_goal_taken_back_reopens_the_tip() -> None:
     assert evaluate_tip(OVER, match(2, 1)).status == "won"
     assert evaluate_tip(OVER, match(1, 1)).status == "shaky"
