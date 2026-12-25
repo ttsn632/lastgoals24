@@ -169,6 +169,35 @@ def test_var_cancellation_without_player_takes_the_latest_earlier_goal() -> None
     assert [(g.minute, g.scorer) for g in match.goals] == [(25, "B")]
 
 
+@pytest.mark.parametrize("detail", ["Goal cancelled", "Goal Disallowed - offside"])
+@pytest.mark.parametrize(
+    ("scorer", "var_player", "taken_back"),
+    [
+        ("A", "B", False),  # B's goal is not in the list: A's goal stays
+        ("A", " A ", True),
+        ("", "B", True),  # the goal has no scorer yet
+        ("A", "Var", True),
+        ("A", "", True),
+    ],
+)
+def test_named_var_cancellation_never_takes_back_another_scorers_goal(
+    detail: str, scorer: str, var_player: str, taken_back: bool
+) -> None:
+    data = payload()
+    fixture = data["response"][0]
+    home = fixture["teams"]["home"]["id"]
+    fixture["events"] = [
+        _event(10, home, scorer, "Goal", "Normal Goal"),
+        _event(40, home, var_player, "Var", detail),
+    ]
+    match = first(parse_fixtures_response(data))
+    assert len(match.goals) == (0 if taken_back else 1)
+    assert [(e.kind, e.cancelled) for e in match.timeline] == [
+        (TimelineKind.GOAL, taken_back),
+        (TimelineKind.VAR, False),
+    ]
+
+
 def test_api_errors_raise_provider_error() -> None:
     with pytest.raises(ProviderError):
         parse_fixtures_response({"errors": {"token": "Error/Missing application key"}})

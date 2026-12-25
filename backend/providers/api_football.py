@@ -363,7 +363,7 @@ def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
                 side=side,
                 minute=time_info.get("elapsed") or 0,
                 added_time=time_info.get("extra"),
-                scorer=(event.get("player") or {}).get("name"),
+                scorer=_name(event.get("player")),
                 kind=kind,
             )
         )
@@ -384,20 +384,22 @@ def _cancelled_goal_index(
 ) -> int | None:
     """Index of the goal a VAR event takes back (see `_takes_goal_back`).
 
-    Prefers the latest goal of `side` by the event's player that is not after the
-    event, then the latest goal of `side` not after the event, then the latest
-    goal of `side`.
+    If the event names a player, only goals of `side` by that player qualify, else
+    those without a scorer. If it names nobody, every goal of `side` qualifies.
+    Among them, the latest goal not after the event wins, then the latest one.
     """
     time_info = var_event.get("time") or {}
     var_time = (time_info.get("elapsed") or 0, time_info.get("extra") or 0)
-    player = (var_event.get("player") or {}).get("name")
+    player = _var_player(var_event)
     of_side = [i for i in range(len(goals) - 1, -1, -1) if goals[i][0] is side]
-    earlier = [i for i in of_side if (goals[i][1], goals[i][2] or 0) <= var_time]
-    by_player = [i for i in earlier if player and goals[i][3] == player]
-    for candidates in (by_player, earlier, of_side):
-        if candidates:
-            return candidates[0]
-    return None
+    if player is None:
+        candidates = of_side
+    else:
+        candidates = [i for i in of_side if goals[i][3] == player] or [
+            i for i in of_side if goals[i][3] is None
+        ]
+    earlier = [i for i in candidates if (goals[i][1], goals[i][2] or 0) <= var_time]
+    return next(iter(earlier or candidates), None)
 
 
 def _name(raw: object) -> str | None:
@@ -406,6 +408,12 @@ def _name(raw: object) -> str | None:
         return None
     name = raw.get("name")
     return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+def _var_player(var_event: dict[str, Any]) -> str | None:
+    """The player a VAR event names; the placeholder "Var" is no name."""
+    player = _name(var_event.get("player"))
+    return player if player and player.lower() != "var" else None
 
 
 def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEvent, ...]:
@@ -490,7 +498,7 @@ def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEv
                 side=side,
                 minute=minute,
                 added_time=added,
-                player=player if player and player.lower() != "var" else None,
+                player=_var_player(event),
                 detail=detail_raw or None,
             )
         if entry is not None:
