@@ -145,3 +145,22 @@ def test_var_cancel_seen_before_its_goal_leaves_valid_goals_alone() -> None:
     [cancel] = batch.events
     assert cancel.cancels is None
     assert [goal.cancelled for goal in store.recent_goals] == [False]
+
+
+def test_named_var_cancel_strikes_through_anonymous_feed_goal() -> None:
+    store = MatchStore()
+    store.apply([make_match(minute=34)], NOW)
+    goal_batch = store.apply([make_match(minute=35, score=Score(home=1))], NOW)
+    assert goal_batch is not None
+    [goal] = goal_batch.events
+    assert (goal.minute, goal.player) == (35, None)
+    named = Goal(side=Side.HOME, minute=33, scorer="Mueller")
+    no_goal = store.apply([make_match(minute=36, score=Score(home=1), goals=(named,))], NOW)
+    assert no_goal is not None
+    assert no_goal.events == ()
+    batch = store.apply([make_match(minute=37)], NOW)
+    assert batch is not None
+    [cancel] = batch.events
+    assert (cancel.type, cancel.minute, cancel.player) == (EventType.GOAL_CANCELLED, 33, "Mueller")
+    assert cancel.cancels == goal.id
+    assert [g.cancelled for g in store.recent_goals] == [True]

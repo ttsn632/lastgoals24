@@ -115,3 +115,13 @@ test("unlinked cancellation of a named goal not in the feed leaves other goals a
   ] });
   assert.equal(state.recentGoals.find((g) => g.id === "b").cancelled, undefined);
 });
+
+test("unlinked named cancellation strikes through an anonymous goal of that team", () => {
+  const state = stateFromSnapshot(snapshot());
+  const anon = goal("anon", { minute: 35, added_time: null, player: null });
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [anon] });
+  applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [
+    { type: "goal_cancelled", cancels: null, match_id: "a", side: "home", minute: 33, added_time: null, player: "Mueller" },
+  ] });
+  assert.equal(state.recentGoals.find((g) => g.id === "anon").cancelled, true);
+});

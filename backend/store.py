@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta
 
 from backend.diff_engine import diff_snapshots
@@ -85,27 +85,25 @@ class MatchStore:
     def _track_goal(self, event: MatchEvent) -> MatchEvent:
         """Keep `recent_goals` up to date and link cancellations to their goal.
 
-        A cancellation marks the newest open goal of that team with the same
-        minute and scorer. Only a cancellation without a scorer (the diff engine
-        could not tell which goal it was) falls back to the newest open goal of
-        that team; a named goal that is not in the feed leaves the feed alone.
+        Among the open goals of that match and team, newest first, a cancellation
+        marks: 1) the goal with the same minute and scorer, 2) else the goal with
+        the same scorer, 3) else the newest goal without a scorer, 4) else, only
+        if the cancellation has no scorer itself, the newest open goal. If every
+        open goal is a different named goal, the feed is left alone.
         """
         if event.type is EventType.GOAL:
             self.recent_goals.append(event)
             return event
         if event.type is not EventType.GOAL_CANCELLED:
             return event
-        candidates = [
+        open_goals = [
             index
             for index in range(len(self.recent_goals) - 1, -1, -1)
             if self.recent_goals[index].match_id == event.match_id
             and self.recent_goals[index].side is event.side
             and not self.recent_goals[index].cancelled
         ]
-        if not candidates:
-            return event
-        fallback = candidates[0] if event.player is None else None
-        index = next((i for i in candidates if _same_goal(self.recent_goals[i], event)), fallback)
+        index = _cancelled_index(self.recent_goals, open_goals, event)
         if index is None:
             return event
         goal = self.recent_goals[index]
@@ -113,10 +111,22 @@ class MatchStore:
         return event.model_copy(update={"cancels": goal.id})
 
 
-def _same_goal(goal: MatchEvent, cancellation: MatchEvent) -> bool:
-    """True if `cancellation` describes `goal` (same minute and scorer)."""
-    return (goal.minute, goal.added_time, goal.player) == (
-        cancellation.minute,
-        cancellation.added_time,
-        cancellation.player,
-    )
+def _cancelled_index(
+    goals: Sequence[MatchEvent], open_goals: list[int], cancellation: MatchEvent
+) -> int | None:
+    """Index in `goals` of the goal `cancellation` takes back, tried in `open_goals` order."""
+    player = cancellation.player
+    rules = [
+        lambda goal: (
+            (goal.minute, goal.added_time, goal.player)
+            == (cancellation.minute, cancellation.added_time, player)
+        ),
+        lambda goal: player is not None and goal.player == player,
+        lambda goal: goal.player is None,
+        lambda goal: player is None,
+    ]
+    for rule in rules:
+        for index in open_goals:
+            if rule(goals[index]):
+                return index
+    return None

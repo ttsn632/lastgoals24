@@ -56,13 +56,24 @@ export function applyBatch(state, batch) {
 }
 
 /**
- * Same rule as the server: the open goal of that team with the same minute and scorer;
- * only a cancellation without a scorer falls back to the newest open goal of that team.
+ * Same order as the server, among the open goals of that match and team, newest first:
+ * same minute and scorer, else same scorer, else the newest goal without a scorer,
+ * else (only for a cancellation without a scorer) the newest open goal.
  */
 function cancelledGoal(recentGoals, event) {
   const open = recentGoals.filter((g) => g.match_id === event.match_id && g.side === event.side && !g.cancelled);
-  const sameGoal = (g) => g.minute === event.minute && g.added_time === event.added_time && g.player === event.player;
-  return open.find(sameGoal) ?? (event.player == null ? open[0] : undefined);
+  const player = event.player ?? null;
+  const rules = [
+    (g) => g.minute === event.minute && (g.added_time ?? null) === (event.added_time ?? null) && (g.player ?? null) === player,
+    (g) => player !== null && g.player === player,
+    (g) => g.player == null,
+    () => player === null,
+  ];
+  for (const rule of rules) {
+    const target = open.find(rule);
+    if (target) return target;
+  }
+  return undefined;
 }
 
 /**
