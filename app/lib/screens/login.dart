@@ -149,8 +149,9 @@ class ConfirmLogin extends StatelessWidget {
                 ActionButton(
                   label: 'Jetzt anmelden',
                   onPressed: () async {
+                    final close = closerOf(context);
                     await account.logIn(token);
-                    if (context.mounted) Navigator.pop(context);
+                    close();
                   },
                 ),
               ],

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:lastgoals24/app.dart';
 import 'package:lastgoals24/data/models.dart';
 import 'package:lastgoals24/screens/age_gate.dart';
@@ -274,6 +277,100 @@ void main() {
     final tip = (body['tips'] as List).single as Json;
     expect((tip['home'], tip['odds'], tip['line']), ('Arsenal', 1.95, 2.5));
     expect(find.text('Schein importiert · 3 Tipps zugeordnet'), findsOneWidget);
+  });
+
+  group('deleting a slip', () {
+    late Completer<http.Response> answer;
+
+    Future<void> start(WidgetTester tester) async {
+      answer = Completer();
+      final server = FakeServer(slips: slips);
+      server.answers['DELETE /api/app/slips/1'] = (_) => answer.future;
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const SlipsTab());
+      await tester.tap(find.text('Kombi Boxing Day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Mehr'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Schein löschen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Löschen'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byTooltip('Mehr'), findsNothing);
+    }
+
+    Future<void> finish(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        answer.complete(http.Response('', 204));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.byType(SlipDetail), findsNothing);
+      expect(find.text('+ Schein hinzufügen'), findsOneWidget);
+      expect(find.text('Kombi Boxing Day'), findsNothing);
+    }
+
+    testWidgets('leads back to the list', (tester) async {
+      await start(tester);
+      await finish(tester);
+    });
+
+    for (final (moment, wait) in [
+      ('has left', const Duration(seconds: 1)),
+      ('is leaving', const Duration(milliseconds: 50)),
+    ]) {
+      testWidgets('does not close the list if the user $moment', (tester) async {
+        await start(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(wait);
+        await finish(tester);
+      });
+    }
+
+    testWidgets('can be tried again after an error', (tester) async {
+      await start(tester);
+      answer.complete(FakeServer.json({'detail': 'Gerade nicht.'}, 503));
+      await tester.pumpAndSettle();
+      expect(find.text('Gerade nicht.'), findsOneWidget);
+      expect(find.byType(SlipDetail), findsOneWidget);
+      expect(find.byTooltip('Mehr'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a slip read too late does not replace the list', (tester) async {
+    final answer = Completer<http.Response>();
+    final server = FakeServer();
+    server.answers['POST /api/app/slips/scan'] = (_) => answer.future;
+    final account = await loadedAccount(tester, server);
+    await pumpApp(
+      tester,
+      account,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => readSlip(
+            context,
+            read: (api) => api.scanPhoto(Uint8List(0)),
+            origin: SlipOrigin.photo,
+          ),
+          child: const Text('los'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('los'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    answer.complete(FakeServer.json(draftJson));
+    await tester.pumpAndSettle();
+    expect(find.text('los'), findsOneWidget);
+    expect(find.byType(DraftScreen), findsNothing);
   });
 
   testWidgets('system bets are explained, not half imported', (tester) async {

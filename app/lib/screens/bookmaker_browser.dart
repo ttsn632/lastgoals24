@@ -151,11 +151,11 @@ class _BookmakerBrowserState extends State<BookmakerBrowser> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final navigator = Navigator.of(context);
+        final close = closerOf(context);
         if (await _web.canGoBack()) {
           await _web.goBack();
         } else {
-          navigator.pop();
+          close();
         }
       },
       child: Scaffold(

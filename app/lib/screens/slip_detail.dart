@@ -32,6 +32,7 @@ class SlipDetail extends StatefulWidget {
 
 class _SlipDetailState extends State<SlipDetail> {
   bool _paper = false;
+  bool _deleting = false;
   PenController? _pen;
 
   PenController _penFor(BuildContext context) {
@@ -50,7 +51,7 @@ class _SlipDetailState extends State<SlipDetail> {
 
   Future<void> _delete() async {
     final account = AccountScope.read(context);
-    final navigator = Navigator.of(context);
+    final close = closerOf(context);
     final messenger = ScaffoldMessenger.of(context);
     final yes = await confirm(
       context,
@@ -58,12 +59,15 @@ class _SlipDetailState extends State<SlipDetail> {
       'Der Schein und deine Zeichnung darauf werden endgültig gelöscht.',
       'Löschen',
     );
-    if (!yes) return;
+    if (!yes || !mounted) return;
+    setState(() => _deleting = true);
     try {
       await account.delete(widget.id);
-      navigator.pop();
+      close();
     } on ApiException catch (error) {
       messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
@@ -86,12 +90,24 @@ class _SlipDetailState extends State<SlipDetail> {
         title: Text(slip.name),
         actions: [
           BookmakerBadge(slip.bookmaker),
-          PopupMenuButton<void>(
-            tooltip: 'Mehr',
-            itemBuilder: (_) => [
-              PopupMenuItem(onTap: _delete, child: const Text('Schein löschen')),
-            ],
-          ),
+          if (_deleting)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  semanticsLabel: 'Schein wird gelöscht',
+                ),
+              ),
+            )
+          else
+            PopupMenuButton<void>(
+              tooltip: 'Mehr',
+              itemBuilder: (_) => [
+                PopupMenuItem(onTap: _delete, child: const Text('Schein löschen')),
+              ],
+            ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
@@ -393,9 +409,10 @@ Future<void> _editTip(BuildContext context, Tip tip) => showModalBottomSheet<voi
   useSafeArea: true,
   builder: (sheet) {
     final account = AccountScope.read(context);
+    final close = closerOf(sheet);
     Future<void> change(Future<void> Function(Api api) run) async {
       await account.request(run);
-      if (sheet.mounted) Navigator.pop(sheet);
+      close();
       await account.refresh(quiet: true);
     }
 

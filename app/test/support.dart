@@ -147,8 +147,7 @@ class FakeServer {
   final requests = <http.Request>[];
 
   /// Answers for "METHOD /path" that replace the usual ones.
-  final answers =
-      <String, FutureOr<http.Response> Function(http.Request request)>{};
+  final answers = <String, FutureOr<http.Response> Function(http.Request request)>{};
 
   static http.Response json(
     Object? body, [

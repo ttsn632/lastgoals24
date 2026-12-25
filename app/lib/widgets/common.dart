@@ -346,6 +346,16 @@ class LegalNote extends StatelessWidget {
 Future<void> openLink(String url) =>
     launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
+/// Closes the screen of [context] once a request is done. Does nothing if the user has left
+/// it by then (`mounted` stays true while it slides out) or opened something on top.
+VoidCallback closerOf(BuildContext context) {
+  final route = ModalRoute.of(context)!;
+  final navigator = Navigator.of(context);
+  return () {
+    if (route.isCurrent) navigator.pop();
+  };
+}
+
 /// Ask before something is deleted.
 Future<bool> confirm(BuildContext context, String title, String text, String yes) async =>
     await showDialog<bool>(

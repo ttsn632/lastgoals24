@@ -121,9 +121,7 @@ class Api {
 
   Future<List<Slip>> slips() async {
     final answer = await _send('GET', '/api/app/slips');
-    return _parse(
-      () => [for (final slip in answer as List) Slip.fromJson(slip as Json)],
-    );
+    return _parse(() => [for (final slip in answer as List) Slip.fromJson(slip as Json)]);
   }
 
   Future<Slip> addSlip(DraftSlip slip) async {

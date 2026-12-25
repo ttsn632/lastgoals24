@@ -12,6 +12,14 @@ import 'package:lastgoals24/widgets/pen.dart';
 
 import 'support.dart';
 
+/// Without files, for tests with a fake clock.
+class _NoDrawings extends Drawings {
+  _NoDrawings() : super(Directory(''));
+
+  @override
+  Future<void> load() async {}
+}
+
 /// A phone whose key store cannot be used.
 class _BrokenSession implements SessionStore {
   @override
@@ -189,6 +197,71 @@ void main() {
       answer.complete(FakeServer.json([slipJson()]));
       await refresh;
       expect(account.slips, isEmpty);
+    });
+  });
+
+  group('on a slow network', () {
+    late FakeServer server;
+    late AccountModel account;
+
+    setUp(() {
+      server = FakeServer(slips: [slipJson(status: 'open')]);
+      account = AccountModel(
+        Api(
+          baseUrl: Uri.parse('https://test'),
+          store: MemorySession('t'),
+          client: server.client,
+        ),
+        _NoDrawings(),
+      );
+    });
+
+    Future<http.Response> after(int seconds, Object? body) =>
+        Future.delayed(Duration(seconds: seconds), () => FakeServer.json(body));
+
+    testWidgets('the app still connects by itself', (tester) async {
+      server.answers['GET /api/app/account'] = (_) =>
+          throw const SocketException('offline');
+      await account.load();
+      expect(account.phase, AccountPhase.offline);
+      server.answers['GET /api/app/account'] = (_) => after(10, server.account);
+      server.answers['GET /api/app/slips'] = (_) => after(10, server.slips);
+      account.setActive(true);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 10));
+      expect(account.loggedIn, isTrue);
+      account.setActive(false);
+      await tester.pump(const Duration(seconds: 20));
+    });
+
+    testWidgets('the slips still follow the matches', (tester) async {
+      await account.load();
+      server.answers['GET /api/app/slips'] = (_) => after(18, [slipJson(status: 'good')]);
+      account.setActive(true);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump(const Duration(seconds: 3));
+      expect(account.slips.single.status, TipStatus.good);
+      account.setActive(false);
+      await tester.pump(const Duration(seconds: 20));
+    });
+
+    testWidgets('own changes do not become news', (tester) async {
+      Json slip(String status) => slipJson(tips: [tipJson(1, 'A', 'B', '1', status)]);
+      server.slips = [slip('open')];
+      await account.load();
+      final news = <String>[];
+      account.news.listen(news.add);
+      account.setActive(true);
+      await tester.pump(const Duration(seconds: 10));
+      server.answers['GET /api/app/slips'] = (_) => after(10, [slip('won')]);
+      final refresh = account.refresh(quiet: true);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      await refresh;
+      expect(account.slips.single.tips.single.status, TipStatus.won);
+      expect(news, isEmpty);
+      account.setActive(false);
+      await tester.pump(const Duration(seconds: 20));
     });
   });
 

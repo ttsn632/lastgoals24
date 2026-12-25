@@ -105,7 +105,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bei Wettanbietern abmelden'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('auch deine Live-Einstellungen'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('auch deine Live-Einstellungen'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Abmelden').last);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -166,6 +172,38 @@ void main() {
       expect(find.text('Seite nicht erreichbar'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       await tester.pumpWidget(const SizedBox()); // stops looking for slips
+    });
+
+    testWidgets('closes once, however often back is pressed', (tester) async {
+      final account = await loadedAccount(tester, FakeServer());
+      await pumpApp(
+        tester,
+        account,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => BookmakerBrowser(
+                  name: 'Tipico',
+                  url: Uri.parse('https://t.de'),
+                  direct: true,
+                ),
+              ),
+            ),
+            child: const Text('los'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('los'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 20)); // the web view answers
+      await tester.pumpAndSettle();
+      expect(find.byType(BookmakerBrowser), findsNothing);
+      expect(find.text('los'), findsOneWidget);
     });
 
     testWidgets('says so when it can no longer be read', (tester) async {

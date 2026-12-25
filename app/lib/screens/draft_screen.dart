@@ -72,7 +72,7 @@ class _ReadingScreenState extends State<_ReadingScreen> {
       if (mounted) setState(() => _error = error.message);
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !ModalRoute.of(context)!.isActive) return;
     if (!draft.supported) {
       setState(
         () => _error =

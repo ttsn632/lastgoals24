@@ -47,6 +47,9 @@ class AccountModel extends ChangeNotifier {
   /// Raised by every change of the slips: an answer from before is out of date.
   int _version = 0;
 
+  /// How many times the slips are being loaded right now.
+  int _loads = 0;
+
   /// Own tips that changed their status, as a sentence.
   Stream<String> get news => _news.stream;
 
@@ -83,6 +86,7 @@ class AccountModel extends ChangeNotifier {
 
   Future<void> _enter(Future<Account> Function() find) async {
     final version = ++_version;
+    _loads++;
     try {
       final next = await find();
       final loaded = next.email == null ? const <Slip>[] : await api.slips();
@@ -94,6 +98,8 @@ class AccountModel extends ChangeNotifier {
       if (version != _version) return;
       problem = error.message;
       phase = error.status == 404 ? AccountPhase.disabled : AccountPhase.offline;
+    } finally {
+      _loads--;
     }
     notifyListeners();
     unawaited(_askForTextImport());
@@ -153,7 +159,13 @@ class AccountModel extends ChangeNotifier {
   Future<void> refresh({bool quiet = false}) async {
     if (!loggedIn) return;
     final version = ++_version;
-    final next = await request((api) => api.slips());
+    final List<Slip> next;
+    _loads++;
+    try {
+      next = await request((api) => api.slips());
+    } finally {
+      _loads--;
+    }
     if (version != _version) return;
     if (!quiet) _tell(slips, next);
     slips = next;
@@ -206,6 +218,7 @@ class AccountModel extends ChangeNotifier {
   }
 
   Future<void> _poll() async {
+    if (_loads > 0) return; // a slow answer still counts
     if (phase == AccountPhase.offline) return _connect();
     if (!slips.any((slip) => !slip.status.settled)) return;
     try {

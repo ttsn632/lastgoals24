@@ -77,6 +77,10 @@ class _Controller extends PlatformWebViewController {
   Future<void> loadRequest(LoadRequestParams params) async => _web.loads.add(params.uri);
 
   @override
+  Future<bool> canGoBack() =>
+      Future.delayed(const Duration(milliseconds: 20), () => false);
+
+  @override
   Future<Object> runJavaScriptReturningResult(String javaScript) async => _web.script();
 }
 

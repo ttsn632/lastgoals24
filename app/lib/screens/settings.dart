@@ -49,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _deleteAccount(BuildContext context, AccountModel account) async {
+    final close = closerOf(context);
     final yes = await confirm(
       context,
       'Konto löschen?',
@@ -58,7 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (!yes) return;
     await account.deleteAccount();
-    if (context.mounted) Navigator.pop(context);
+    close();
   }
 
   @override
@@ -90,8 +91,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: 'Abmelden',
                     filled: false,
                     onPressed: () async {
+                      final close = closerOf(context);
                       await account.logOut();
-                      if (context.mounted) Navigator.pop(context);
+                      close();
                     },
                   ),
                 ],
