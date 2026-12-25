@@ -413,6 +413,73 @@ async def test_a_slip_remembers_where_it_was_placed(site: Site) -> None:
 
 
 @pytest.mark.parametrize(
+    ("change", "stored"),
+    [
+        ({"name": "  Samstag "}, {"name": "Samstag"}),
+        ({"name": " "}, {"name": "Einzel · Arsenal – Chelsea"}),
+        ({"bookmaker": " BET 365 "}, {"bookmaker": "bet365"}),
+        ({"bookmaker": ""}, {"bookmaker": "Wettbüro/Papierschein"}),
+        ({"ticket": " 99-1 "}, {"ticket": "99-1"}),
+        ({"ticket": ""}, {"ticket": ""}),
+        ({}, {}),
+        ({"id": 9, "stake_cents": 1, "payout_cents": 1, "origin": "manual", "tips": []}, {}),
+    ],
+)
+async def test_the_labels_of_a_stored_slip_can_be_changed(
+    site: Site, change: dict[str, Any], stored: dict[str, Any]
+) -> None:
+    labels = {"name": "Mein Schein", "bookmaker": "Tipico", "ticket": "48213-77"}
+    async with site.user() as http:
+        body = slip(tip("Arsenal", "Chelsea"), origin="photo", **labels)
+        view = (await http.post("/api/app/slips", json=body)).json()
+        await http.patch(f"/api/app/tips/{view['tips'][0]['id']}", json={"result": "won"})
+        [before] = (await http.get("/api/app/slips")).json()
+        assert before["tips"][0]["manual"]
+        site.clock.advance(hours=1)
+        changed = await http.patch(f"/api/app/slips/{view['id']}", json=change)
+        assert changed.status_code == 200
+        assert changed.json() == before | stored
+        assert (await http.get("/api/app/slips")).json() == [before | stored]
+
+
+async def test_the_default_name_is_the_same_when_filing_and_changing(site: Site) -> None:
+    await site.poll(game("m1", "Manchester City", "Tottenham"))
+    async with site.user() as http:
+        for tips in ([tip("Man City", "Spurs")], [tip("Man City", "Spurs"), tip("A", "B")]):
+            filed = (await http.post("/api/app/slips", json=slip(*tips))).json()
+            url = f"/api/app/slips/{filed['id']}"
+            assert (await http.patch(url, json={"name": "x"})).json()["name"] == "x"
+            assert (await http.patch(url, json={"name": ""})).json() == filed
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"name": "x" * 81}, {"bookmaker": "x" * 81}, {"ticket": "1" * 41}, {"bookmaker": None}],
+)
+async def test_invalid_labels_are_refused(site: Site, change: dict[str, Any]) -> None:
+    async with site.user() as http:
+        body = slip(tip("Arsenal", "Chelsea"))
+        view = (await http.post("/api/app/slips", json=body)).json()
+        refused = await http.patch(f"/api/app/slips/{view['id']}", json={"name": "Neu"} | change)
+        assert refused.status_code == 422
+        assert (await http.get("/api/app/slips")).json() == [view]
+
+
+async def test_only_the_owner_changes_a_slip(site: Site) -> None:
+    async with (
+        site.user("a@example.com") as owner,
+        site.user("b@example.com") as other,
+        site.visitor() as visitor,
+    ):
+        view = (await owner.post("/api/app/slips", json=slip(tip("Arsenal", "Chelsea")))).json()
+        url, change = f"/api/app/slips/{view['id']}", {"name": "Fremd"}
+        assert (await other.patch(url, json=change)).status_code == 404
+        assert (await visitor.patch(url, json=change)).status_code == 401
+        assert (await owner.patch("/api/app/slips/999", json=change)).status_code == 404
+        assert (await owner.get("/api/app/slips")).json() == [view]
+
+
+@pytest.mark.parametrize(
     ("printed", "name"),
     [
         ("BET365", "bet365"),

@@ -82,14 +82,20 @@ class SlipOrigin(StrEnum):
     """Read by the app from the user's betting account."""
 
 
-class SlipInput(BaseModel):
-    """A slip as the user confirmed it: a single or an accumulator bet."""
+class SlipLabels(BaseModel):
+    """What a slip is called and where it was placed. Can be changed after filing."""
 
     name: ShortText = ""
+    """Empty for the default name."""
     bookmaker: Annotated[ShortText, AfterValidator(canonical_bookmaker)] = BETTING_SHOP
-    origin: SlipOrigin = SlipOrigin.MANUAL
     ticket: Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_TICKET)] = ""
     """Ticket number as printed, if any."""
+
+
+class SlipInput(SlipLabels):
+    """A slip as the user confirmed it: a single or an accumulator bet."""
+
+    origin: SlipOrigin = SlipOrigin.MANUAL
     stake_cents: Cents
     payout_cents: Cents
     """Possible payout including the stake, as printed on the slip."""
@@ -221,7 +227,7 @@ class SlipBook:
             }
             for tip, match in zip(slip.tips, matches, strict=True)
         ]
-        row = slip.model_dump(exclude={"tips"}) | {"name": slip.name or _default_name(slip.tips)}
+        row = slip.model_dump(exclude={"tips"}) | {"name": slip.name or _default_name(tips)}
         slip_id = self._database.add_slip(user_id, row, tips, self._clock())
         await self._fixtures.follow([match for match in matches if match])
         view = self.get(user_id, slip_id)
@@ -249,6 +255,21 @@ class SlipBook:
 
     def delete(self, user_id: int, slip_id: int) -> bool:
         return self._database.delete_slip(user_id, slip_id)
+
+    def change(self, user_id: int, slip_id: int, labels: SlipLabels) -> SlipView | None:
+        """Change the labels that were sent, keep the rest. None if the slip is unknown."""
+        row = next((row for row in self._database.slips(user_id) if row["id"] == slip_id), None)
+        if row is None:
+            return None
+        row |= labels.model_dump(exclude_unset=True)
+        self._database.set_slip_labels(
+            user_id,
+            slip_id,
+            name=row["name"] or _default_name(row["tips"]),
+            bookmaker=row["bookmaker"],
+            ticket=row["ticket"],
+        )
+        return self.get(user_id, slip_id)
 
     async def change_tip(self, user_id: int, tip_id: int, change: TipChange) -> bool:
         """Apply a change to a tip. False if the tip or the fixture is unknown.
@@ -308,9 +329,9 @@ def bet_label(bet: Bet, text: str = "") -> str:
     return bet.selection or text
 
 
-def _default_name(tips: Sequence[TipInput]) -> str:
+def _default_name(tips: Sequence[Row]) -> str:
     if len(tips) == 1:
-        return f"Einzel · {tips[0].home} – {tips[0].away}"
+        return f"Einzel · {tips[0]['home']} – {tips[0]['away']}"
     return f"Kombi · {len(tips)} Tipps"
 
 

@@ -95,16 +95,17 @@ Ohne `SMTP_HOST` steht der Anmelde-Link im Server-Log. Im Mock-Modus beginnen di
 - **Schein erfassen:** Foto oder Screenshot (JPEG, PNG oder HEIC, höchstens 8 MB und 25 Megapixel, übliche Kamera-JPEGs bis 220) oder von Hand. Der Server verkleinert das Bild im Arbeitsspeicher, entfernt Metadaten und lässt es von Claude auslesen. Es landet nie auf der Festplatte. Die Erkennung speichert nichts: Die App zeigt den Entwurf zum Prüfen, und erst `POST /api/app/slips` legt den Schein an. Ein Schein hat höchstens 20 Tipps, größere werden abgelehnt. Systemwetten und mehrere Einzelwetten auf einem Schein werden nicht unterstützt.
 - **Zuordnung:** Tipps werden über Teamnamen (normalisiert, unscharf) und Anstoß einem Spiel zugeordnet, im Zweifel lieber gar nicht. Steht auf dem Schein nur ein Datum ohne Uhrzeit, wird erst dieser Tag und dann der Tag davor und danach durchsucht. Bleibt der Tipp ohne Spiel, wird nur das Datum gespeichert, keine erfundene Uhrzeit. Passt nichts, wählt der Nutzer das Spiel selbst (`/api/app/fixtures`). Andere Tage kommen aus `/fixtures?date=` und werden sechs Stunden gemerkt (nur 7 Tage zurück bis 30 Tage voraus). Ist das Stundenlimit für diese Abfragen erreicht, bleiben Tipps ohne Spiel, und die Spielauswahl bittet, es später noch mal zu versuchen.
 - **Auswertung:** 1X2, Doppelte Chance, Über/Unter x,5 und „Beide treffen“, jeweils nach 90 Minuten ohne Verlängerung (`backend/accounts/evaluate.py`, reine Funktionen). Andere Wetten bleiben als Text stehen, ihr Ergebnis trägt der Nutzer selbst ein. Dasselbe gilt für Spiele, die am grünen Tisch entschieden wurden oder ohne Ergebnis nach 90 Minuten geliefert werden. Ein stornierter Tipp senkt den möglichen Gewinn um seine Quote.
-- **Anbieter:** Jeder Schein trägt den Wettanbieter (aus dem Foto erkannt, änderbar, sonst „Wettbüro/Papierschein“), seine Herkunft (`photo`, `manual` oder `account` für „aus dem Wettkonto“) und die Ticketnummer, falls sie lesbar war. Schreibweisen werden vereinheitlicht (`backend/accounts/bookmakers.py`), damit die App nach Anbieter filtern kann. Es sind nur Namen, keine Links oder Logos.
+- **Anbieter:** Jeder Schein trägt den Wettanbieter (aus dem Foto erkannt, sonst „Wettbüro/Papierschein“), seine Herkunft (`photo`, `manual` oder `account` für „aus dem Wettkonto“) und die Ticketnummer, falls sie lesbar war. Schreibweisen werden vereinheitlicht (`backend/accounts/bookmakers.py`), damit die App nach Anbieter filtern kann. Name, Anbieter und Ticketnummer lassen sich auch nach dem Speichern ändern (`PATCH /api/app/slips/{id}`). Es sind nur Namen, keine Links oder Logos.
 - **Live:** Die App hört den öffentlichen SSE-Strom `/api/stream` mit und lädt `/api/app/slips` neu, wenn sich ein Spiel eines eigenen Scheins ändert. Fehlt ein Spiel im Strom (zum Beispiel nach einem Ausfall über den Spieltag hinaus), holt der Server das Ergebnis selbst, ohne es im Strom zu melden. Solange ein angepfiffener Tipp offen ist, sollte die App deshalb zusätzlich etwa jede Minute nachsehen.
 - **Assistent:** Claude mit drei Werkzeugen (`list_slips`, `month_summary`, `live_match`), die der Server immer nur mit den Daten des angemeldeten Nutzers beantwortet. Er gibt keine Wett-Tipps oder Prognosen.
 
 Vor dem Einschalten im Betrieb:
 
 1. `PUBLIC_BASE_URL`, `SMTP_*`, `ANTHROPIC_API_KEY`, `APP_APPLE_TEAM_ID` und `APP_ANDROID_CERT_SHA256` setzen (alle Einstellungen stehen in `.env.example`).
-2. `CLIENT_IP_HEADER` setzen, hinter Cloudflare `CF-Connecting-IP`. Sonst teilen sich alle Nutzer ein gemeinsames Limit für Anmelde-Mails. Der Server darf dann nur über den Proxy erreichbar sein, weil sich der Header sonst fälschen lässt.
-3. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegt die SQLite-Datei.
-4. Datenschutzerklärung in `frontend/index.html` prüfen, zum Beispiel den Mail-Anbieter ergänzen, und mit Anthropic und dem Mail-Anbieter die Auftragsverarbeitung klären.
+2. Dafür sorgen, dass der Host aus `PUBLIC_BASE_URL` diese drei Pfade an das Backend gibt: `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json`. Die beiden Zuordnungsdateien müssen direkt per HTTPS kommen, ohne Weiterleitung (auch nicht auf `www`). Sonst öffnet der Link in der Mail weder die App noch die Seite mit dem Code. Am einfachsten liefert das Backend die ganze Seite aus (siehe Deployment).
+3. `CLIENT_IP_HEADER` setzen, hinter Cloudflare `CF-Connecting-IP`. Sonst teilen sich alle Nutzer ein gemeinsames Limit für Anmelde-Mails. Der Server darf dann nur über den Proxy erreichbar sein, weil sich der Header sonst fälschen lässt.
+4. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegt die SQLite-Datei.
+5. Datenschutzerklärung in `frontend/index.html` prüfen, zum Beispiel den Mail-Anbieter ergänzen, und mit Anthropic und dem Mail-Anbieter die Auftragsverarbeitung klären.
 
 Die API braucht rund 65 MB mehr Arbeitsspeicher. Beim Auslesen eines großen Fotos kommen kurzzeitig rund 150 MB dazu (gemessen mit einem PNG mit 25 Megapixeln, es wird immer nur ein Foto gleichzeitig verkleinert).
 
@@ -164,7 +165,7 @@ Ablauf:
 | DELETE | `/api/app/account` | App: Konto mit allen Daten löschen |
 | POST | `/api/app/slips/scan` | App: Foto auslesen (Bild als Request-Body), speichert nichts |
 | GET, POST | `/api/app/slips` | App: eigene Scheine mit aktuellem Stand, Schein speichern |
-| DELETE | `/api/app/slips/{id}` | App: Schein löschen |
+| PATCH, DELETE | `/api/app/slips/{id}` | App: Name, Anbieter oder Ticketnummer ändern, Schein löschen |
 | PATCH | `/api/app/tips/{id}` | App: Spiel zuordnen oder Ergebnis eintragen |
 | GET | `/api/app/fixtures?day=&q=` | App: Spiele eines Tages zum Zuordnen |
 | GET, POST, DELETE | `/api/app/chat` | App: Chatverlauf, Frage stellen, Verlauf löschen |
@@ -286,7 +287,7 @@ Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.tx
 docker build -t lastgoals24 .
 docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
   -v lastgoals24-data:/app/data -e STATS_TOKEN=dein-token \
-  -e API_FOOTBALL_KEY=dein-key -e CORS_ORIGINS=https://lastgoals24.com lastgoals24
+  -e API_FOOTBALL_KEY=dein-key lastgoals24
 ```
 
 Mit eingeschalteter App-API die Einstellungen aus einer Datei lesen und die Datenbank in ein Volume legen:
@@ -296,10 +297,10 @@ docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000
   --env-file .env -v lastgoals24-data:/app/data lastgoals24
 ```
 
-Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy:
+Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy. Das Backend liefert hier die ganze Seite aus, also auch den Anmelde-Link der App und die Zuordnungsdateien:
 
 ```text
-api.lastgoals24.com {
+lastgoals24.com {
     reverse_proxy 127.0.0.1:8000 {
         flush_interval -1   # SSE sofort durchreichen, nicht puffern
     }
@@ -308,11 +309,12 @@ api.lastgoals24.com {
 
 Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server setzt zusätzlich `X-Accel-Buffering: no`).
 
-**Frontend separat (z. B. Cloudflare Pages):** Der Ordner `frontend/` ist eine fertige statische Seite ohne Build-Schritt.
+**Frontend separat (z. B. Cloudflare Pages):** Der Ordner `frontend/` ist eine fertige statische Seite ohne Build-Schritt. Das Backend läuft dann unter einer eigenen Adresse, im Caddy-Beispiel steht `api.lastgoals24.com` statt `lastgoals24.com`.
 
 1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
 3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
+4. Nur mit `ENABLE_ACCOUNTS=true`: Auf der Frontend-Domain (dem Host aus `PUBLIC_BASE_URL`) `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json` per Proxy an das Backend geben, nicht per Weiterleitung. Das statische Hosting allein antwortet dort mit 404, und die Anmeldung in der App geht nicht. Kann das Hosting das nicht, das Backend die ganze Seite ausliefern lassen.
 
 Die Versions-Query an JS und CSS (`?v=<hash>`, damit Browser nach einem Deploy keine alten und neuen Module mischen) ergänzt das Backend beim Ausliefern. Bei separatem Hosting fehlt sie; dort müssen JS und CSS mit `Cache-Control: no-cache` ausgeliefert werden.
 

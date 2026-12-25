@@ -36,6 +36,7 @@ from backend.accounts.slips import (
     FixtureView,
     SlipBook,
     SlipInput,
+    SlipLabels,
     SlipView,
     TipChange,
 )
@@ -378,6 +379,14 @@ class Accounts:
             if book.is_full(user["id"]):
                 raise HTTPException(409, "Dein Konto ist voll. Lösche bitte alte Scheine.")
             return await book.add(user["id"], slip)
+
+        @router.patch("/slips/{slip_id}")
+        async def change_slip(slip_id: int, labels: SlipLabels, user: User) -> SlipView:
+            """Change name, bookmaker or ticket number. Fields that are not sent stay."""
+            slip = book.change(user["id"], slip_id, labels)
+            if slip is None:
+                raise HTTPException(404, "Diesen Schein gibt es nicht.")
+            return slip
 
         @router.delete("/slips/{slip_id}", status_code=204)
         async def delete_slip(slip_id: int, user: User) -> None:

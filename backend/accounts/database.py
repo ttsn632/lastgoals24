@@ -280,6 +280,14 @@ class Database:
         count: int = self._one("SELECT count(*) AS n FROM slips WHERE user_id = ?", user_id)["n"]
         return count
 
+    def set_slip_labels(
+        self, user_id: int, slip_id: int, *, name: str, bookmaker: str, ticket: str
+    ) -> None:
+        self._db.execute(
+            "UPDATE slips SET name = ?, bookmaker = ?, ticket = ? WHERE id = ? AND user_id = ?",
+            (name, bookmaker, ticket, slip_id, user_id),
+        )
+
     def delete_slip(self, user_id: int, slip_id: int) -> bool:
         with self._transaction():
             cursor = self._db.execute(
