@@ -160,7 +160,7 @@ curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
 }
 ```
 
-`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages.
+`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages. Bei separat gehostetem Frontend sieht das Backend die Herkunft nicht, dort steht immer `direkt`, und Seitenaufrufe zählen nur einmal pro Besucher und Tag.
 
 ## Ordnerstruktur
 
