@@ -7,7 +7,10 @@
   <meta name="description" content="Schneller Fußball-Livescore für Bundesliga, 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League und Europa League – mit Last-Goals-Feed und Tor-Sound.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/api/matches" as="fetch" crossorigin="anonymous">
+  <!-- Backend URL. Empty = same server. For a separately hosted frontend,
+       e.g. content="https://api.lastgoals24.com" (and set CORS_ORIGINS there). -->
+  <meta name="lg24-api-base" content="">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/theme-init.js"></script>
@@ -76,6 +79,7 @@
 
     <div class="goals-backdrop" id="goals-backdrop" hidden></div>
     <section class="goals" id="goals" aria-labelledby="goals-title">
+      <button type="button" class="sheet-handle" id="sheet-handle" aria-label="Letzte Tore schließen"></button>
       <header class="goals-head">
         <h2 id="goals-title">⚽ Letzte Tore</h2>
         <button type="button" class="tool-btn goals-dock" id="goals-dock" title="Position wechseln">Seite</button>

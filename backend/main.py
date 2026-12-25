@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -142,6 +143,16 @@ def create_app(
 
     app = FastAPI(title="Lastgoals24", version="0.1.0", lifespan=lifespan)
     app.state.lastgoals = state
+
+    if settings.cors_origin_list():
+        # Only needed when the static frontend is hosted on another domain.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list(),
+            allow_methods=["GET"],
+            allow_headers=["Accept", "Last-Event-ID"],
+            max_age=600,
+        )
 
     @app.middleware("http")
     async def security_headers(

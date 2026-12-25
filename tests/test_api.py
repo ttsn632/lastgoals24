@@ -87,6 +87,34 @@ async def test_dev_endpoint_is_absent_for_other_providers() -> None:
         assert (await http.post("/api/dev/goal")).status_code in (404, 405)
 
 
+async def test_cors_is_off_by_default(app: FastAPI) -> None:
+    async with client(app) as http:
+        response = await http.get("/api/matches", headers={"Origin": "https://lastgoals24.com"})
+    assert "access-control-allow-origin" not in response.headers
+
+
+async def test_cors_allows_configured_frontend_origin() -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, cors_origins="https://lastgoals24.com/, https://www.lastgoals24.com"
+    )
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
+    async with client(application) as http:
+        allowed = await http.get("/api/matches", headers={"Origin": "https://lastgoals24.com"})
+        other = await http.get("/api/matches", headers={"Origin": "https://evil.example"})
+        preflight = await http.options(
+            "/api/stream",
+            headers={
+                "Origin": "https://www.lastgoals24.com",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "last-event-id",
+            },
+        )
+    assert allowed.headers["access-control-allow-origin"] == "https://lastgoals24.com"
+    assert "access-control-allow-origin" not in other.headers
+    assert preflight.status_code == 200
+    assert "last-event-id" in preflight.headers["access-control-allow-headers"].lower()
+
+
 @pytest.fixture
 def live_server() -> Iterator[str]:
     """Run the app in a real uvicorn server (SSE needs real streaming)."""

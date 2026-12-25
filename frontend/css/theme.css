@@ -1,112 +1,187 @@
-/* Lastgoals24 design tokens: every colour, font, size and radius lives here.
-   style.css only uses these variables, so a different look (e.g. a "modern"
-   variant with rounded cards and a score pill) is a new copy of this file,
-   with no change to the layout or the JavaScript.
+/* Lastgoals24 design tokens ("modern" look): every colour, font, size, radius
+   and shadow lives here. style.css only uses these variables.
 
    League colours are not here: they come per league from the backend
    configuration (backend/leagues.py) and arrive as --league on each element. */
+
+/* Inter (SIL Open Font License, see fonts/Inter-OFL.txt), served from our own
+   server: no request to Google, no third-party data transfer. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
 
 :root {
   color-scheme: light;
 
   /* Typography */
-  --font-body: Verdana, Tahoma, Geneva, "DejaVu Sans", sans-serif;
-  --font-logo: Arial, Helvetica, sans-serif;
-  --font-size: 12px;
-  --font-size-mobile: 13px;
-  --font-size-small: 11px;
-  --font-size-tiny: 10px;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-size: 13px;
+  --font-size-mobile: 14px;
+  --font-size-small: 12px;
+  --font-size-tiny: 11px;
   --font-size-logo: 20px;
-  --font-size-heading: 15px;
-  --line-height: 1.35;
+  --font-size-heading: 16px;
+  --line-height: 1.4;
 
-  /* Radii: 0 = classic square look */
-  --radius-box: 0;          /* ticker, goals box, toasts, modals */
-  --radius-control: 0;      /* tabs, inputs, dropdown */
-  --radius-button: 2px;     /* small buttons and badges */
-  --radius-score: 0;        /* score cell (e.g. 999px for a pill) */
-  --radius-sheet: 10px;     /* mobile bottom sheet, top corners */
-  --radius-fab: 20px;       /* mobile "Letzte Tore" button */
+  /* Radii */
+  --radius-card: 12px;      /* ticker card, modals, ad placeholder */
+  --radius-goals: 14px;     /* "Letzte Tore" card */
+  --radius-control: 10px;   /* segment control, search, dropdown */
+  --radius-segment: 8px;    /* one tab inside the segment control */
+  --radius-button: 8px;
+  --radius-score: 6px;      /* score pill */
+  --radius-badge: 6px;      /* minute badge, TOR badge */
+  --radius-sheet: 20px;     /* mobile bottom sheet, top corners */
+  --radius-fab: 999px;
 
-  /* Page and table */
-  --bg: #ffffff;
-  --text: #1b1f24;
-  --muted: #6a737d;
+  /* Shadows */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-goals: 0 4px 16px rgba(17, 24, 39, 0.08);
+  --shadow-pop: 0 8px 24px rgba(17, 24, 39, 0.16);
+  --shadow-segment: 0 1px 2px rgba(17, 24, 39, 0.12);
+
+  /* Page, cards, rows */
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #111827;
+  --muted: #6b7280;
+  --line: #eef0f3;
+  --border: #e5e7eb;
   --row: #ffffff;
-  --row-alt: #f6f7f9;
-  --row-hover: #eef3fb;
-  --line: #e3e6ea;
-  --panel: #ffffff;
+  --row-alt: #fcfcfd;
+  --row-hover: #f6f8fb;
   --input-bg: #ffffff;
-  --shadow: 0 2px 10px rgb(0 0 0 / 0.15);
-  --backdrop: rgb(0 0 0 / 0.5);
-  --focus: #ffb000;
+  --backdrop: rgba(17, 24, 39, 0.45);
+  --focus: #6366f1;
 
-  /* Header bars (top bar, section bar, goals box head) */
-  --head: #1b1f24;
-  --head-text: #ffffff;
-  --head-muted: #b0b8c1;
-  --bar-text: #ffffff;      /* text on league-coloured bars */
-  --bar-gloss: linear-gradient(rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.1));
-  --accent: #c8102e;
-  --on-accent: #ffffff;
+  /* Top bar */
+  --topbar-bg: #ffffff;
+  --topbar-text: #111827;
+  --logo-1: #111827;
+  --logo-2: #e11d48;
+  --logo-3-bg: #111827;
+  --logo-3-text: #ffffff;
+  --live-pill-bg: #dcfce7;
+  --live-pill-text: #166534;
 
-  /* Top bar controls */
-  --tool-bg: #2a3038;
-  --tool-hover: #3a424c;
-  --tool-border: #444c56;
-  --tool-text: #ffffff;
+  /* Segment control (tabs) */
+  --segment-bg: #eceef1;
+  --segment-active-bg: #ffffff;
+  --segment-active-text: #111827;
 
-  /* Logo */
-  --logo-1: #ffffff;
-  --logo-2: #ffd400;
-  --logo-3: #ffffff;
+  /* League header: light bar, 4px stripe and name in the league colour */
+  --league-bar-bg: #fafafa;
+  --league-stripe: 4px;
+  --league-text-mix: 100%;  /* share of the league colour in the name (rest white) */
+  --section-text: #6b7280;
 
   /* Live state */
-  --live-minute: #1a7f37;
-  --live-score: #c8102e;
-  --live-badge-bg: #1a7f37;
-  --live-badge-text: #ffffff;
-  --live-badge-label: #9be59b;
-  --flash: #fff4c2;         /* goal row blink */
-  --newest: #fff4c2;        /* newest entry in "Letzte Tore" */
-  --red-card: #d0021b;
-  --score-bg: transparent;  /* background of the score cell */
-  --score-text-live: var(--live-score);
+  --live-minute: #16a34a;
+  --score-bg: #f3f4f6;
+  --score-text: #111827;
+  --score-live-bg: #fff1f2;
+  --score-live-text: #e11d48;
+  --score-upcoming-text: #9ca3af;
+  --flash: #fde68a;           /* goal: score pill blink */
+  --flash-row: #fffbeb;       /* goal: row blink */
+  --red-card: #dc2626;
 
-  /* "Letzte Tore": minute badge filled with the league colour (0% = text only) */
-  --goal-minute-fill: 0%;
-  --goal-minute-text: var(--live-minute);
+  /* "Letzte Tore" */
+  --goals-bg: #ffffff;
+  --goals-head-text: #111827;
+  --newest: #fffbeb;
+  --badge-text: #ffffff;      /* text on the league-coloured minute badge */
+  --scored: #e11d48;          /* the goal that was just scored */
+
+  /* Toast */
+  --toast-bg: #111827;
+  --toast-text: #ffffff;
+  --toast-muted: #9ca3af;
+  --toast-badge-bg: #e11d48;
+  --toast-badge-text: #ffffff;
+
+  /* Buttons */
+  --button-bg: #ffffff;
+  --button-text: #111827;
+  --button-border: #e5e7eb;
+  --button-hover: #f3f4f6;
+  --primary-bg: #111827;
+  --primary-text: #ffffff;
+  --primary-hover: #000000;
 
   /* Connection dot */
-  --conn-ok: #3fb950;
-  --conn-wait: #e3b341;
-  --conn-bad: #f85149;
+  --conn-ok: #16a34a;
+  --conn-wait: #f59e0b;
+  --conn-bad: #dc2626;
 
   /* Sound banner */
-  --banner-bg: #ffd400;
-  --banner-text: #1b1f24;
-  --banner-border: #c9a800;
-  --banner-button-bg: #1b1f24;
-  --banner-button-text: #ffd400;
-  --banner-button-hover: #000000;
+  --banner-bg: #fffbeb;
+  --banner-text: #78350f;
+  --banner-border: #fde68a;
 }
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111418;
-  --text: #e6e8eb;
-  --muted: #8b949e;
-  --row: #171b20;
-  --row-alt: #1d2228;
-  --row-hover: #232a33;
-  --line: #2a3038;
-  --panel: #171b20;
-  --input-bg: #1d2228;
-  --shadow: 0 2px 12px rgb(0 0 0 / 0.6);
-  --head: #0b0d10;
-  --live-minute: #3fb950;
-  --live-score: #ff5b6e;
-  --flash: #5a4a00;
-  --newest: #3a3410;
+  --bg: #0b0f14;
+  --card: #111827;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --line: #1f2937;
+  --border: #374151;
+  --row: #111827;
+  --row-alt: #131b2a;
+  --row-hover: #172033;
+  --input-bg: #111827;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-goals: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --topbar-bg: #111827;
+  --topbar-text: #e5e7eb;
+  --logo-1: #f9fafb;
+  --logo-3-bg: #e11d48;
+  --live-pill-bg: rgba(22, 163, 74, 0.18);
+  --live-pill-text: #4ade80;
+  --segment-bg: #1f2937;
+  --segment-active-bg: #374151;
+  --segment-active-text: #f9fafb;
+  --league-bar-bg: #0f1623;
+  --league-text-mix: 55%;
+  --section-text: #9ca3af;
+  --live-minute: #4ade80;
+  --score-bg: #1f2937;
+  --score-text: #f3f4f6;
+  --score-live-bg: rgba(225, 29, 72, 0.16);
+  --score-live-text: #fb7185;
+  --score-upcoming-text: #6b7280;
+  --flash: #a16207;
+  --flash-row: #2a2410;
+  --goals-bg: #111827;
+  --goals-head-text: #f9fafb;
+  --newest: #211d0f;
+  --scored: #fb7185;
+  --toast-bg: #1f2937;
+  --button-bg: #1f2937;
+  --button-text: #e5e7eb;
+  --button-border: #374151;
+  --button-hover: #273244;
+  --primary-bg: #e11d48;
+  --primary-hover: #be123c;
+  --banner-bg: #2a2410;
+  --banner-text: #fde68a;
+  --banner-border: #5a4a12;
 }

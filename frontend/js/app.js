@@ -17,6 +17,11 @@ const TOAST_MS = 5000;
 const MOBILE = window.matchMedia("(max-width: 760px)");
 const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
 
+// Where the backend lives. Empty = same origin (FastAPI serves this page).
+// For a separately hosted frontend set <meta name="lg24-api-base" content="https://api.example.com">.
+const API_BASE = (document.querySelector('meta[name="lg24-api-base"]')?.content ?? "").trim().replace(/\/+$/, "");
+const api = (path) => `${API_BASE}${path}`;
+
 // --- Preferences (localStorage) ---------------------------------------------
 
 const prefs = {
@@ -98,8 +103,8 @@ function renderTicker() {
           "div",
           { class: "league-bar", role: "row", "--league": league.color },
           flagIcon(league.flag),
-          h("span", { class: "country", text: `${league.country}:` }),
-          h("span", { text: league.name }),
+          h("span", { class: "league-name", text: league.name }),
+          h("span", { class: "country", text: league.country }),
         ),
       );
       block.matches.forEach((match, index) => nodes.push(renderRow(match, index, now)));
@@ -181,8 +186,8 @@ function renderGoal(goal) {
     h(
       "div",
       { class: "g-meta" },
-      h("span", { class: "g-league", text: league.name }),
       h("span", { class: "g-minute", text: formatMinute(goal.minute, goal.added_time) }),
+      h("span", { class: "g-league", text: league.name }),
       goal.cancelled ? h("span", { class: "g-var", text: "VAR: zurückgenommen" }) : null,
       h("span", { class: "g-clock", text: time }),
     ),
@@ -255,9 +260,14 @@ function showToast(goal) {
   const scorer = goal.player ? ` · ${goal.player}` : "";
   const toast = h(
     "div",
-    { class: "toast", "--league": league.color, role: "status" },
-    h("div", { class: "toast-title", text: `Tor! ${league.name} ${formatMinute(goal.minute, goal.added_time)}` }),
-    h("div", { text: `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}${scorer}` }),
+    { class: "toast", role: "status" },
+    h(
+      "div",
+      { class: "toast-head" },
+      h("span", { class: "toast-badge", text: "TOR" }),
+      h("span", { text: `${league.name} · ${formatMinute(goal.minute, goal.added_time)}${scorer}` }),
+    ),
+    h("div", { class: "toast-line", text: `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}` }),
   );
   const box = $("toasts");
   box.prepend(toast);
@@ -284,7 +294,7 @@ const sync = {
   },
 
   connect() {
-    const source = new EventSource("/api/stream");
+    const source = new EventSource(api("/api/stream"));
     this.source = source;
     source.addEventListener("open", () => setConn("live"));
     source.addEventListener("error", () => setConn(source.readyState === EventSource.CLOSED ? "error" : "connecting"));
@@ -316,7 +326,7 @@ const sync = {
     this.loading = (async () => {
       for (;;) {
         try {
-          const response = await fetch("/api/matches", { headers: { Accept: "application/json" } });
+          const response = await fetch(api("/api/matches"), { headers: { Accept: "application/json" } });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const snapshot = await response.json();
           serverOffsetMs = Date.parse(snapshot.generated_at) - Date.now();
@@ -517,6 +527,7 @@ function initGoalsBox() {
 
   $("goals-fab").addEventListener("click", () => setSheet(true));
   $("goals-close").addEventListener("click", () => setSheet(false));
+  $("sheet-handle").addEventListener("click", () => setSheet(false));
   $("goals-backdrop").addEventListener("click", () => setSheet(false));
   MOBILE.addEventListener("change", () => setSheet(false));
 }
@@ -532,6 +543,7 @@ function setSheet(open) {
     goals.setAttribute("aria-modal", "true");
     ui.unseenGoals = 0;
     $("fab-badge").hidden = true;
+    $("toasts").replaceChildren(); // the sheet shows the same goals
     $("goals-close").focus();
   } else {
     goals.removeAttribute("role");

@@ -50,6 +50,9 @@ class Settings(BaseSettings):
 
     finished_visible_minutes: float = Field(default=15, ge=0)
     """How long a finished match stays in the bottom "Beendet" section."""
+    cors_origins: str = ""
+    """Comma-separated origins allowed to call the API from another domain,
+    e.g. "https://lastgoals24.com,https://www.lastgoals24.com". Empty = same origin only."""
     recent_goals_limit: int = Field(default=10, ge=1, le=50)
     sse_replay_buffer: int = Field(default=200, ge=0)
     frontend_dir: Path = PROJECT_ROOT / "frontend"
@@ -68,6 +71,10 @@ class Settings(BaseSettings):
         if self.data_provider is ProviderName.API_FOOTBALL and not has_key:
             raise ValueError("DATA_PROVIDER=api_football requires API_FOOTBALL_KEY to be set")
         return self.data_provider
+
+    def cors_origin_list(self) -> list[str]:
+        """`cors_origins` split into a list, without blanks and trailing slashes."""
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     def dev_endpoints_enabled(self) -> bool:
         """Whether the mock-only developer endpoints are mounted."""

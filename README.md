@@ -1,6 +1,6 @@
 # Lastgoals24
 
-Lastgoals24 ist ein schneller, schlichter Fußball-Livescore im Stil der klassischen Livescore-Ticker der 2000er. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes Tor in den ausgewählten Ligen sofort und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
+Lastgoals24 ist ein schneller, kompakter Fußball-Livescore mit ruhiger, moderner Optik. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes Tor in den ausgewählten Ligen sofort und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
 
 Ligen: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League, Europa League.
 
@@ -8,11 +8,11 @@ Ligen: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champion
 
 ## Funktionen
 
-- **Live-Tabelle**, dicht und kompakt: Anstoßzeit, Spielminute inkl. Nachspielzeit (`45+2'`), Heim, Spielstand, Auswärts, Halbzeitstand, rote Karten als kleines Icon. Bei einem Tor blinkt die Zeile kurz hellgelb.
+- **Live-Tabelle**, kompakt in einer Karte: Anstoßzeit, Spielminute inkl. Nachspielzeit (`45+2'`), Heim, Spielstand als Pille (live rot), Auswärts, Halbzeitstand, rote Karten als kleines Icon. Jede Liga hat eine helle Kopfzeile mit Farbstreifen und Liganame in Liga-Farbe. Bei einem Tor blinkt der Spielstand gelb.
 - **Sortierung:** Laufende und kommende Spiele stehen oben, sortiert nach Anstoßzeit und danach nach einer festen Liga-Reihenfolge. Aufeinanderfolgende Spiele derselben Liga teilen sich eine farbige Liga-Kopfzeile. Abgepfiffene Spiele wandern in den Abschnitt „Beendet“ ganz unten und verschwinden dort nach 15 Minuten (im Tab „Beendet“ bleiben sie sichtbar).
-- **„Letzte Tore“:** die letzten 10 Tore, das neueste gelb hinterlegt. Jeder Eintrag zeigt Liga, Minute, Paarung, neuen Spielstand (Torschützen-Team fett) und den Torschützen. Ein Tor, das der VAR zurücknimmt, wird durchgestrichen. Am Desktop steht die Box rechts (umschaltbar: oben oder schwebend), am Handy öffnet sie sich als Bottom-Sheet. Dazu gibt es optional kurze Toasts.
+- **„Letzte Tore“:** die letzten 10 Tore in einer eigenen Karte, das neueste hell hinterlegt. Jeder Eintrag zeigt die Minute als Badge in Liga-Farbe, Liga, Paarung, neuen Spielstand (Torschützen-Team fett) und den Torschützen. Ein Tor, das der VAR zurücknimmt, wird durchgestrichen. Am Desktop steht die Box rechts (umschaltbar: oben oder schwebend), am Handy öffnet sie sich als Bottom-Sheet mit Griff. Dazu gibt es optional kurze dunkle Toasts mit rotem TOR-Badge.
 - **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard), „Stadion-Jubel“ oder „Stumm“. Wegen der Autoplay-Regeln der Browser gibt es beim ersten Besuch einen „Sound aktivieren“-Button.
-- **Filter:** Tabs „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`), Liga-Auswahl per Checkboxen.
+- **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`), Liga-Auswahl per Checkboxen.
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **Rechtliches:** keine Vereinslogos, nur neutrale Trikot-Icons und selbst gezeichnete Flaggen. Impressum und Datenschutz sind Platzhalter-Dialoge, dazu ein dezenter Werbeplatzhalter (728×90 / 320×50).
 
@@ -142,7 +142,8 @@ lastgoals24/
 │       └── api_football.py
 ├── frontend/              # statische Dateien, kein Build-Schritt
 │   ├── index.html
-│   ├── css/theme.css      # alle Farben, Schriften, Radien (Design-Tokens)
+│   ├── css/theme.css      # alle Farben, Schriften, Radien, Schatten (Design-Tokens)
+│   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
 │   └── js/                # app.js, state.js, format.js, sound.js, icons.js
 ├── tests/                 # pytest (+ tests/js für node --test)
@@ -172,8 +173,40 @@ Der Zustand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für meh
 
 ## Design anpassen
 
-Alle Farben, Schriften, Schriftgrößen und Radien stehen als CSS-Variablen in `frontend/css/theme.css`. Für eine andere Optik (z. B. abgerundete Karten, Spielstand als Pille) reicht eine angepasste Kopie dieser Datei. Layout und JavaScript bleiben gleich. Die Liga-Farben kommen aus `backend/leagues.py`.
+Alle Farben, Schriften, Schriftgrößen, Radien und Schatten stehen als CSS-Variablen in `frontend/css/theme.css`, auch die Werte für den Dark-Mode. Für eine andere Optik reicht eine angepasste Kopie dieser Datei, Layout und JavaScript bleiben gleich. Die Liga-Farben kommen aus `backend/leagues.py`.
+
+Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.txt`). Die Dateien stammen von Google Fonts, werden aber vom eigenen Server ausgeliefert. So geht beim Seitenaufruf keine Anfrage an Google, und es fließen keine Daten an Dritte. Ist die Schrift nicht verfügbar, greift `system-ui`.
+
+## Deployment
+
+**Backend (z. B. Hetzner-Server mit Docker):**
+
+```bash
+docker build -t lastgoals24 .
+docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
+  -e API_FOOTBALL_KEY=dein-key -e CORS_ORIGINS=https://lastgoals24.com lastgoals24
+```
+
+Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy:
+
+```text
+api.lastgoals24.com {
+    reverse_proxy 127.0.0.1:8000 {
+        flush_interval -1   # SSE sofort durchreichen, nicht puffern
+    }
+}
+```
+
+Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server setzt zusätzlich `X-Accel-Buffering: no`).
+
+**Frontend separat (z. B. Cloudflare Pages):** Der Ordner `frontend/` ist eine fertige statische Seite ohne Build-Schritt.
+
+1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
+2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
+3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com`.
+
+Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend selbst aus, dann ist keine CORS-Einstellung nötig.
 
 ## Noch nicht enthalten
 
-Echte Werbeeinbindung, Hosting/Deployment, Domain, kostenpflichtiger API-Zugang und Benutzerkonten. Vor einem öffentlichen Livegang müssen Impressum und Datenschutz mit echten Angaben gefüllt und rechtlich geprüft werden.
+Echte Werbeeinbindung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten. Vor einem öffentlichen Livegang müssen Impressum und Datenschutz mit echten Angaben gefüllt und rechtlich geprüft werden.
