@@ -140,6 +140,7 @@ lastgoals24/
 │   ├── models.py          # Datenmodelle (Match, MatchEvent, ChangeBatch, Layout)
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
+│   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
 │   ├── store.py           # In-Memory-Zustand, Versionen, letzte Tore, Abpfiff-Zeiten
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
@@ -213,6 +214,8 @@ Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server s
 1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
 3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
+
+Die Versions-Query an JS und CSS (`?v=<hash>`, damit Browser nach einem Deploy keine alten und neuen Module mischen) ergänzt das Backend beim Ausliefern. Bei separatem Hosting fehlt sie; dort müssen JS und CSS mit `Cache-Control: no-cache` ausgeliefert werden.
 
 Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend selbst aus, dann ist keine CORS-Einstellung nötig.
 

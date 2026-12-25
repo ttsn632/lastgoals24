@@ -20,7 +20,6 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.broadcaster import RESYNC, Broadcaster
@@ -31,6 +30,7 @@ from backend.ordering import sort_matches
 from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
 from backend.providers.api_football import LOGO_HOSTS
+from backend.static_files import VersionedStaticFiles
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
 
 logger = logging.getLogger("lastgoals24")
@@ -283,7 +283,8 @@ def create_app(
         """Unknown API paths are a JSON 404, not a static-file lookup."""
         raise HTTPException(status_code=404, detail="Not found")
 
-    app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
+    frontend = VersionedStaticFiles(directory=settings.frontend_dir, html=True)
+    app.mount("/", frontend, name="frontend")
     return app
 
 
