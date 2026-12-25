@@ -11,6 +11,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from backend.leagues import League
+
 
 class Frozen(BaseModel):
     """Base class: immutable and hashable models."""
@@ -112,12 +114,51 @@ class Goal(Frozen):
     kind: GoalKind = GoalKind.NORMAL
 
 
+class TimelineKind(StrEnum):
+    """Kinds of entries in a match's event timeline (the "Spielstatistik" view)."""
+
+    GOAL = "goal"
+    PENALTY_GOAL = "penalty_goal"
+    OWN_GOAL = "own_goal"
+    MISSED_PENALTY = "missed_penalty"
+    YELLOW_CARD = "yellow_card"
+    SECOND_YELLOW = "second_yellow"
+    """Second yellow card, i.e. yellow-red: the player is sent off."""
+    RED_CARD = "red_card"
+    SUBSTITUTION = "substitution"
+    VAR = "var"
+
+
+class TimelineEvent(Frozen):
+    """One entry of a match's timeline, as reported by the provider.
+
+    Names the provider does not have are None and simply left out by the frontend.
+    """
+
+    kind: TimelineKind
+    side: Side
+    """The team the entry belongs to. Goals (own goals too) count for the team
+    that benefits, like `Goal.side`."""
+    minute: int
+    added_time: int | None = None
+    player: str | None = None
+    """Scorer, booked player, penalty taker, or the player coming on."""
+    assist: str | None = None
+    """Goals only: who set it up."""
+    player_off: str | None = None
+    """Substitutions only: the player coming off."""
+    detail: str | None = None
+    """VAR only: the decision as the provider words it, e.g. "Goal cancelled"."""
+    cancelled: bool = False
+    """Goals only: later taken back by VAR (the VAR entry follows)."""
+
+
 class Match(Frozen):
     """Full state of one match at one point in time."""
 
     id: str
     league: str
-    """League key, see `backend.leagues`."""
+    """League key, see `backend.leagues` (a top league or a dynamic one)."""
     kickoff: datetime
     status: MatchStatus
     minute: int | None = None
@@ -130,6 +171,10 @@ class Match(Frozen):
     red_cards: Score = Score()
     goals: tuple[Goal, ...] = ()
     """Goal details in chronological order, if the provider has them."""
+    timeline: tuple[TimelineEvent, ...] = ()
+    """Every event the provider reports (goals, cards incl. yellow, substitutions,
+    VAR, missed penalties) in chronological order. Yellow cards appear only here,
+    not in the match row."""
 
     @property
     def phase(self) -> Phase:
@@ -204,3 +249,7 @@ class ChangeBatch(Frozen):
     events: tuple[MatchEvent, ...] = ()
     layout: Layout | None = None
     """New display order, only present when it changed."""
+    leagues: tuple[League, ...] = ()
+    """Leagues that are new to this snapshot or changed (e.g. a logo arrived), so
+    clients can draw the league header of a new match. Sent before it is needed:
+    every league a match in `matches` refers to is either here or already known."""

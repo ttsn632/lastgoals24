@@ -1,10 +1,24 @@
 // Goal sounds, synthesised live with the Web Audio API. No audio files at all,
 // so there is nothing to download and no licensing question.
 //
-// Browsers only allow audio after a user gesture ("autoplay policy"). We create
-// the AudioContext lazily inside a click/keypress handler via `unlock()`.
+// Browsers only allow audio after a user gesture ("autoplay policy"). The page
+// calls `unlock()` on the visitor's first click, tap or key press anywhere;
+// until then goal sounds are skipped silently.
 
-export const SOUND_CHOICES = ["ding", "crowd", "mute"]; // shown as Ding, Stadion-Jubel, Stumm
+export const SOUND_CHOICES = ["ding", "crowd"]; // shown as Ding, Jubel; muting is a separate toggle
+
+/**
+ * Sound settings from stored preferences, with the defaults (on, "ding").
+ * Understands the old single `sound` setting ("ding", "crowd" or "mute").
+ */
+export function soundSettings({ on, kind, legacy } = {}) {
+  const settings = { on: true, kind: "ding" };
+  if (legacy === "mute") settings.on = false;
+  else if (SOUND_CHOICES.includes(legacy)) settings.kind = legacy;
+  if (typeof on === "boolean") settings.on = on;
+  if (SOUND_CHOICES.includes(kind)) settings.kind = kind;
+  return settings;
+}
 
 const DING_FREQUENCY = 1318; // E6
 const DING_VOLUME = 0.35;
@@ -27,9 +41,9 @@ export class GoalSound {
   }
 
   /**
-   * Create/resume the AudioContext. Only called from a click: the
-   * "Sound aktivieren" button, or (after it was clicked once) the first click of
-   * a later visit, because browsers need a gesture on every page load.
+   * Create/resume the AudioContext. Called from user gestures (the first click,
+   * tap or key press of a page load, and the speaker button), because browsers
+   * need a gesture on every page load. Resolves to whether audio may play.
    */
   async unlock() {
     if (!this.ctx) {

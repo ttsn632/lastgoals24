@@ -3,9 +3,11 @@
 Rules:
 
 1. Running and upcoming matches come first ("active" section), sorted by
-   kickoff time, then by the fixed league priority (Bundesliga, 2. Bundesliga,
-   Premier League, La Liga, Serie A, Ligue 1, Champions League, Europa League),
-   then by id so the order is stable.
+   kickoff time, then by league priority, then by id so the order is stable.
+   League priority: the top leagues in their fixed order (Bundesliga,
+   2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League,
+   Europa League), then every other league by country and league name
+   (see `backend.leagues.league_rank`).
 2. Finished matches move to their own section at the very bottom ("finished")
    and stay there for `visible_for` (default 15 minutes) after the final whistle.
 3. After that they leave the main list ("archived"); only the "Beendet" tab
@@ -24,28 +26,25 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 
-from backend.leagues import LEAGUES
+from backend.leagues import TOP_LEAGUES_BY_KEY, League, league_rank
 from backend.models import Layout, LeagueBlock, Match, Phase
-
-LEAGUE_PRIORITY: dict[str, int] = {league.key: league.sort_order for league in LEAGUES}
-"""League key -> rank used when kickoff times are equal (lower comes first)."""
 
 FINISHED_VISIBLE_FOR = timedelta(minutes=15)
 """Default time a finished match stays in the main list (see `FINISHED_VISIBLE_MINUTES`)."""
 
 
 def sort_key(
-    match: Match, priority: Mapping[str, int] = LEAGUE_PRIORITY
-) -> tuple[datetime, int, str]:
+    match: Match, leagues: Mapping[str, League] = TOP_LEAGUES_BY_KEY
+) -> tuple[datetime, tuple[int, int, str, str, str], str]:
     """Kickoff first, then league priority, then id."""
-    return (match.kickoff, priority.get(match.league, len(priority) + 1), match.id)
+    return (match.kickoff, league_rank(leagues.get(match.league), match.league), match.id)
 
 
 def sort_matches(
-    matches: Iterable[Match], priority: Mapping[str, int] = LEAGUE_PRIORITY
+    matches: Iterable[Match], leagues: Mapping[str, League] = TOP_LEAGUES_BY_KEY
 ) -> list[Match]:
     """Return the matches sorted by `sort_key`."""
-    return sorted(matches, key=lambda match: sort_key(match, priority))
+    return sorted(matches, key=lambda match: sort_key(match, leagues))
 
 
 def group_into_blocks(matches: Iterable[Match]) -> tuple[LeagueBlock, ...]:
@@ -65,7 +64,7 @@ def build_layout(
     finished_at: Mapping[str, datetime],
     now: datetime,
     visible_for: timedelta = FINISHED_VISIBLE_FOR,
-    priority: Mapping[str, int] = LEAGUE_PRIORITY,
+    leagues: Mapping[str, League] = TOP_LEAGUES_BY_KEY,
 ) -> Layout:
     """Split matches into the three sections and group each into league blocks.
 
@@ -74,12 +73,12 @@ def build_layout(
         finished_at: Match id -> time the final whistle was detected.
         now: Current time, decides whether a finished match is still shown.
         visible_for: How long a finished match stays in the main list.
-        priority: League ranking for equal kickoff times.
+        leagues: Known leagues by key, for the ranking at equal kickoff times.
     """
     active: list[Match] = []
     finished: list[Match] = []
     archived: list[Match] = []
-    for match in sort_matches(matches, priority):
+    for match in sort_matches(matches, leagues):
         if match.phase is not Phase.FINISHED:
             active.append(match)
             continue

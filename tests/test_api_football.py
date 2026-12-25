@@ -10,9 +10,14 @@ import httpx
 import pytest
 
 from backend.config import ProviderName, Settings
-from backend.models import GoalKind, MatchStatus, Score, Side
+from backend.leagues import DYNAMIC_PALETTE, TOP_LEAGUES_BY_KEY, LeagueRegistry
+from backend.models import GoalKind, Match, MatchStatus, Score, Side, TimelineKind
 from backend.providers import ApiFootballProvider, MockProvider, ProviderError, create_provider
-from backend.providers.api_football import is_allowed_logo_url, parse_fixtures_response
+from backend.providers.api_football import (
+    is_allowed_logo_url,
+    map_timeline,
+    parse_fixtures_response,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "api_football_live.json"
 
@@ -21,8 +26,73 @@ def payload() -> dict[str, Any]:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
 
-def test_maps_followed_leagues_only() -> None:
-    [match] = parse_fixtures_response(payload())
+def bundesliga_only() -> dict[str, Any]:
+    """The sample payload with only its Bundesliga fixture (id 1001)."""
+    data = payload()
+    data["response"] = data["response"][:1]
+    return data
+
+
+def first(matches: list[Match]) -> Match:
+    """The Bundesliga match af-1001 from a parsed sample payload."""
+    return next(match for match in matches if match.id == "af-1001")
+
+
+def test_maps_every_competition_not_only_top_leagues() -> None:
+    matches = parse_fixtures_response(payload())
+    assert [(m.id, m.league) for m in matches] == [("af-1001", "bl1"), ("af-2002", "af290")]
+
+
+def test_unknown_league_is_created_from_the_response() -> None:
+    registry = LeagueRegistry()
+    parse_fixtures_response(payload(), registry=registry)
+    league = registry.get("af290")
+    assert league is not None
+    assert (league.name, league.country, league.flag, league.api_football_id) == (
+        "Persian Gulf Pro League",
+        "Iran",
+        "ir",
+        290,
+    )
+    assert not league.top and league.sort_order == 0
+    assert league.color in DYNAMIC_PALETTE
+    assert league.logo == "https://media.api-sports.io/football/leagues/290.png"
+    # Seen again: same league object, same key and colour.
+    parse_fixtures_response(payload(), registry=registry)
+    assert registry.get("af290") == league
+
+
+def test_top_league_keeps_its_fixed_definition_and_gets_the_logo() -> None:
+    registry = LeagueRegistry()
+    data = payload()
+    data["response"][0]["league"]["name"] = "1. Bundesliga (renamed)"
+    parse_fixtures_response(data, registry=registry)
+    bundesliga = registry.get("bl1")
+    assert bundesliga is not None
+    assert bundesliga.model_copy(update={"logo": None}) == TOP_LEAGUES_BY_KEY["bl1"]
+    assert bundesliga.logo == "https://media.api-sports.io/football/leagues/78.png"
+
+
+def test_league_logos_only_from_the_image_host_and_can_be_switched_off() -> None:
+    data = payload()
+    data["response"][1]["league"]["logo"] = "https://evil.example/290.png"
+    registry = LeagueRegistry()
+    parse_fixtures_response(data, registry=registry)
+    league = registry.get("af290")
+    assert league is not None and league.logo is None
+    off = LeagueRegistry()
+    parse_fixtures_response(payload(), registry=off, include_league_logos=False)
+    assert all(league.logo is None for league in off.all().values())
+
+
+def test_fixture_without_league_id_is_skipped() -> None:
+    data = payload()
+    data["response"][1]["league"] = {"name": "kaputt"}
+    assert [m.id for m in parse_fixtures_response(data)] == ["af-1001"]
+
+
+def test_maps_a_live_match() -> None:
+    match = first(parse_fixtures_response(payload()))
     assert match.id == "af-1001"
     assert match.league == "bl1"
     assert match.status is MatchStatus.SECOND_HALF
@@ -33,7 +103,7 @@ def test_maps_followed_leagues_only() -> None:
 
 
 def test_goal_list_skips_missed_penalties_and_var_cancellations() -> None:
-    [match] = parse_fixtures_response(payload())
+    match = first(parse_fixtures_response(payload()))
     assert [(g.side, g.minute, g.scorer, g.kind) for g in match.goals] == [
         (Side.HOME, 12, "Spieler A", GoalKind.NORMAL),
         (Side.AWAY, 61, "Spieler D", GoalKind.PENALTY),
@@ -62,7 +132,7 @@ def test_var_cancellation_removes_the_named_goal_not_the_newest() -> None:
         _event(21, home, "B", "Goal", "Normal Goal"),
         _event(22, home, "A", "Var", "Goal cancelled"),
     ]
-    [match] = parse_fixtures_response(data)
+    match = first(parse_fixtures_response(data))
     assert [(g.minute, g.scorer) for g in match.goals] == [(21, "B")]
 
 
@@ -75,7 +145,7 @@ def test_var_cancellation_without_player_takes_the_latest_earlier_goal() -> None
         _event(22, home, "Var", "Var", "Goal cancelled"),
         _event(25, home, "B", "Goal", "Normal Goal"),
     ]
-    [match] = parse_fixtures_response(data)
+    match = first(parse_fixtures_response(data))
     assert [(g.minute, g.scorer) for g in match.goals] == [(25, "B")]
 
 
@@ -102,17 +172,20 @@ async def test_provider_merges_day_fixtures_with_live_data() -> None:
         api_key="test-key", base_url="https://api.test", timezone="Europe/Berlin", client=client
     )
     matches = await provider.fetch_matches()
-    assert [m.id for m in matches] == ["af-1001"]
-    assert "date" in requests[0] and "live" in requests[1]
+    assert sorted(m.id for m in matches) == ["af-1001", "af-2002"]
+    # Day list and live list for all competitions: no league filter at all.
+    assert requests[0] == {"date": requests[0]["date"], "timezone": "Europe/Berlin"}
+    assert requests[1] == {"live": "all"}
+    assert set(provider.leagues()) >= {"bl1", "af290"}
     # Second poll: day fixtures are cached, only the live endpoint is called.
     await provider.fetch_matches()
-    assert len(requests) == 3 and "live" in requests[2]
+    assert len(requests) == 3 and requests[2] == {"live": "all"}
     await provider.aclose()
 
 
 async def test_day_refresh_keeps_event_data_of_matches_finished_via_ids() -> None:
     def with_status(short: str, *, events: bool) -> dict[str, Any]:
-        data = payload()
+        data = bundesliga_only()
         fixture = data["response"][0]
         fixture["fixture"]["status"] = {"long": short, "short": short, "elapsed": 90, "extra": None}
         if not events:
@@ -128,7 +201,7 @@ async def test_day_refresh_keeps_event_data_of_matches_finished_via_ids() -> Non
                 200, json=with_status("FT" if not live_running else "2H", events=False)
             )
         if "live" in params:
-            return httpx.Response(200, json=payload() if live_running else {"response": []})
+            return httpx.Response(200, json=bundesliga_only() if live_running else {"response": []})
         assert params["ids"] == "1001"
         return httpx.Response(200, json=with_status("FT", events=True))
 
@@ -149,6 +222,7 @@ async def test_day_refresh_keeps_event_data_of_matches_finished_via_ids() -> Non
     assert refreshed.status is MatchStatus.FINISHED
     assert refreshed.red_cards == Score(home=0, away=1)
     assert refreshed.goals == finished.goals and len(refreshed.goals) == 3
+    assert refreshed.timeline == finished.timeline and len(refreshed.timeline) == 7
     await provider.aclose()
 
 
@@ -164,13 +238,13 @@ def test_provider_selection() -> None:
 
 
 def test_crest_urls_only_from_api_football_image_host() -> None:
-    [match] = parse_fixtures_response(payload())
+    match = first(parse_fixtures_response(payload()))
     assert match.home.logo == "https://media.api-sports.io/football/teams/157.png"
     assert match.away.logo is None  # plain http is rejected
 
 
 def test_crests_can_be_switched_off() -> None:
-    [match] = parse_fixtures_response(payload(), include_logos=False)
+    match = first(parse_fixtures_response(payload(), include_logos=False))
     assert match.home.logo is None and match.away.logo is None
 
 
@@ -187,3 +261,112 @@ def test_crests_can_be_switched_off() -> None:
 )
 def test_is_allowed_logo_url(url: object, allowed: bool) -> None:
     assert is_allowed_logo_url(url) is allowed
+
+
+# --- Timeline ("Spielstatistik") ---------------------------------------------------
+
+HOME, AWAY = 157, 165
+
+
+def raw_event(
+    minute: int,
+    team: int,
+    type_: str,
+    detail: str,
+    player: str | None = None,
+    assist: str | None = None,
+    extra: int | None = None,
+) -> dict[str, Any]:
+    return {
+        "time": {"elapsed": minute, "extra": extra},
+        "team": {"id": team},
+        "player": {"id": 1, "name": player},
+        "assist": {"id": 2 if assist else None, "name": assist},
+        "type": type_,
+        "detail": detail,
+    }
+
+
+def test_timeline_of_the_sample_fixture_in_order() -> None:
+    match = first(parse_fixtures_response(payload()))
+    assert [(e.kind, e.side, e.minute, e.added_time, e.player) for e in match.timeline] == [
+        (TimelineKind.GOAL, Side.HOME, 12, None, "Spieler A"),
+        (TimelineKind.GOAL, Side.AWAY, 30, None, "Spieler B"),
+        (TimelineKind.VAR, Side.AWAY, 33, None, None),  # player "Var" is no name
+        (TimelineKind.RED_CARD, Side.AWAY, 55, None, "Spieler C"),
+        (TimelineKind.PENALTY_GOAL, Side.AWAY, 61, None, "Spieler D"),
+        (TimelineKind.MISSED_PENALTY, Side.HOME, 75, None, "Spieler E"),
+        (TimelineKind.GOAL, Side.HOME, 90, 2, "Spieler F"),
+    ]
+    assert [e.cancelled for e in match.timeline] == [False, True, False, False, False, False, False]
+    assert match.timeline[2].detail == "Goal cancelled"
+
+
+def test_timeline_maps_cards_substitutions_assists_and_own_goals() -> None:
+    timeline = map_timeline(
+        [
+            raw_event(9, HOME, "Goal", "Normal Goal", "Scorer", assist="Helper"),
+            raw_event(20, AWAY, "Card", "Yellow Card", "Booked"),
+            raw_event(31, AWAY, "Goal", "Own Goal", "Unlucky"),
+            raw_event(45, HOME, "Card", "Yellow Card", "Late", extra=2),
+            raw_event(46, HOME, "subst", "Substitution 1", "Tired", assist="Fresh"),
+            raw_event(70, AWAY, "Card", "Second Yellow card", "Booked"),
+            raw_event(80, HOME, "Card", "Red Card", "Rash"),
+            raw_event(85, AWAY, "Var", "Penalty confirmed"),
+        ],
+        HOME,
+    )
+    rows = [
+        (e.kind, e.side, e.minute, e.added_time, e.player, e.assist, e.player_off, e.detail)
+        for e in timeline
+    ]
+    assert rows == [
+        (TimelineKind.GOAL, Side.HOME, 9, None, "Scorer", "Helper", None, None),
+        (TimelineKind.YELLOW_CARD, Side.AWAY, 20, None, "Booked", None, None, None),
+        # Own goal by an away player counts for the home team, like the score.
+        (TimelineKind.OWN_GOAL, Side.HOME, 31, None, "Unlucky", None, None, None),
+        (TimelineKind.YELLOW_CARD, Side.HOME, 45, 2, "Late", None, None, None),
+        # API-Football: `player` comes off, `assist` comes on.
+        (TimelineKind.SUBSTITUTION, Side.HOME, 46, None, "Fresh", None, "Tired", None),
+        (TimelineKind.SECOND_YELLOW, Side.AWAY, 70, None, "Booked", None, None, None),
+        (TimelineKind.RED_CARD, Side.HOME, 80, None, "Rash", None, None, None),
+        (TimelineKind.VAR, Side.AWAY, 85, None, None, None, None, "Penalty confirmed"),
+    ]
+
+
+def test_timeline_leaves_missing_names_out_and_skips_unknown_types() -> None:
+    timeline = map_timeline(
+        [
+            {"time": {"elapsed": 5}, "team": {"id": HOME}, "type": "Goal", "detail": "Normal Goal"},
+            raw_event(10, AWAY, "Card", "Yellow Card", "  "),
+            raw_event(11, AWAY, "Comment", "Something"),
+            raw_event(12, AWAY, "Card", "Card upgrade"),
+            {"team": {"id": AWAY}, "type": "subst", "detail": "Substitution 1"},
+        ],
+        HOME,
+    )
+    assert [(e.kind, e.minute, e.player, e.assist, e.player_off) for e in timeline] == [
+        (TimelineKind.SUBSTITUTION, 0, None, None, None),
+        (TimelineKind.GOAL, 5, None, None, None),
+        (TimelineKind.YELLOW_CARD, 10, None, None, None),
+    ]
+
+
+def test_timeline_is_sorted_by_minute_and_stoppage_time() -> None:
+    timeline = map_timeline(
+        [
+            raw_event(46, HOME, "Card", "Yellow Card", "B"),
+            raw_event(45, HOME, "Card", "Yellow Card", "A", extra=3),
+            raw_event(10, AWAY, "Card", "Yellow Card", "C"),
+        ],
+        HOME,
+    )
+    assert [e.player for e in timeline] == ["C", "A", "B"]
+
+
+def test_yellow_cards_are_only_in_the_timeline_not_in_the_row() -> None:
+    data = bundesliga_only()
+    data["response"][0]["events"].append(raw_event(80, HOME, "Card", "Yellow Card", "Gelb"))
+    match = first(parse_fixtures_response(data))
+    assert match.red_cards == Score(home=0, away=1)
+    assert any(e.kind is TimelineKind.YELLOW_CARD for e in match.timeline)

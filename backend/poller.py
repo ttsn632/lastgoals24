@@ -46,7 +46,7 @@ class Poller:
         async with self._lock:  # the dev endpoint may poll concurrently with the loop
             matches = await self.provider.fetch_matches()
             now = self._clock()
-            batch = self.store.apply(matches, now)
+            batch = self.store.apply(matches, now, self.provider.leagues())
             self.last_success = now
             self.last_error = None
             if batch is not None:

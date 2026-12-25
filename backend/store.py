@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import secrets
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 
 from backend.diff_engine import diff_snapshots
+from backend.leagues import TOP_LEAGUES_BY_KEY, League, sorted_leagues
 from backend.models import ChangeBatch, EventType, Layout, Match, MatchEvent, Phase
 from backend.ordering import FINISHED_VISIBLE_FOR, build_layout
 
@@ -37,25 +38,38 @@ class MatchStore:
         self.finished_visible_for = finished_visible_for
         self.layout: Layout = Layout()
         self.updated_at: datetime | None = None
+        self._known_leagues: dict[str, League] = dict(TOP_LEAGUES_BY_KEY)
+        self.leagues: dict[str, League] = dict(TOP_LEAGUES_BY_KEY)
+        """The top leagues plus every league a current match refers to, in display order."""
 
-    def apply(self, snapshot: Iterable[Match], detected_at: datetime) -> ChangeBatch | None:
+    def apply(
+        self,
+        snapshot: Iterable[Match],
+        detected_at: datetime,
+        leagues: Mapping[str, League] | None = None,
+    ) -> ChangeBatch | None:
         """Replace the current snapshot and return what changed.
 
         Also re-evaluates the display order, so a finished match leaves the
         main list 15 minutes after the final whistle even if nothing else
         changed. Returns `None` when nothing changed at all.
+
+        Args:
+            leagues: The provider's leagues by key (see `MatchProvider.leagues`).
+                Leagues given once are remembered.
         """
         current = {match.id: match for match in snapshot}
         diff = diff_snapshots(self.matches, current, detected_at)
         self.matches = current
         self.updated_at = detected_at
+        changed_leagues = self._update_leagues(leagues or {})
 
         events = [self._track_goal(event) for event in diff.events]
         self._track_final_whistles(events)
         layout = self.current_layout(detected_at)
         layout_changed = layout != self.layout
         self.layout = layout
-        if diff.is_empty and not layout_changed:
+        if diff.is_empty and not layout_changed and not changed_leagues:
             return None
 
         self.version += 1
@@ -66,11 +80,29 @@ class MatchStore:
             removed=tuple(diff.removed),
             events=tuple(events),
             layout=layout if layout_changed else None,
+            leagues=tuple(changed_leagues),
         )
 
     def current_layout(self, now: datetime) -> Layout:
         """Display order of the current snapshot at time `now`."""
-        return build_layout(self.matches.values(), self.finished_at, now, self.finished_visible_for)
+        return build_layout(
+            self.matches.values(),
+            self.finished_at,
+            now,
+            self.finished_visible_for,
+            self.leagues,
+        )
+
+    def _update_leagues(self, leagues: Mapping[str, League]) -> list[League]:
+        """Recompute `self.leagues`; return the leagues that are new or changed."""
+        self._known_leagues.update(leagues)
+        used = {match.league for match in self.matches.values()}
+        current = sorted_leagues(
+            league for key, league in self._known_leagues.items() if league.top or key in used
+        )
+        previous = self.leagues
+        self.leagues = {league.key: league for league in current}
+        return [league for league in current if previous.get(league.key) != league]
 
     def _track_final_whistles(self, events: list[MatchEvent]) -> None:
         for event in events:

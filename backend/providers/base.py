@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 
+from backend.leagues import TOP_LEAGUES_BY_KEY, League
 from backend.models import Match
 
 
@@ -23,6 +25,14 @@ class MatchProvider(ABC):
         Raises:
             ProviderError: if the data could not be fetched.
         """
+
+    def leagues(self) -> Mapping[str, League]:
+        """Every league the matches returned so far may refer to, by key.
+
+        Providers that create leagues from their data (see `LeagueRegistry`)
+        override this. Default: the top leagues only.
+        """
+        return TOP_LEAGUES_BY_KEY
 
     async def aclose(self) -> None:  # noqa: B027 - optional hook, empty by design
         """Release resources (HTTP clients etc.). Default: nothing to do."""

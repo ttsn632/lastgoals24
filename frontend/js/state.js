@@ -3,6 +3,10 @@
 // The server decides the order of the match list (see backend/ordering.py) and
 // sends it as `layout`: three sections (active, finished, archived), each a list
 // of league blocks with match ids. The client only filters it.
+//
+// Leagues: the fixed top leagues (`top: true`) plus every other competition the
+// data provider reports, created on the fly by the backend. New leagues arrive
+// in a batch's `leagues` before the matches that need them.
 
 import { matchesFilter, phaseOf } from "./format.js";
 
@@ -12,7 +16,7 @@ export function stateFromSnapshot(snapshot) {
     stream: snapshot.stream,
     version: snapshot.version,
     provider: snapshot.provider,
-    leagues: snapshot.leagues,
+    leagues: new Map(snapshot.leagues.map((l) => [l.key, l])),
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
     recentGoalsLimit: snapshot.recent_goals_limit,
@@ -33,6 +37,7 @@ export function classifyBatch(state, batch) {
 
 /** Apply a batch in place. Returns the goal events that are new to this client. */
 export function applyBatch(state, batch) {
+  for (const league of batch.leagues ?? []) state.leagues.set(league.key, league);
   for (const match of batch.matches) state.matches.set(match.id, match);
   for (const id of batch.removed) state.matches.delete(id);
   if (batch.layout) state.layout = batch.layout;
@@ -126,4 +131,60 @@ export function tabCounts(state, { query = "", leagues = null } = {}) {
       .reduce((n, b) => n + b.matches.length, 0);
   }
   return counts;
+}
+
+// --- League filter --------------------------------------------------------------
+//
+// filter = { hiddenTop: Set of top league keys switched off,
+//            topOnly: bool ("Nur Top-Ligen", default off = all matches),
+//            hiddenCountries: Set of country names switched off (non-top leagues) }
+
+/** A stand-in for a league the client does not know (never expected, but safe). */
+export function unknownLeague(key) {
+  return { key, name: key, short: key, country: "", flag: "", color: "#555555", top: false, logo: null };
+}
+
+/** Is a league shown under the current filter? */
+export function leagueVisible(league, { hiddenTop = new Set(), topOnly = false, hiddenCountries = new Set() } = {}) {
+  if (league.top) return !hiddenTop.has(league.key);
+  return !topOnly && !hiddenCountries.has(league.country ?? "");
+}
+
+/** Keys of all leagues (known ones and those of current matches) shown under `filter`. */
+export function visibleLeagueKeys(state, filter) {
+  const keys = new Set();
+  const check = (league) => {
+    if (leagueVisible(league, filter)) keys.add(league.key);
+  };
+  for (const league of state.leagues.values()) check(league);
+  for (const match of state.matches.values()) {
+    if (!state.leagues.has(match.league)) check(unknownLeague(match.league));
+  }
+  return keys;
+}
+
+/**
+ * Non-top leagues that have matches, grouped by country for the filter.
+ * Returns [{ country, label, flag, leagues: [league], matches: n }] sorted by label.
+ * `label(league)` gives the display name of a league's country.
+ */
+export function countryGroups(state, label = (league) => league.country) {
+  const counts = new Map();
+  for (const match of state.matches.values()) counts.set(match.league, (counts.get(match.league) ?? 0) + 1);
+  const groups = new Map();
+  for (const [key, n] of counts) {
+    const league = state.leagues.get(key) ?? unknownLeague(key);
+    if (league.top) continue;
+    const country = league.country ?? "";
+    let group = groups.get(country);
+    if (!group) {
+      group = { country, label: label(league), flag: league.flag, leagues: [], matches: 0 };
+      groups.set(country, group);
+    }
+    group.leagues.push(league);
+    group.matches += n;
+  }
+  const result = [...groups.values()];
+  for (const group of result) group.leagues.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  return result.sort((a, b) => a.label.localeCompare(b.label, "de"));
 }

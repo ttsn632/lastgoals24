@@ -112,3 +112,92 @@ function hslToHex(h, s, l) {
   const f = (n) => light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
   return `#${[0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
+
+const REGION_NAMES = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["de"], { type: "region" }) : null;
+const COUNTRY_DE = { World: "International", Europe: "Europa", Asia: "Asien", Africa: "Afrika", "South-America": "Südamerika", "North-America": "Nordamerika", Oceania: "Ozeanien", England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland" };
+
+/**
+ * Country name to show for a league, in German. Top leagues carry a German name
+ * already; other leagues have the provider's English name and a country code.
+ */
+export function countryLabel(league) {
+  const country = league.country ?? "";
+  if (league.top) return country;
+  if (COUNTRY_DE[country]) return COUNTRY_DE[country];
+  const code = (league.flag ?? "").toUpperCase();
+  if (REGION_NAMES && /^[A-Z]{2}$/.test(code)) {
+    try {
+      const name = REGION_NAMES.of(code);
+      if (name && name !== code) return name;
+    } catch {
+      // unknown code: fall through
+    }
+  }
+  return country.replace(/-/g, " ") || "International";
+}
+
+const VAR_DETAIL = {
+  "goal cancelled": "Tor aberkannt",
+  "goal disallowed": "Tor aberkannt",
+  "goal confirmed": "Tor bestätigt",
+  "penalty confirmed": "Elfmeter bestätigt",
+  "penalty cancelled": "Elfmeter zurückgenommen",
+  "card upgrade": "Karte geändert",
+  "card reviewed": "Karte überprüft",
+};
+
+/** German text for a VAR decision as the provider words it ("Goal cancelled", "Goal Disallowed - offside"). */
+export function varDecision(detail) {
+  const text = (detail ?? "").trim();
+  const lower = text.toLowerCase();
+  for (const [key, label] of Object.entries(VAR_DETAIL)) {
+    if (lower.startsWith(key)) {
+      const reason = text.slice(key.length).replace(/^[\s\-–:]+/, "");
+      const reasons = { offside: "Abseits", foul: "Foul", handball: "Handspiel" };
+      const extra = reasons[reason.toLowerCase()] ?? reason;
+      return extra ? `${label} (${extra})` : label;
+    }
+  }
+  return text ? `VAR: ${text}` : "VAR-Überprüfung";
+}
+
+const TIMELINE_LABEL = {
+  goal: "Tor",
+  penalty_goal: "Tor (Elfmeter)",
+  own_goal: "Eigentor",
+  missed_penalty: "Elfmeter verschossen",
+  yellow_card: "Gelbe Karte",
+  second_yellow: "Gelb-Rote Karte",
+  red_card: "Rote Karte",
+  substitution: "Wechsel",
+  var: "VAR",
+};
+
+/**
+ * What the match detail shows for one timeline entry:
+ * { icon, title, lines } where `title` is the main line (usually the player)
+ * and `lines` are extra lines (assist, player coming off). Missing names are left out.
+ */
+export function describeTimelineEvent(event) {
+  const kind = event.kind;
+  const label = TIMELINE_LABEL[kind] ?? kind;
+  const lines = [];
+  let title = event.player ?? "";
+  if (kind === "goal" && event.assist) lines.push(`Vorlage: ${event.assist}`);
+  if (kind === "penalty_goal") lines.push("Elfmeter");
+  if (kind === "own_goal") lines.push("Eigentor");
+  if (kind === "substitution") {
+    title = event.player ? `▲ ${event.player}` : "";
+    if (event.player_off) lines.push(`▼ ${event.player_off}`);
+  }
+  if (kind === "var") {
+    title = varDecision(event.detail);
+    if (event.player) lines.push(event.player);
+  }
+  if (event.cancelled) lines.push("vom VAR aberkannt");
+  if (!title) {
+    // No name: the kind itself becomes the main line ("Eigentor", "Gelbe Karte").
+    title = kind === "penalty_goal" || kind === "own_goal" ? lines.shift() : label;
+  }
+  return { icon: kind, label, title, lines };
+}

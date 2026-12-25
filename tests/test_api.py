@@ -41,8 +41,13 @@ async def test_matches_snapshot(app: FastAPI) -> None:
     data = response.json()
     assert data["provider"] == "mock"
     assert data["version"] == 1
-    assert len(data["leagues"]) == 8
+    # Nine top leagues plus the four simulated other leagues, top leagues first.
+    assert len(data["leagues"]) == 13
+    assert [league["top"] for league in data["leagues"]] == [True] * 9 + [False] * 4
     assert {league["key"]: league["color"] for league in data["leagues"]}["bl1"] == "#c8102e"
+    assert {league["league"] for league in data["matches"]} <= {
+        league["key"] for league in data["leagues"]
+    }
     ids = {match["id"] for match in data["matches"]}
     layout_ids = {
         match_id
@@ -62,22 +67,54 @@ async def test_frontend_is_served_with_security_headers(app: FastAPI) -> None:
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 
+async def csp_with(**logos: bool) -> str:
+    settings = Settings(_env_file=None, **logos)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
+    async with client(application) as http:
+        return (await http.get("/")).headers["content-security-policy"]
+
+
 async def test_csp_allows_crest_host_only_when_logos_are_on(app: FastAPI) -> None:
     async with client(app) as http:
         on = (await http.get("/")).headers["content-security-policy"]
-    settings = Settings(_env_file=None, show_team_logos=False)  # type: ignore[call-arg]
-    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
-    async with client(application) as http:
-        off = (await http.get("/")).headers["content-security-policy"]
+    league_logos_only = await csp_with(show_team_logos=False)
+    off = await csp_with(show_team_logos=False, show_league_logos=False)
     assert "img-src 'self' data: https://media.api-sports.io;" in on
+    assert "img-src 'self' data: https://media.api-sports.io;" in league_logos_only
     assert "media.api-sports.io" not in off
+
+
+async def test_only_top_leagues_filter_keeps_exactly_the_top_league_matches(
+    app: FastAPI,
+) -> None:
+    """The "Nur Top-Ligen" switch in the frontend filters by `league.top`."""
+    async with client(app) as http:
+        data = (await http.get("/api/matches")).json()
+    top = {league["key"] for league in data["leagues"] if league["top"]}
+    assert top == {"bl1", "bl2", "pl", "laliga", "seriea", "ligue1", "ucl", "uel", "uecl"}
+    top_matches = [m for m in data["matches"] if m["league"] in top]
+    other_matches = [m for m in data["matches"] if m["league"] not in top]
+    assert len(top_matches) == 36 and len(other_matches) == 16
+    assert {m["league"] for m in other_matches} == {"mock-ir", "mock-eg", "mock-dz", "mock-sa"}
+    countries = {league["country"] for league in data["leagues"] if not league["top"]}
+    assert countries == {"Iran", "Egypt", "Algeria", "Saudi-Arabia"}
+
+
+async def test_page_has_no_top_ad_and_a_speaker_toggle(app: FastAPI) -> None:
+    async with client(app) as http:
+        html = (await http.get("/")).text
+    assert 'class="ad"' not in html and "728" not in html
+    assert 'id="sound-toggle"' in html and 'aria-pressed="true"' in html
+    assert "sound-banner" not in html and "Sound aktivieren" not in html
+    assert 'href="#impressum"' in html and 'href="#datenschutz"' in html
+    assert "github.com" not in html
 
 
 async def test_health(app: FastAPI) -> None:
     async with client(app) as http:
         data = (await http.get("/api/health")).json()
     assert data["status"] == "ok"
-    assert data["matches"] == 32
+    assert data["matches"] == 52
 
 
 async def test_dev_goal_creates_goal_event_and_recent_goal(app: FastAPI) -> None:
@@ -228,3 +265,27 @@ def read_events_from(lines: Iterator[str], count: int) -> list[dict[str, str]]:
         field, _, value = line.partition(":")
         current[field] = value.strip()
     return events
+
+
+async def test_favicons_and_web_manifest_are_served(app: FastAPI) -> None:
+    async with client(app) as http:
+        html = (await http.get("/")).text
+        manifest = await http.get("/site.webmanifest")
+        icons = {
+            path: await http.get(path)
+            for path in ("/favicon.svg", "/favicon-32.png", "/apple-touch-icon.png")
+        }
+        icons |= {f"/icon-{size}.png": await http.get(f"/icon-{size}.png") for size in (192, 512)}
+    assert '<meta name="theme-color" content="#111827">' in html
+    assert 'rel="manifest" href="/site.webmanifest"' in html
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    data = manifest.json()
+    assert (data["name"], data["theme_color"], data["background_color"]) == (
+        "Lastgoals24",
+        "#111827",
+        "#f5f6f8",
+    )
+    for path, response in icons.items():
+        assert response.status_code == 200, path
+    assert icons["/favicon.svg"].headers["content-type"].startswith("image/svg+xml")
+    assert icons["/icon-512.png"].content.startswith(b"\x89PNG")

@@ -6,10 +6,10 @@
 //   3. Apply buffered and live `changes` batches in version order. On a gap,
 //      a server restart or a `resync` message, reload the full state.
 
-import { goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
-import { crestIcon, flagIcon } from "./icons.js";
-import { GoalSound, SOUND_CHOICES } from "./sound.js";
-import { applyBatch, classifyBatch, sectionsForTab, stateFromSnapshot, tabCounts } from "./state.js";
+import { countryLabel, describeTimelineEvent, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
+import { crestIcon, flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
+import { GoalSound, soundSettings } from "./sound.js";
+import { applyBatch, classifyBatch, countryGroups, sectionsForTab, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
 
 const FLASH_MS = 3600; // must match 6 x 0.6 s in .match.flash
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
@@ -68,21 +68,35 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   tab: "all",
   query: "",
-  leagues: null, // Set of selected league keys, filled once leagues are known
+  filter: {
+    hiddenTop: new Set(), // top league keys switched off
+    topOnly: false, // "Nur Top-Ligen"
+    hiddenCountries: new Set(), // countries (of non-top leagues) switched off
+  },
+  leagues: null, // Set of visible league keys, recomputed on every render
+  countriesSignature: "", // last rendered country list of the filter
   flashUntil: new Map(), // match id -> timestamp
   freshGoalIds: new Set(),
   unseenGoals: 0,
   sheetOpen: false,
+  detailId: null, // match shown in the "Spielstatistik" dialog
+  detailMatch: null, // the match object last rendered there
 };
 
 let state = null;
 let serverOffsetMs = 0; // server clock minus browser clock
 const sound = new GoalSound();
+const soundPrefs = soundSettings({ on: prefs.get("soundOn", null), kind: prefs.get("soundKind", null), legacy: prefs.get("sound", null) });
 
 // --- Rendering ------------------------------------------------------------------
 
 function leagueOf(key) {
-  return state.leagues.find((l) => l.key === key) ?? { key, name: key, short: key, country: "", flag: "", color: "#555" };
+  return state.leagues.get(key) ?? unknownLeague(key);
+}
+
+/** Recompute which leagues are shown (top-league checkboxes, "Nur Top-Ligen", countries). */
+function updateVisibleLeagues() {
+  ui.leagues = visibleLeagueKeys(state, ui.filter);
 }
 
 function renderTicker() {
@@ -102,9 +116,9 @@ function renderTicker() {
         h(
           "div",
           { class: "league-bar", role: "row", "--league": league.color },
-          flagIcon(league.flag),
+          leagueLogoIcon(league),
           h("span", { class: "league-name", text: league.name }),
-          h("span", { class: "country", text: league.country }),
+          h("span", { class: "country", text: countryLabel(league) }),
         ),
       );
       block.matches.forEach((match, index) => nodes.push(renderRow(match, index, now)));
@@ -116,6 +130,7 @@ function renderTicker() {
 function emptyText() {
   if (ui.query) return `Kein Team gefunden für „${ui.query}“.`;
   if (ui.leagues && ui.leagues.size === 0) return "Keine Liga ausgewählt.";
+  if (ui.filter.topOnly && ui.tab === "all") return "Gerade keine Spiele in den Top-Ligen. Schalte „Nur Top-Ligen“ aus, um alle Spiele weltweit zu sehen.";
   return { live: "Gerade läuft kein Spiel.", upcoming: "Keine anstehenden Spiele.", finished: "Noch keine beendeten Spiele." }[ui.tab] ?? "Keine Spiele.";
 }
 
@@ -126,12 +141,14 @@ function renderRow(match, index, now) {
   const flashing = flashEnd && flashEnd > now;
   if (flashing) classes.push("flash");
   const lastGoal = match.goals[match.goals.length - 1];
+  // The score in the middle opens the match detail ("Spielstatistik").
+  const scoreProps = { type: "button", class: "m-score", "data-detail": match.id, "aria-label": `Spielstatistik: ${match.home.name} gegen ${match.away.name}` };
   const score =
     phase === "upcoming"
-      ? h("span", { class: "m-score" }, h("span", { class: "sh", text: "-" }), h("span", { class: "sep", text: ":" }), h("span", { class: "sa", text: "-" }))
+      ? h("button", scoreProps, h("span", { class: "sh", text: "-" }), h("span", { class: "sep", text: ":" }), h("span", { class: "sa", text: "-" }))
       : h(
-          "span",
-          { class: "m-score" },
+          "button",
+          scoreProps,
           h("span", { class: `sh${flashing && lastGoal?.side === "home" ? " scored" : ""}`, text: match.score.home }),
           h("span", { class: "sep", text: ":" }),
           h("span", { class: `sa${flashing && lastGoal?.side === "away" ? " scored" : ""}`, text: match.score.away }),
@@ -234,9 +251,118 @@ function renderCounts() {
 
 function renderAll() {
   if (!state) return;
+  updateVisibleLeagues();
+  renderCountryFilter();
+  updateLeagueCount();
   renderTicker();
   renderGoals();
   renderCounts();
+  renderDetail();
+}
+
+// --- Match detail ("Spielstatistik") ---------------------------------------------
+//
+// Opened by the score in the middle of a match row. Shows the match's timeline
+// (goals, cards incl. yellow, substitutions, VAR, missed penalties), which the
+// live data already carries; updated live like everything else.
+
+function openDetail(matchId) {
+  ui.detailId = matchId;
+  ui.detailMatch = null;
+  renderDetail();
+  const dialog = $("match-detail");
+  if (!dialog.open) dialog.showModal();
+  $("md-close").focus();
+}
+
+function renderDetail() {
+  if (!ui.detailId || !state) return;
+  const match = state.matches.get(ui.detailId);
+  if (match === ui.detailMatch) return; // unchanged since the last render
+  ui.detailMatch = match;
+  const body = $("md-body");
+  if (!match) {
+    body.replaceChildren(h("p", { class: "md-empty", text: "Dieses Spiel ist nicht mehr in der Liste." }));
+    return;
+  }
+  const league = leagueOf(match.league);
+  const phase = phaseOf(match);
+  const head = h(
+    "div",
+    { class: "md-league", "--league": league.color },
+    leagueLogoIcon(league),
+    h("span", { class: "league-name", text: league.name }),
+    h("span", { class: "country", text: countryLabel(league) }),
+  );
+  if (phase === "upcoming") {
+    body.replaceChildren(
+      head,
+      h("div", { class: "md-teams" }, h("span", { class: "md-home", text: match.home.name }), h("span", { class: "md-vs", text: "–" }), h("span", { class: "md-away", text: match.away.name })),
+      h("p", { class: "md-kickoff" }, "Anstoß: ", h("b", { text: formatKickoffLong(match.kickoff) })),
+    );
+    return;
+  }
+  const ht = match.halftime_score ? `Halbzeit ${match.halftime_score.home}:${match.halftime_score.away}` : "";
+  body.replaceChildren(
+    head,
+    h(
+      "div",
+      { class: `md-teams is-${phase}` },
+      h("span", { class: "md-home" }, crestIcon(match.home, () => crestBadge(match.home)), h("span", { text: match.home.name })),
+      h("span", { class: "md-score" }, h("b", { text: `${match.score.home}:${match.score.away}` }), h("small", { text: [statusLabel(match), ht].filter(Boolean).join(" · ") })),
+      h("span", { class: "md-away" }, h("span", { text: match.away.name }), crestIcon(match.away, () => crestBadge(match.away))),
+    ),
+    renderTimeline(match),
+  );
+}
+
+function renderTimeline(match) {
+  const events = match.timeline ?? [];
+  if (events.length === 0) return h("p", { class: "md-empty", text: "Noch keine Ereignisse." });
+  const rows = [];
+  let secondHalf = false;
+  for (const event of events) {
+    if (!secondHalf && event.minute > 45) {
+      secondHalf = true;
+      rows.push(h("li", { class: "md-break", text: "2. Halbzeit" }));
+    }
+    const info = describeTimelineEvent(event);
+    const cell = h(
+      "div",
+      { class: `md-event${event.cancelled ? " cancelled" : ""}` },
+      h("span", { class: `tl-icon tl-${info.icon}`, title: info.label, "aria-label": info.label, role: "img" }),
+      h("span", { class: "tl-text" }, h("span", { class: "tl-title", text: info.title }), info.lines.map((line) => h("span", { class: "tl-line", text: line }))),
+    );
+    const home = event.side === "home";
+    rows.push(
+      h(
+        "li",
+        { class: `md-row ${home ? "is-home" : "is-away"}` },
+        h("div", { class: "md-side md-side-home" }, home ? cell : null),
+        h("span", { class: "md-minute", text: formatMinute(event.minute, event.added_time) }),
+        h("div", { class: "md-side md-side-away" }, home ? null : cell),
+      ),
+    );
+  }
+  return h("ol", { class: "md-timeline", "aria-label": "Spielverlauf" }, rows);
+}
+
+function initDetail() {
+  const dialog = $("match-detail");
+  $("ticker").addEventListener("click", (e) => {
+    const button = e.target.closest?.("[data-detail]");
+    if (button) openDetail(button.dataset.detail);
+  });
+  const close = () => dialog.close();
+  $("md-close").addEventListener("click", close);
+  $("md-handle").addEventListener("click", close);
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) close(); // click on the backdrop
+  });
+  dialog.addEventListener("close", () => {
+    ui.detailId = null;
+    ui.detailMatch = null;
+  });
 }
 
 // --- Goal alerts ----------------------------------------------------------------
@@ -252,7 +378,7 @@ function alertGoals(goals) {
     ui.freshGoalIds.add(goal.id);
     if (prefs.get("toasts", true) && !ui.sheetOpen) showToast(goal);
   }
-  sound.play(prefs.get("sound", "ding"));
+  if (soundPrefs.on) sound.play(soundPrefs.kind); // skipped silently until audio is unlocked
   if (MOBILE.matches && !ui.sheetOpen) {
     ui.unseenGoals += fresh.length;
     const badge = $("fab-badge");
@@ -326,6 +452,7 @@ const sync = {
     const verdict = classifyBatch(state, batch);
     if (verdict === "apply") {
       const goals = applyBatch(state, batch);
+      updateVisibleLeagues(); // the batch may bring new leagues
       alertGoals(goals);
       renderAll();
     } else if (verdict === "reload") {
@@ -345,7 +472,6 @@ const sync = {
           const first = state === null;
           state = stateFromSnapshot(snapshot);
           if (first) initLeagues();
-          $("provider").textContent = snapshot.provider === "mock" ? "Datenquelle: Mock-Modus (simulierte Spiele)" : "Datenquelle: API-Football";
           this.retryMs = 1000;
           return;
         } catch {
@@ -374,16 +500,24 @@ function setConn(conn) {
 // --- Controls -------------------------------------------------------------------
 
 function initLeagues() {
-  const saved = prefs.get("leagues", null);
-  const known = state.leagues.map((l) => l.key);
-  ui.leagues = new Set(Array.isArray(saved) ? saved.filter((k) => known.includes(k)) : known);
+  const top = [...state.leagues.values()].filter((l) => l.top);
+  const topKeys = top.map((l) => l.key);
+  const hidden = prefs.get("hiddenTopLeagues", null);
+  const legacy = prefs.get("leagues", null); // old format: list of selected league keys
+  if (Array.isArray(hidden)) ui.filter.hiddenTop = new Set(hidden.filter((k) => topKeys.includes(k)));
+  else if (Array.isArray(legacy)) ui.filter.hiddenTop = new Set(LEGACY_TOP_KEYS.filter((k) => !legacy.includes(k)));
+  ui.filter.topOnly = prefs.get("topOnly", false) === true;
+  const countries = prefs.get("hiddenCountries", []);
+  ui.filter.hiddenCountries = new Set(Array.isArray(countries) ? countries : []);
+
   const box = $("league-checks");
   box.replaceChildren(
-    ...state.leagues.map((league) =>
+    h("div", { class: "lf-title", text: "Top-Ligen" }),
+    ...top.map((league) =>
       h(
         "label",
         { class: "league-check", "--league": league.color },
-        h("input", { type: "checkbox", value: league.key, checked: ui.leagues.has(league.key) }),
+        h("input", { type: "checkbox", "data-kind": "top", value: league.key, checked: !ui.filter.hiddenTop.has(league.key) }),
         h("span", { class: "swatch" }),
         flagIcon(league.flag),
         h("span", { text: league.name }),
@@ -392,34 +526,104 @@ function initLeagues() {
     h(
       "div",
       { class: "league-checks-actions" },
-      h("button", { type: "button", class: "link-btn", "data-all": "1", text: "alle" }),
-      h("button", { type: "button", class: "link-btn", "data-all": "0", text: "keine" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "top-1", text: "alle" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "top-0", text: "keine" }),
+    ),
+    h(
+      "label",
+      { class: "lf-switch" },
+      h("input", { type: "checkbox", role: "switch", "data-kind": "top-only", checked: ui.filter.topOnly }),
+      h("span", { class: "lf-switch-track", "aria-hidden": "true" }),
+      h("span", { text: "Nur Top-Ligen" }),
+    ),
+    h(
+      "fieldset",
+      { class: "lf-others", id: "lf-others", disabled: ui.filter.topOnly },
+      h("legend", { class: "lf-title" }, "Weitere Ligen nach Land ", h("span", { class: "lf-n", id: "lf-countries-n" })),
+      h("div", { class: "lf-countries", id: "lf-countries" }),
+      h(
+        "div",
+        { class: "league-checks-actions" },
+        h("button", { type: "button", class: "link-btn", "data-all": "countries-1", text: "alle" }),
+        h("button", { type: "button", class: "link-btn", "data-all": "countries-0", text: "keine" }),
+      ),
     ),
   );
   box.addEventListener("change", (e) => {
-    if (e.target.type !== "checkbox") return;
-    if (e.target.checked) ui.leagues.add(e.target.value);
-    else ui.leagues.delete(e.target.value);
+    const input = e.target;
+    const kind = input.dataset?.kind;
+    if (kind === "top") toggle(ui.filter.hiddenTop, input.value, !input.checked);
+    else if (kind === "country") toggle(ui.filter.hiddenCountries, input.value, !input.checked);
+    else if (kind === "top-only") {
+      ui.filter.topOnly = input.checked;
+      $("lf-others").disabled = input.checked;
+    } else return;
     saveLeagues();
   });
   box.addEventListener("click", (e) => {
     const all = e.target.dataset?.all;
     if (all === undefined) return;
-    ui.leagues = new Set(all === "1" ? known : []);
-    for (const input of box.querySelectorAll("input")) input.checked = all === "1";
+    const [group, on] = all.split("-");
+    if (group === "top") ui.filter.hiddenTop = new Set(on === "1" ? [] : topKeys);
+    else ui.filter.hiddenCountries = new Set(on === "1" ? [] : countryGroups(state, countryLabel).map((g) => g.country));
+    for (const input of box.querySelectorAll(`input[data-kind="${group === "top" ? "top" : "country"}"]`)) input.checked = on === "1";
     saveLeagues();
   });
-  updateLeagueCount();
+}
+
+// The eight top leagues of the old league filter, for migrating its saved selection.
+const LEGACY_TOP_KEYS = ["bl1", "bl2", "pl", "laliga", "seriea", "ligue1", "ucl", "uel"];
+
+function toggle(set, value, present) {
+  if (present) set.add(value);
+  else set.delete(value);
+}
+
+/** Country list of the league filter; rebuilt only when the set of countries changes. */
+function renderCountryFilter() {
+  const list = $("lf-countries");
+  if (!list) return;
+  const groups = countryGroups(state, countryLabel);
+  const signature = groups.map((g) => `${g.country}:${g.leagues.map((l) => l.key).join(",")}:${g.matches}`).join("|");
+  if (signature === ui.countriesSignature) return;
+  ui.countriesSignature = signature;
+  $("lf-countries-n").textContent = `(${groups.length})`;
+  if (groups.length === 0) {
+    list.replaceChildren(h("p", { class: "lf-empty", text: "Gerade keine Spiele außerhalb der Top-Ligen." }));
+    return;
+  }
+  list.replaceChildren(
+    ...groups.map((group) =>
+      h(
+        "label",
+        { class: "league-check country-check", title: group.leagues.map((l) => l.name).join(", ") },
+        h("input", { type: "checkbox", "data-kind": "country", value: group.country, checked: !ui.filter.hiddenCountries.has(group.country) }),
+        flagIcon(group.flag),
+        h(
+          "span",
+          { class: "cc-text" },
+          h("span", { class: "cc-name", text: group.label }),
+          h("span", { class: "cc-leagues", text: group.leagues.map((l) => l.name).join(" · ") }),
+        ),
+        h("span", { class: "cc-n", text: String(group.matches) }),
+      ),
+    ),
+  );
 }
 
 function saveLeagues() {
-  prefs.set("leagues", [...ui.leagues]);
-  updateLeagueCount();
+  prefs.set("hiddenTopLeagues", [...ui.filter.hiddenTop]);
+  prefs.set("topOnly", ui.filter.topOnly);
+  prefs.set("hiddenCountries", [...ui.filter.hiddenCountries]);
   renderAll();
 }
 
 function updateLeagueCount() {
-  $("league-filter-count").textContent = `(${ui.leagues.size}/${state.leagues.length})`;
+  const { hiddenTop, topOnly, hiddenCountries } = ui.filter;
+  let text = "";
+  if (topOnly) text = "(nur Top)";
+  else if (hiddenTop.size || hiddenCountries.size) text = "(gefiltert)";
+  $("league-filter-count").textContent = text;
 }
 
 function initTabs() {
@@ -450,49 +654,45 @@ function initTabs() {
 }
 
 function initSound() {
+  const toggleButton = $("sound-toggle");
   const select = $("sound-select");
-  let choice = prefs.get("sound", "ding");
-  if (!SOUND_CHOICES.includes(choice)) choice = "ding";
-  select.value = choice;
-  const banner = $("sound-banner");
-  banner.hidden = prefs.get("soundActivated", false) || choice === "mute";
+  select.value = soundPrefs.kind;
 
-  const activate = async () => {
-    const ok = await sound.unlock();
-    if (ok) {
-      prefs.set("soundActivated", true);
-      banner.hidden = true;
-    }
-    return ok;
+  const applyToggle = () => {
+    toggleButton.replaceChildren(speakerIcon(soundPrefs.on));
+    toggleButton.setAttribute("aria-pressed", String(soundPrefs.on));
+    toggleButton.setAttribute("aria-label", soundPrefs.on ? "Ton an" : "Ton aus");
+    toggleButton.title = soundPrefs.on ? "Ton an – klicken für stumm" : "Ton aus – klicken für Ton";
+  };
+  const save = () => {
+    prefs.set("soundOn", soundPrefs.on);
+    prefs.set("soundKind", soundPrefs.kind);
   };
 
-  $("sound-activate").addEventListener("click", async () => {
-    if (await activate()) sound.play(select.value === "mute" ? "ding" : select.value);
-    if (select.value === "mute") {
-      select.value = "ding";
-      prefs.set("sound", "ding");
-    }
+  toggleButton.addEventListener("click", async () => {
+    soundPrefs.on = !soundPrefs.on;
+    save();
+    applyToggle();
+    if (soundPrefs.on && (await sound.unlock())) sound.play(soundPrefs.kind);
   });
-  $("sound-dismiss").addEventListener("click", () => {
-    select.value = "mute";
-    prefs.set("sound", "mute");
-    banner.hidden = true;
-  });
-  select.addEventListener("change", () => {
-    prefs.set("sound", select.value);
-    // Preview only once audio was activated; otherwise point to the banner.
-    if (sound.ready) sound.play(select.value);
-    else banner.hidden = select.value === "mute";
+  select.addEventListener("change", async () => {
+    soundPrefs.kind = select.value === "crowd" ? "crowd" : "ding";
+    save();
+    if (soundPrefs.on && (await sound.unlock())) sound.play(soundPrefs.kind); // preview
   });
 
-  // Returning visitors: audio still needs one gesture per page load.
+  // Browsers allow audio only after a user gesture. Unlock it silently on the
+  // first click, tap or key press anywhere; until then goal sounds are skipped.
+  const gestures = ["pointerdown", "pointerup", "touchend", "keydown", "click"];
+  const options = { capture: true, passive: true };
   const unlockOnce = () => {
-    if (prefs.get("soundActivated", false)) sound.unlock();
-    window.removeEventListener("pointerdown", unlockOnce);
-    window.removeEventListener("keydown", unlockOnce);
+    sound.unlock().then((ok) => {
+      if (ok) for (const type of gestures) window.removeEventListener(type, unlockOnce, options);
+    });
   };
-  window.addEventListener("pointerdown", unlockOnce);
-  window.addEventListener("keydown", unlockOnce);
+  for (const type of gestures) window.addEventListener(type, unlockOnce, options);
+
+  applyToggle();
 
   const toasts = $("toast-toggle");
   toasts.checked = prefs.get("toasts", true);
@@ -564,15 +764,27 @@ function setSheet(open) {
   $("goals-fab").setAttribute("aria-expanded", String(ui.sheetOpen));
 }
 
+const MODALS = ["impressum", "datenschutz"];
+
+/** Impressum and Datenschutz: footer links and direct links (#impressum, #datenschutz) open the modal. */
 function initModals() {
-  for (const button of document.querySelectorAll("[data-open]")) {
-    button.addEventListener("click", () => $(button.dataset.open).showModal());
-  }
-  for (const dialog of document.querySelectorAll("dialog.modal")) {
+  const openFromHash = () => {
+    const id = location.hash.slice(1);
+    if (!MODALS.includes(id)) return;
+    for (const other of MODALS) if (other !== id && $(other).open) $(other).close();
+    if (!$(id).open) $(id).showModal();
+  };
+  for (const id of MODALS) {
+    const dialog = $(id);
     dialog.addEventListener("click", (e) => {
       if (e.target === dialog) dialog.close(); // click on the backdrop
     });
+    dialog.addEventListener("close", () => {
+      if (location.hash === `#${id}`) history.replaceState(null, "", location.pathname + location.search);
+    });
   }
+  window.addEventListener("hashchange", openFromHash);
+  openFromHash();
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -584,4 +796,5 @@ initSound();
 initTheme();
 initGoalsBox();
 initModals();
+initDetail();
 sync.start();

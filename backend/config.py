@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     show_team_logos: bool = True
     """Show club crests (hotlinked from the data provider). Switch off, or license
     them, as soon as the site shows ads or earns money."""
+    show_league_logos: bool = True
+    """Show league logos (hotlinked from the data provider, like the crests).
+    Without one the league header shows the flag."""
+
+    def hotlinks_provider_images(self) -> bool:
+        """True when the browser may load crests or league logos from the provider."""
+        return self.show_team_logos or self.show_league_logos
 
     finished_visible_minutes: float = Field(default=15, ge=0)
     """How long a finished match stays in the bottom "Beendet" section."""

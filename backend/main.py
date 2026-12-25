@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import mimetypes
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from pydantic import BaseModel
 
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
-from backend.leagues import LEAGUES, League
+from backend.leagues import League
 from backend.models import ChangeBatch, Layout, Match, MatchEvent
 from backend.ordering import sort_matches
 from backend.poller import Poller
@@ -38,7 +39,7 @@ SSE_RETRY_MS = 3000
 
 
 def content_security_policy(*, allow_team_logos: bool) -> str:
-    """The page's CSP. Crest images may come from API-Football's image host only."""
+    """The page's CSP. Crests and league logos may come from API-Football's image host only."""
     img_src = "'self' data:"
     if allow_team_logos:
         img_src += "".join(f" https://{host}" for host in sorted(LOGO_HOSTS))
@@ -51,6 +52,9 @@ def content_security_policy(*, allow_team_logos: bool) -> str:
 
 API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
+# Not known to every Python version's mimetypes table.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
 
 class MatchesResponse(BaseModel):
     """Full state for a fresh page load."""
@@ -60,6 +64,7 @@ class MatchesResponse(BaseModel):
     generated_at: datetime
     provider: str
     leagues: list[League]
+    """The top leagues plus every league a match refers to, in display order."""
     matches: list[Match]
     layout: Layout
     """Display order: sections and league blocks of match ids."""
@@ -163,7 +168,7 @@ def create_app(
             max_age=600,
         )
 
-    csp = content_security_policy(allow_team_logos=settings.show_team_logos)
+    csp = content_security_policy(allow_team_logos=settings.hotlinks_provider_images())
 
     @app.middleware("http")
     async def security_headers(
@@ -188,8 +193,8 @@ def create_app(
             version=store.version,
             generated_at=datetime.now(UTC),
             provider=provider.name,
-            leagues=list(LEAGUES),
-            matches=sort_matches(store.matches.values()),
+            leagues=list(store.leagues.values()),
+            matches=sort_matches(store.matches.values(), store.leagues),
             layout=store.layout,
             recent_goals=list(reversed(store.recent_goals)),
             recent_goals_limit=settings.recent_goals_limit,

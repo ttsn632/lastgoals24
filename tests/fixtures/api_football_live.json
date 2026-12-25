@@ -1,6 +1,6 @@
 {
   "get": "fixtures",
-  "parameters": {"live": "78-79-39-140-135-61-2-3"},
+  "parameters": {"live": "all"},
   "errors": [],
   "results": 2,
   "response": [
@@ -10,7 +10,7 @@
         "date": "2026-12-25T14:30:00+00:00",
         "status": {"long": "Second Half", "short": "2H", "elapsed": 90, "extra": 3}
       },
-      "league": {"id": 78, "name": "Bundesliga"},
+      "league": {"id": 78, "name": "Bundesliga", "country": "Germany", "logo": "https://media.api-sports.io/football/leagues/78.png", "flag": "https://media.api-sports.io/flags/de.svg"},
       "teams": {
         "home": {"id": 157, "name": "Bayern München", "logo": "https://media.api-sports.io/football/teams/157.png"},
         "away": {"id": 165, "name": "Borussia Dortmund", "logo": "http://media.api-sports.io/football/teams/165.png"}
@@ -33,8 +33,8 @@
         "date": "2026-12-25T15:00:00+00:00",
         "status": {"long": "First Half", "short": "1H", "elapsed": 20, "extra": null}
       },
-      "league": {"id": 999, "name": "Nicht verfolgte Liga"},
-      "teams": {"home": {"id": 1, "name": "X"}, "away": {"id": 2, "name": "Y"}},
+      "league": {"id": 290, "name": "Persian Gulf Pro League", "country": "Iran", "logo": "https://media.api-sports.io/football/leagues/290.png", "flag": "https://media.api-sports.io/flags/ir.svg"},
+      "teams": {"home": {"id": 1, "name": "Persepolis"}, "away": {"id": 2, "name": "Esteghlal"}},
       "goals": {"home": 0, "away": 0},
       "score": {"halftime": {"home": null, "away": null}},
       "events": []

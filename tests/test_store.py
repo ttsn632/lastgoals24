@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from backend.leagues import TOP_LEAGUES_BY_KEY, LeagueRegistry
 from backend.models import EventType, Goal, LeagueBlock, MatchStatus, Score, Side
 from backend.store import MatchStore
 from tests.conftest import NOW, make_match
@@ -164,3 +165,41 @@ def test_named_var_cancel_strikes_through_anonymous_feed_goal() -> None:
     assert (cancel.type, cancel.minute, cancel.player) == (EventType.GOAL_CANCELLED, 33, "Mueller")
     assert cancel.cancels == goal.id
     assert [g.cancelled for g in store.recent_goals] == [True]
+
+
+def test_batch_carries_new_leagues_before_their_matches_are_shown() -> None:
+    registry = LeagueRegistry()
+    iran = registry.from_api_football(
+        290, name="Persian Gulf Pro League", country="Iran", flag="ir"
+    )
+    store = MatchStore()
+    first = store.apply([make_match()], NOW, registry.all())
+    assert first is not None
+    assert "af290" not in store.leagues  # no match yet: not listed
+    assert first.leagues == ()  # top leagues are known from the start (GET /api/matches)
+    assert set(store.leagues) == set(TOP_LEAGUES_BY_KEY)
+
+    batch = store.apply([make_match(), make_match(id="ir1", league="af290")], NOW, registry.all())
+    assert batch is not None
+    assert batch.leagues == (iran,)
+    assert list(store.leagues)[-1] == "af290"  # after the top leagues
+    # Nothing new: no leagues in the next batch, and an unchanged poll is still empty.
+    assert store.apply([make_match(), make_match(id="ir1", league="af290")], NOW) is None
+
+
+def test_league_logo_arriving_later_is_sent_again() -> None:
+    registry = LeagueRegistry()
+    store = MatchStore()
+    store.apply([make_match()], NOW, registry.all())
+    registry.from_api_football(
+        78,
+        name="Bundesliga",
+        country="Germany",
+        flag=None,
+        logo="https://media.api-sports.io/football/leagues/78.png",
+    )
+    batch = store.apply([make_match()], NOW, registry.all())
+    assert batch is not None
+    assert [(league.key, league.logo) for league in batch.leagues] == [
+        ("bl1", "https://media.api-sports.io/football/leagues/78.png")
+    ]
