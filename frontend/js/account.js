@@ -48,7 +48,7 @@ async function send(method, path, body) {
 
 /**
  * Start the account area.
- * @param {{ recentGoals: () => object[], notify: (badge: string, head: string, line: string) => void }} page
+ * @param {{ recentGoals: () => object[], onMatchList: () => void, notify: (badge: string, head: string, line: string) => void }} page
  */
 export function initAccounts(page) {
   const layout = document.getElementById("layout");
@@ -126,7 +126,9 @@ export function initAccounts(page) {
     if (MODALS.includes(name)) return;
     const create = VIEWS[name];
     main.hidden = !create;
+    const back = layout.hidden && !create;
     layout.hidden = Boolean(create);
+    if (back) page.onMatchList();
     document.body.classList.toggle("in-account", Boolean(create));
     for (const link of nav.children) {
       const current = (link.getAttribute("href") === "#scheine") === Boolean(create);

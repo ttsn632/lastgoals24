@@ -103,15 +103,19 @@ function renderTicker() {
   if (ends.length) highlightTimer = setTimeout(renderTicker, Math.min(...ends) - now + 50);
 }
 
+/** Fit all names again: the width, the font or the visibility of the match list changed. */
+function refitNames() {
+  fitTeamNames([...matchList.views.values(), ...goalList.views.values()], { all: true });
+}
+
 function initNameFit() {
-  const refit = () => fitTeamNames([...matchList.views.values(), ...goalList.views.values()], { all: true });
   let width = window.innerWidth;
   window.addEventListener("resize", () => {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
-    refit();
+    refitNames();
   });
-  document.fonts.addEventListener("loadingdone", refit);
+  document.fonts.addEventListener("loadingdone", refitNames);
 }
 
 /** Focus a match's score button (after its detail was closed). */
@@ -440,6 +444,7 @@ async function startAccounts() {
   const { initAccounts } = await import("./account.js");
   accounts = initAccounts({
     recentGoals: () => state.recentGoals,
+    onMatchList: refitNames, // names that changed while the list was hidden had no width to fit
     /** News about an own tip: always a ding, the toast only if toasts are on. */
     notify(badge, head, line) {
       if (soundPrefs.on) sound.play("ding");
