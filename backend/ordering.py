@@ -11,9 +11,9 @@ Rules:
 3. After that they leave the main list ("archived"); only the "Beendet" tab
    still shows them. A match that was already finished when we first saw it
    has no known final-whistle time and counts as archived right away.
-4. Within each section, consecutive matches of the same league share one league
-   header (a "block"). The same league can appear again later as a new block,
-   e.g. Bundesliga 15:30, Premier League 16:00, Bundesliga 18:30.
+4. Within each section, consecutive matches of the same league form a "block".
+   The same league can appear again later as a new block, e.g. Bundesliga 15:30,
+   Premier League 16:00, Bundesliga 18:30. The page shows one list without groups.
 
 Everything here is pure (the current time is a parameter), see
 `tests/test_ordering.py`.

@@ -20,7 +20,7 @@ import { LiveSync } from "./sync.js";
 
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
 const TOAST_MS = 5000;
-const MOBILE = window.matchMedia("(max-width: 900px)"); // same as in style.css;
+const MOBILE = window.matchMedia("(max-width: 900px)"); // same as in style.css
 const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
 
 // Where the backend lives. Empty = same origin (FastAPI serves this page).

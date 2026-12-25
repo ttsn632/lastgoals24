@@ -114,7 +114,7 @@ Ablauf:
 
 1. Der **Poller** holt alle 15 Sekunden (02:00-08:00 alle 60 Sekunden) den aktuellen Stand vom Provider.
 2. Die **Diff-Engine** (`backend/diff_engine.py`) vergleicht den alten mit dem neuen Stand und erkennt neue und zurückgenommene Tore und rote Karten, Anpfiff, Halbzeit, Wiederanpfiff und Abpfiff.
-3. Der **MatchStore** speichert den Stand, die letzten Tore und den Abpfiff-Zeitpunkt jedes Spiels. **Ordering** (`backend/ordering.py`) berechnet daraus die Reihenfolge der Tabelle.
+3. Der **MatchStore** speichert den Stand, die letzten Tore und roten Karten und den Abpfiff-Zeitpunkt jedes Spiels. **Ordering** (`backend/ordering.py`) berechnet daraus die Reihenfolge der Tabelle.
 4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Den Spielverlauf (`timeline`) eines Spiels enthält eine Nachricht nur, wenn sich dessen Ereignisse geändert haben; sonst fehlt das Feld und der Browser behält den bekannten Verlauf. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
 5. Das Frontend ruft nie die externe API auf. Es kennt nur das eigene Backend.
 
@@ -144,7 +144,7 @@ lastgoals24/
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
 │   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
-│   ├── store.py           # In-Memory-Zustand, Versionen, letzte Tore, Abpfiff-Zeiten
+│   ├── store.py           # In-Memory-Zustand, Versionen, letzte Tore und rote Karten, Abpfiff-Zeiten
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
 │   ├── schedule.py        # Tag-/Nacht-Intervall

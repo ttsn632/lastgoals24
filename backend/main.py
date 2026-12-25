@@ -188,7 +188,7 @@ def create_app(
 
     @app.get("/api/matches", response_model=MatchesResponse)
     async def get_matches() -> MatchesResponse:
-        """Complete current state: all matches of the day plus the last goals."""
+        """Complete current state: all matches of the day plus the last goals and red cards."""
         return MatchesResponse(
             stream=store.stream_id,
             version=store.version,

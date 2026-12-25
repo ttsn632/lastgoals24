@@ -250,7 +250,7 @@ class MatchEvent(Frozen):
 
 
 class LeagueBlock(Frozen):
-    """A run of consecutive matches of one league, shown under one header."""
+    """A run of consecutive matches of one league."""
 
     league: str
     matches: tuple[str, ...]
@@ -263,7 +263,7 @@ class Layout(Frozen):
     active: tuple[LeagueBlock, ...] = ()
     """Live and upcoming matches (top of the list)."""
     finished: tuple[LeagueBlock, ...] = ()
-    """Finished less than `visible_for` ago (bottom section "Beendet")."""
+    """Finished less than `visible_for` ago (bottom of the list)."""
     archived: tuple[LeagueBlock, ...] = ()
     """Finished longer ago or at an unknown time (only in the "Beendet" tab)."""
 
@@ -285,7 +285,7 @@ class ChangeBatch(Frozen):
     """New display order, only present when it changed."""
     leagues: tuple[League, ...] = ()
     """Leagues that are new to this snapshot or changed (e.g. a logo arrived), so
-    clients can draw the league header of a new match. Sent before it is needed:
+    clients can draw the league block of a new match. Sent before it is needed:
     every league a match in `matches` refers to is either here or already known."""
 
     @field_serializer("matches", mode="wrap")
