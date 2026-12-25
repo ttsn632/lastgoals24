@@ -6,7 +6,7 @@ Flutter-App (`com.lastgoals24.app`) mit drei Tabs:
 - **Meine Scheine:** eigene Wettscheine mit Anbieter, Herkunft, Filtern und Summen. Jeder Schein lässt sich als Tabelle oder als Papier-Bon ansehen. Auf dem Papier setzt die App die Haken selbst, mit dem Stift kann man dazu kritzeln.
 - **Assistent:** Fragen zu den eigenen Scheinen. Er meldet sich von selbst, wenn auf einem Schein nur noch ein Spiel offen ist.
 
-Ein Schein kommt per Scan, als Bild oder PDF oder von Hand in die App. Den Import aus dem Wettkonto bietet sie nur an, wenn der Server ihn unterstützt (siehe „Server“). Jeden Schein prüft der Nutzer vor dem Speichern. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält keine Quoten, Angebote oder Werbung.
+Ein Schein kommt per Scan, als Bild oder PDF oder von Hand in die App. Den Import aus dem Wettkonto bietet sie nur an, wenn der Server ihn unterstützt (siehe „Server“). Jeden Schein prüft der Nutzer vor dem Speichern. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält weder Wettangebote noch Werbung. Quoten zeigt sie nur von den eigenen Scheinen.
 
 ## Starten
 
