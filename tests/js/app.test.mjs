@@ -113,6 +113,15 @@ test("a new order moves rows and keeps the focus, matches come and go", () => {
   assert.equal(row("live"), live);
 });
 
+test("a row holds the short name for phones and the full name, also as tooltip", () => {
+  const update = { ...match("live", "bl1", "first_half"), home: { name: "FC Bayern München" }, away: { name: "Manchester United" } };
+  page.send({ stream: "s", version: (version += 1), matches: [update], removed: [], events: [] });
+  const names = row("live").querySelectorAll(".m-name");
+  assert.deepEqual(names.map((n) => n.querySelector(".m-short").textContent), ["Bayern", "Man Utd"]);
+  assert.deepEqual(names.map((n) => n.querySelector(".m-full").textContent), ["FC Bayern München", "Manchester United"]);
+  assert.deepEqual(names.map((n) => n.getAttribute("title")), ["FC Bayern München", "Manchester United"]);
+});
+
 test("a goal rolls in, marks score and scorer for a minute, then the mark goes", () => {
   const node = row("live");
   const scored = (home, events) => page.send({ stream: "s", version: (version += 1), matches: [{ ...match("live", "bl1", "first_half"), score: { home, away: 0 } }], removed: [], events });
@@ -121,7 +130,7 @@ test("a goal rolls in, marks score and scorer for a minute, then the mark goes",
   assert.ok(node.classList.contains("goal-fresh"));
   assert.ok(node.querySelector(".score").classList.contains("pop"));
   assert.deepEqual(node.querySelectorAll(".digit").map((d) => [d.textContent, d.classList.contains("roll"), d.getAttribute("data-old")]), [["1", true, "0"], ["0", false, null]]);
-  assert.deepEqual(node.querySelectorAll(".scorer").map((n) => n.textContent), ["live Heim"]);
+  assert.deepEqual(node.querySelectorAll(".scorer").map((n) => n.querySelector(".m-full").textContent), ["live Heim"]);
 
   // The motion happens once; the colour stays with the next update.
   for (const listener of node.querySelector(".score").listeners.animationend) listener({ animationName: "score-pop" });
@@ -149,7 +158,7 @@ test("a red card joins 'Letzte Tore' without a sound; known lines stay", () => {
   assert.equal(page.tonesPlayed(), tones);
   assert.equal(lines.length, before.length + 1);
   const line = lines.find((node) => node.querySelector(".tl-red_card"));
-  assert.equal(line.querySelector(".g-by").textContent, "B");
+  assert.equal(line.querySelector(".g-by").querySelector(".m-full").textContent, "B");
   assert.ok(before.every((node) => lines.includes(node)));
 });
 

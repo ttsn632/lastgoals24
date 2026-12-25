@@ -30,7 +30,7 @@ class FakeClassList {
   }
 }
 
-class FakeElement extends FakeNode {
+export class FakeElement extends FakeNode {
   constructor(tag) {
     super();
     this.tag = tag;
@@ -164,9 +164,9 @@ export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
  * Install the fake browser and start app.js in it. `respond(path)` gives the JSON
- * body for a request. Returns handles to drive the page.
+ * body for a request; `phone` makes every max-width media query match. Returns handles to drive the page.
  */
-export async function startApp(respond) {
+export async function startApp(respond, { phone = false } = {}) {
   const byId = new Map();
   const $ = (id) => {
     if (!byId.has(id)) {
@@ -183,12 +183,14 @@ export async function startApp(respond) {
   const timers = [];
   const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const audioNode = (extra) => ({ connect: (next) => next, start() {}, stop() {}, ...extra });
+  const fonts = eventTarget();
   const globals = {
     Node: FakeNode,
     CSS: { escape: (text) => text },
     document: {
       hidden: false,
       title: "",
+      fonts,
       documentElement: new FakeElement("html"),
       body: new FakeElement("body"),
       activeElement: null,
@@ -201,7 +203,7 @@ export async function startApp(respond) {
       ...eventTarget(),
     },
     window: {
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      matchMedia: () => ({ matches: phone, addEventListener() {} }),
       ...eventTarget(),
       AudioContext: class {
         state = "running";

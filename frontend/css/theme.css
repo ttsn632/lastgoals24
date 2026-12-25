@@ -44,6 +44,8 @@
   /* Club crest (image or initials badge) */
   --crest-size: 18px;
   --crest-font: 7.5px;
+  --crest-size-phone: 14px;
+  --crest-font-phone: 6px;
 
   /* Match rows */
   --row-height: 48px;

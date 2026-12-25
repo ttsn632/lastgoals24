@@ -10,10 +10,11 @@
 //      written (see dom.js and rows.js).
 
 import { countryCode } from "./codes.js";
-import { h, KeyedList, setClass, setText } from "./dom.js";
+import { h, KeyedList, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatKickoffLong, formatMinute, goalKindLabel, phaseOf, splitShootout, statusLabel } from "./format.js";
 import { flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
-import { MatchRow, teamCrest } from "./rows.js";
+import { shortTeamNames } from "./names.js";
+import { fitTeamNames, MatchRow, teamCrest, teamName } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
 import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
 import { LiveSync } from "./sync.js";
@@ -94,11 +95,23 @@ function renderTicker() {
   $("ticker").hidden = matches.length === 0;
   $("ticker-empty").hidden = matches.length > 0;
   if (matches.length === 0) setText($("ticker-empty"), emptyText());
+  fitTeamNames(matchList.views.values());
 
   // Take the next goal highlight off when its minute is over.
   clearTimeout(highlightTimer);
   const ends = [...highlights.values()].flatMap((sides) => Object.values(sides));
   if (ends.length) highlightTimer = setTimeout(renderTicker, Math.min(...ends) - now + 50);
+}
+
+function initNameFit() {
+  const refit = () => fitTeamNames([...matchList.views.values(), ...goalList.views.values()], { all: true });
+  let width = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === width) return;
+    width = window.innerWidth;
+    refit();
+  });
+  document.fonts.addEventListener("loadingdone", refit);
 }
 
 /** Focus a match's score button (after its detail was closed). */
@@ -119,6 +132,7 @@ function renderGoals() {
   const events = shownEvents(state, ui.leagues);
   $("goals-empty").hidden = events.length > 0;
   goalList.render(events);
+  fitTeamNames(goalList.views.values()); // the closed sheet is laid out too, so this also fits it for opening
   ui.freshIds.clear();
 }
 
@@ -126,6 +140,7 @@ function renderGoals() {
 class GoalEntry {
   constructor() {
     this.node = h("li");
+    this.teams = {}; // names by side, see `fitTeamNames`
     this.shown = null;
   }
 
@@ -141,7 +156,15 @@ class GoalEntry {
     const time = new Date(event.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     this.node.title = [`${league.name} (${countryLabel(league)})`, details.label, details.player, `${time} Uhr`].filter(Boolean).join(" · ");
     const minute = formatMinute(event.minute, event.added_time);
-    const team = (side) => h("span", { class: `g-team g-${side}` }, h("span", { class: `g-name${event.side === side ? " g-by" : ""}`, text: event[side] }));
+    const short = shortTeamNames(event.home, event.away);
+    const team = (side) => {
+      const view = teamName(`g-name${event.side === side ? " g-by" : ""}`);
+      setText(view.full, event[side]);
+      setText(view.short, short[side]);
+      setAttr(view.short, "title", event[side]); // only on the short form: on the desktop the line's own tooltip stays
+      this.teams[side] = view;
+      return h("span", { class: `g-team g-${side}` }, view.name);
+    };
     this.node.replaceChildren(
       h("span", { class: "g-country", text: countryCode(league) }),
       ...(minute ? [h("span", { class: "g-minute", text: minute })] : []),
@@ -670,4 +693,5 @@ initTheme();
 initGoalsBox();
 initModals();
 initDetail();
+initNameFit();
 sync.start();

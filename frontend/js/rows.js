@@ -5,6 +5,7 @@ import { countryCode, leagueCode } from "./codes.js";
 import { h, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, formatKickoff, formatKickoffLong, initials, phaseOf, readableTextColor, statusLabel, teamColor } from "./format.js";
 import { crestIcon } from "./icons.js";
+import { shortTeamNames } from "./names.js";
 
 const SIDES = ["home", "away"];
 
@@ -77,9 +78,10 @@ export class MatchRow {
     setText(this.kickoff, status ? kickoff : "");
     setAttr(this.timeCell, "title", `Anstoß: ${formatKickoffLong(match.kickoff)}`);
 
+    const short = shortTeamNames(match.home.name, match.away.name);
     let moving = false;
     for (const side of SIDES) {
-      this.showTeam(side, match[side], match.red_cards[side], scored[side]);
+      this.showTeam(side, match[side], short[side], match.red_cards[side], scored[side]);
       const from = shown?.match.score[side];
       const roll = scored[side] && from !== undefined && match.score[side] > from;
       const digit = this.digits[side];
@@ -108,7 +110,7 @@ export class MatchRow {
     setAttr(this.block, "aria-label", name);
   }
 
-  showTeam(side, team, redCards, scored) {
+  showTeam(side, team, shortName, redCards, scored) {
     const view = this.teams[side];
     const crest = `${team.name}|${team.logo ?? ""}|${team.color ?? ""}`;
     if (view.crestKey !== crest) {
@@ -116,7 +118,14 @@ export class MatchRow {
       view.crest.replaceChildren(teamCrest(team));
       setAttr(view.name, "title", team.name);
     }
-    setText(view.name, team.name);
+    setText(view.full, team.name);
+    setText(view.short, shortName);
+    const { score } = this.shown.match;
+    const label = `${shortName}|${redCards}|${score.home}:${score.away}`;
+    if (view.label !== label) {
+      view.label = label;
+      view.fitted = false;
+    }
     setClass(view.name, `m-name${scored ? " scorer" : ""}`);
     if (view.redCards !== redCards) {
       view.redCards = redCards;
@@ -135,9 +144,36 @@ export class MatchRow {
   }
 }
 
+const overflows = ({ name }) => name.scrollWidth > name.clientWidth;
+
+/**
+ * On phones, make the names that do not fit smaller, and let those that still do
+ * not fit wrap (`data-fit`, see style.css). Only names whose text or space changed
+ * are measured, or all of them with `all` (new width or font). Each view has
+ * `teams`: `{ home, away }` with names made by `teamName`.
+ */
+export function fitTeamNames(views, { all = false } = {}) {
+  if (!window.matchMedia("(max-width: 600px)").matches) return; // same as in style.css
+  const teams = [...views].flatMap((view) => Object.values(view.teams)).filter((team) => all || !team.fitted);
+  for (const team of teams) {
+    team.fitted = true;
+    setAttr(team.name, "data-fit", null);
+  }
+  const long = teams.filter(overflows);
+  for (const { name } of long) setAttr(name, "data-fit", "small");
+  for (const { name } of long.filter(overflows)) setAttr(name, "data-fit", "wrap");
+}
+
+/** A team name for `fitTeamNames`. Both forms are in the page; style.css shows the short one on phones. */
+export function teamName(className) {
+  const full = h("span", { class: "m-full" });
+  const short = h("span", { class: "m-short" });
+  return { name: h("span", { class: className }, full, short), full, short, fitted: false };
+}
+
 function teamCell(side) {
   const crest = h("span", { class: "m-crest" });
-  const name = h("span", { class: "m-name" });
+  const team = teamName("m-name");
   const cards = h("span", { class: "m-cards" });
-  return { crest, name, cards, crestKey: null, redCards: 0, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
+  return { ...team, crest, cards, crestKey: null, redCards: 0, label: null, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, team.name, cards) };
 }

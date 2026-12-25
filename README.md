@@ -9,6 +9,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 ## Funktionen
 
 - **Spielliste:** jedes Spiel ist eine eigene Karte in einer Zeile, alle durchgehend untereinander mit demselben kleinen Abstand, ohne Liga-Kopfzeilen. Links steht ein Block in Liga-Farbe mit Länderkürzel (FIFA-Code, z. B. `GER`, `KSA`) und Liga-Kürzel (`BL1`, `PL`), daneben Spielminute inkl. Nachspielzeit (`45+2'`) oder Anstoßzeit, dann Heim mit Wappen, Spielstand groß in der Mitte mit kleinem Halbzeitstand darunter, Auswärts mit Wappen und rote Karten als kleines Icon. Der volle Liganame steht im Tooltip und in der Spielstatistik. Das Kürzel einer Nicht-Top-Liga entsteht aus ihrem Namen (`frontend/js/codes.js`); welche Spielklasse eine Liga ist, liefert API-Football nicht. Top-Ligen haben feste Farben; alle anderen Ligen bekommen eine neutrale, pro Liga stabile Farbe aus einer kleinen Palette (lesbar mit weißer Schrift). Gelbe Karten stehen nicht in der Zeile, nur in der Spielstatistik.
+- **Kurze Teamnamen am Handy:** Bis 600 px Breite zeigen die Spielliste und „Letzte Tore“ gekürzte Namen (`frontend/js/names.js`), z. B. „Bayern“, „M'gladbach“ oder „Man Utd“, damit ab 360 px beide Teams lesbar sind. Die Live-Abfrage von API-Football liefert keine Kurznamen; sie entstehen aus einer kleinen Ausnahmen-Tabelle und Regeln (Zusätze wie FC oder Jahreszahlen fallen weg). Passt ein Name trotzdem nicht, wird nur seine Schrift kleiner (11 px); reicht auch das nicht, bricht er auf zwei Zeilen um. Der volle Name steht im Tooltip und in der Spielstatistik.
 - **Tor in der Liste:** Die neue Ziffer rollt herein und der Spielstand poppt kurz auf. Danach bleibt er 60 Sekunden grün hinterlegt und der Name des treffenden Teams hervorgehoben. Bei `prefers-reduced-motion` ändert sich nur die Farbe.
 - **Flüssige Updates:** Neue Daten bauen die Liste nie neu auf. Zeilen bleiben pro Spiel bestehen, nur geänderte Felder werden geschrieben. Scrollposition, Fokus und offene Dialoge bleiben erhalten.
 - **Immer aktuell ohne Neuladen:** Kommt der Besucher zurück (Tab, Fenster, Standby, Zurück-Taste) oder ist das Netz wieder da, prüft die Seite die Verbindung und holt den aktuellen Stand. Kommt 45 Sekunden lang nichts vom Server, baut sie die Verbindung neu auf.
@@ -18,7 +19,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard) oder „Jubel“, Auswahl im kleinen Menü neben dem Lautsprecher. Der Ton ist standardmäßig an. Ein Klick auf den Lautsprecher (Wellen = an, X = stumm) schaltet um. Weil Browser Audio erst nach einer Nutzeraktion erlauben, entsperrt der erste beliebige Klick, Tap oder Tastendruck auf der Seite den Ton still; Tore davor bleiben einfach stumm. Ton und Toasts gibt es nur für Tore der gerade angezeigten (gefilterten) Ligen.
 - **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`). Im Menü „Ligen“: die Top-Ligen als Checkboxen, darunter der Schalter „Nur Top-Ligen“ (Standard: aus, also alle Spiele).
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
-- **Vereinswappen:** klein (18 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
+- **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
 - **Besucherzählung:** anonyme Tageszahlen ohne Cookies und ohne Drittanbieter, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
@@ -190,7 +191,7 @@ lastgoals24/
 │   ├── css/theme.css      # alle Farben, Schriften, Radien, Schatten (Design-Tokens)
 │   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
-│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, format.js, sound.js, icons.js
+│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js
 ├── tests/                 # pytest (+ tests/js für node --test)
 ├── Dockerfile
 ├── .env.example

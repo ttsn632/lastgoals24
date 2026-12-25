@@ -143,6 +143,7 @@ button, input, select { font: inherit; color: inherit; }
 .m-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .m-home { flex-direction: row-reverse; text-align: right; }
 .m-name { padding: 2px 5px; border-radius: var(--radius-score); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-short { display: none; }
 .m-crest { display: inline-flex; flex: none; }
 .m-cards { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .m-cards:empty { display: none; }
@@ -349,7 +350,7 @@ button, input, select { font: inherit; color: inherit; }
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { flex: 1 0 auto; padding: 7px 8px; }
 
-  /* The same card, tighter: long names end in "…". */
+  /* The same card, tighter. Phones: see below. */
   .match { grid-template-columns: 38px 44px minmax(0, 1fr) 58px minmax(0, 1fr) 4px; }
   .m-country { font-size: var(--font-size-tiny); }
   .m-minute { font-size: var(--font-size-tiny); }
@@ -398,6 +399,35 @@ button, input, select { font: inherit; color: inherit; }
   .md-head { padding: 8px 16px 10px; }
   .md-teams { gap: 8px; padding: 12px; }
   .toast { min-width: 0; max-width: none; }
+}
+
+/* --- Phones: both team names readable from 360 px ---------------------------- */
+
+@media (max-width: 600px) {
+  .match { grid-template-columns: 32px 38px minmax(0, 1fr) minmax(44px, max-content) minmax(0, 1fr) 2px; height: auto; min-height: var(--row-height); }
+  .m-country { letter-spacing: 0; }
+  .m-minute { letter-spacing: -0.2px; }
+  .m-team { gap: 2px; padding: 0 1px; }
+  .m-name { padding: 2px; text-overflow: clip; }
+  .m-full { display: none; }
+  .m-short { display: inline; }
+  .m-team .crest { width: var(--crest-size-phone); height: var(--crest-size-phone); }
+  .m-team .crest-badge { font-size: var(--crest-font-phone); }
+  .score { min-width: 42px; padding: 0 3px; }
+
+  /* "Letzte Tore": the same short names, fitted in the same way. */
+  .goal { grid-template-columns: 50px minmax(0, 1fr) minmax(36px, max-content) minmax(0, 1fr) 26px; }
+  .g-team { grid-row: 1 / span 2; }
+  .g-name { text-overflow: clip; }
+}
+@media (max-width: 389px) {
+  .m-name { font-size: var(--font-size-small); letter-spacing: -0.2px; }
+}
+/* Set by fitTeamNames in rows.js: names that do not fit get smaller, then wrap. */
+@media (max-width: 600px) {
+  .m-name[data-fit], .g-name[data-fit] { font-size: var(--font-size-tiny); }
+  .m-name[data-fit="wrap"], .g-name[data-fit="wrap"] { white-space: normal; overflow-wrap: break-word; line-height: 1.15; }
+  .m-name[data-fit="wrap"] + .m-cards { flex-direction: column; gap: 0; line-height: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
