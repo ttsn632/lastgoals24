@@ -16,7 +16,8 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_EDGE = 2000
 """Small print stays readable; larger images only cost more."""
 MAX_PIXELS = 25_000_000
-"""At most this many are held in memory while decoding (25 MP = 75 MB)."""
+"""At most this many are held in memory while decoding (25 MP = 100 MB, Pillow
+uses 4 bytes per pixel)."""
 MAX_JPEG_PIXELS = 220_000_000
 """For JPEGs with a single scan, as cameras write them. The longer edge decides how much
 smaller they are decoded (up to 8 times), so even 200 MP phones stay below `MAX_PIXELS`."""
