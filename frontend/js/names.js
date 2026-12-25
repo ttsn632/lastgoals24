@@ -112,7 +112,7 @@ const YEAR = /^(?:1[89]\d\d|20\d\d|\d\d)$/;
 const LINK_WORD = /^(?:de|del|do|da|di)$/i; // "12 de Octubre", "Club de Lyon": belongs to the name
 const TOWN_ADJECTIVE = /^\p{Lu}\p{Ll}+er$/u; // "Wiener SC": "Wiener" alone is no name
 // Nicknames after the town; dropped only while the name is long: "Blackburn Rovers" -> "Blackburn".
-const NICKNAME = /(?<=\S)\s+(?:Albion|Argyle|Athletic|County|Earthquakes|Frontale|(?:F\. )?Marinos|Motors|Rovers|Sounders|Sundowns|Timbers|Town|Wanderers|Whitecaps)$/;
+const NICKNAME = /\s+(?:Albion|Argyle|Athletic|County|Earthquakes|Frontale|(?:F\. )?Marinos|Motors|Rovers|Sounders|Sundowns|Timbers|Town|Wanderers|Whitecaps)$/;
 const ABBREVIATIONS = new Map(
   Object.entries({
     Academy: "Acad.", Aluminium: "Alum.", Atletico: "Atl.", Atlético: "Atl.", Deportivo: "Dep.", Eintracht: "Eintr.",
@@ -146,7 +146,7 @@ export function shortTeamName(name) {
   const rest = withoutAffixes(base);
   const known = EXCEPTIONS.get(lookupKey(base)) ?? EXCEPTIONS.get(lookupKey(rest));
   if (known) return known + squad;
-  let short = rest.replace(/(?<=\S\s)United\b/, "Utd");
+  let short = rest.replace(/(\S\s)United\b/, "$1Utd");
   if (short.length > SHORT) short = short.replace(NICKNAME, "");
   if (short.length > SHORT) {
     short = short.split(" ").map((word) => ABBREVIATIONS.get(word) ?? word).join(" ");
