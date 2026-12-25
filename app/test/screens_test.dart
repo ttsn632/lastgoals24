@@ -1,0 +1,329 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lastgoals24/app.dart';
+import 'package:lastgoals24/data/models.dart';
+import 'package:lastgoals24/screens/age_gate.dart';
+import 'package:lastgoals24/screens/assistant_tab.dart';
+import 'package:lastgoals24/screens/bookmaker_picker.dart';
+import 'package:lastgoals24/screens/draft_screen.dart';
+import 'package:lastgoals24/screens/settings.dart';
+import 'package:lastgoals24/screens/slip_detail.dart';
+import 'package:lastgoals24/screens/slips_tab.dart';
+import 'package:lastgoals24/widgets/common.dart';
+import 'package:lastgoals24/widgets/paper_slip.dart';
+
+import 'support.dart';
+
+void main() {
+  final slips = [
+    slipJson(id: 1, ticket: '48213-77'),
+    slipJson(
+      id: 2,
+      name: 'Kombi Süper Lig',
+      bookmaker: 'bet365',
+      payout: 7400,
+      stake: 500,
+    ),
+    slipJson(
+      id: 3,
+      name: 'Einzel Bayern Sieg',
+      bookmaker: '',
+      status: 'won',
+      payout: 1740,
+    ),
+  ];
+
+  testWidgets('the list has totals and filters', (tester) async {
+    final account = await loadedAccount(tester, FakeServer(slips: slips));
+    await pumpApp(tester, account, const SlipsTab());
+
+    expect(find.text('15,00 €'), findsOneWidget); // open stakes
+    expect(find.text('124,90 €'), findsOneWidget); // possible
+    expect(find.byType(SlipCard), findsNWidgets(2));
+
+    await tester.tap(find.text('bet365 · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kombi Süper Lig'), findsOneWidget);
+    expect(find.text('Kombi Boxing Day'), findsNothing);
+
+    await tester.tap(find.text('Gewonnen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Einzel Bayern Sieg'), findsOneWidget);
+    expect(find.text('Wettbüro'), findsOneWidget);
+    expect(find.text('Storniert'), findsNothing); // no such slip, no tab
+  });
+
+  testWidgets('the app starts with the account of the last time', (tester) async {
+    final server = FakeServer(slips: slips);
+    const links = EventChannel('com.llfbandit.app_links/events');
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      links,
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    await pumpApp(
+      tester,
+      accountFor(server),
+      const HomeShell(live: SizedBox()),
+      settle: false,
+    );
+    for (var i = 0; i < 20 && find.byType(SlipCard).evaluate().isEmpty; i++) {
+      // Files need real time, the answers the clock of the test.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Meine Scheine'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SlipCard), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox()); // stops the regular refresh
+  });
+
+  testWidgets('a visitor is asked to log in, by link or code', (tester) async {
+    final server = FakeServer(email: null);
+    server.answers['POST /api/app/account/login-link'] = (_) =>
+        FakeServer.json(null, 202);
+    final account = await loadedAccount(tester, server);
+    await pumpApp(tester, account, const SlipsTab());
+    await tester.enterText(find.byType(TextField), 'ich@example.com');
+    await tester.pump();
+    await tester.tap(find.text('Anmeldelink schicken'));
+    await tester.pumpAndSettle();
+    expect(find.text('Schau in dein Postfach'), findsOneWidget);
+
+    server.email = 'ich@example.com';
+    server.answers['POST /api/app/account/login'] = (_) =>
+        FakeServer.json({...server.account, 'session': 'neu'});
+    await tester.enterText(
+      find.byType(TextField),
+      'https://lastgoals24.com/app/login?token=abcdefgh1234',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Anmelden').last);
+    await tester.pumpAndSettle();
+    expect(find.text('+ Schein hinzufügen'), findsOneWidget);
+    expect(
+      server.body('POST /api/app/account/login'),
+      containsPair('token', 'abcdefgh1234'),
+    );
+  });
+
+  testWidgets('a slip is shown as a table and as paper to draw on', (tester) async {
+    final account = await loadedAccount(tester, FakeServer(slips: slips));
+    await pumpApp(tester, account, const SlipDetail(id: 1));
+    expect(find.text('Wackelt · noch 1 Tor nötig'), findsOneWidget);
+    expect(find.text('2:0'), findsOneWidget);
+
+    await tester.tap(find.text('Papier'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('TICKET 48213-77'), findsOneWidget);
+    expect(find.text('ARSENAL - CHELSEA'), findsOneWidget);
+    expect(find.text('TIPP ÜBER 2,5'), findsOneWidget);
+    expect(find.text("61' 1:1"), findsOneWidget);
+    expect(find.text('noch 1 Tor!'), findsOneWidget);
+    expect(find.text('5,09'), findsOneWidget); // 1.85 * 1.6 * 1.72
+
+    final paper = find.byType(PaperSlip);
+    await tester.drag(paper, const Offset(0, 40)); // the pen is not in hand yet
+    await tester.pumpAndSettle();
+    expect(account.drawings[1], isEmpty);
+
+    await tester.tap(find.byTooltip('Rot'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.drag(paper, const Offset(60, 20));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(account.drawings[1].single.color, 2);
+
+    // The blank margin is paper as well.
+    await tester.runAsync(() async {
+      await tester.dragFrom(
+        tester.getTopLeft(paper) + const Offset(10, 90),
+        const Offset(0, 60),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(account.drawings[1], hasLength(2));
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Rückgängig'));
+      await tester.tap(find.byTooltip('Rückgängig'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(account.drawings[1], isEmpty);
+  });
+
+  testWidgets('what was read is checked, corrected and stored', (tester) async {
+    final server = FakeServer();
+    final account = await loadedAccount(tester, server);
+    server.answers['POST /api/app/slips/scan-text'] = (_) => FakeServer.json(draftJson);
+    await pumpApp(
+      tester,
+      account,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => readSlip(
+            context,
+            read: (api) => api.scanText('Ticket 48213-77'),
+            bookmaker: 'Tipico',
+            origin: SlipOrigin.account,
+          ),
+          child: const Text('los'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('los'));
+    await tester.pumpAndSettle();
+    expect(find.text('Erkannt · bitte prüfen'), findsOneWidget);
+    expect(find.text('Spiel nicht gefunden, bitte korrigieren'), findsOneWidget);
+
+    await tester.tap(find.text('Korrigieren'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Heim'), 'Arsenal');
+    await tester.enterText(find.widgetWithText(TextField, 'Quote'), '1,9x');
+    final save = find.text('Schein speichern');
+    Future<void> scrollToSave() async {
+      await tester.scrollUntilVisible(
+        save,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+    }
+
+    await scrollToSave();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('eine gültige Quote'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Quote'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'Quote'), '1,95');
+    await scrollToSave();
+    await tester.runAsync(() async {
+      await tester.tap(save);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pumpAndSettle();
+
+    final body = server.body('POST /api/app/slips')! as Json;
+    expect((body['ticket'], body['origin']), ('48213-77', 'account'));
+    expect(body['bookmaker'], 'Tipico');
+    final tip = (body['tips'] as List).single as Json;
+    expect((tip['home'], tip['odds'], tip['line']), ('Arsenal', 1.95, 2.5));
+    expect(find.text('Schein importiert · 3 Tipps zugeordnet'), findsOneWidget);
+  });
+
+  testWidgets('system bets are explained, not half imported', (tester) async {
+    final server = FakeServer();
+    final account = await loadedAccount(tester, server);
+    server.answers['POST /api/app/slips/scan-text'] = (_) =>
+        FakeServer.json({...draftJson, 'supported': false, 'tips': <Object>[]});
+    await pumpApp(
+      tester,
+      account,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => readSlip(
+            context,
+            read: (api) => api.scanText('x'),
+            origin: SlipOrigin.photo,
+          ),
+          child: const Text('los'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('los'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('genau einen Schein'), findsOneWidget);
+    expect(find.text('Schein speichern'), findsNothing);
+  });
+
+  testWidgets('the assistant points out the last game and answers', (tester) async {
+    final server = FakeServer(
+      slips: [
+        slipJson(
+          ticket: '367374',
+          tips: [tipJson(1, 'A', 'B', '1', 'won'), tipJson(2, 'C', 'D', 'X', 'open')],
+        ),
+      ],
+    );
+    server.answers['POST /api/app/chat'] = (_) => FakeServer.json({
+      'role': 'assistant',
+      'text': 'Du hast einen offenen Schein.',
+      'note': '',
+      'slips': server.slips,
+    });
+    final account = await loadedAccount(tester, server);
+    await pumpApp(tester, account, const AssistantTab());
+    expect(find.textContaining('Check mal Schein Nr. 367374 (Tipico)'), findsOneWidget);
+
+    await tester.tap(find.text('Offene Scheine'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welche Scheine sind offen?'), findsOneWidget);
+    expect(find.text('Du hast einen offenen Schein.'), findsOneWidget);
+
+    server.answers['POST /api/app/chat'] = (_) =>
+        FakeServer.json({'detail': 'Der KI-Dienst ist gerade nicht erreichbar.'}, 502);
+    await tester.enterText(find.byType(TextField), 'Und jetzt?');
+    await tester.tap(find.byTooltip('Senden'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('nicht erreichbar'), findsOneWidget);
+    expect(find.text('Und jetzt?'), findsOneWidget); // back in the input
+  });
+
+  testWidgets('without a Firebase project push stays off', (tester) async {
+    final account = await loadedAccount(tester, FakeServer());
+    await pumpApp(tester, account, const NotificationsScreen());
+    final [main, goal, ...] = tester
+        .widgetList<SwitchListTile>(find.byType(SwitchListTile))
+        .toList();
+    expect((main.value, main.onChanged), (false, null));
+    expect(goal.value, isTrue);
+    await tester.tap(find.text('Tor betrifft Schein'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widgetList<SwitchListTile>(find.byType(SwitchListTile)).elementAt(1).value,
+      isFalse,
+    );
+  });
+
+  testWidgets('minors do not get past the first start', (tester) async {
+    var confirmed = false;
+    await pumpApp(
+      tester,
+      accountFor(FakeServer()),
+      AgeGate(onConfirmed: () => confirmed = true),
+    );
+    expect(find.textContaining('buwei.de'), findsWidgets);
+    await tester.tap(find.text('Nein'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ja, ich bin 18 oder älter'), findsNothing);
+    expect(confirmed, isFalse);
+  });
+
+  testWidgets('nothing overflows with large text on a small phone', (tester) async {
+    final account = await loadedAccount(tester, FakeServer(slips: slips));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final screen in [
+      const SlipsTab(),
+      const SlipDetail(id: 1),
+      const BookmakerPicker(),
+      const SettingsScreen(),
+      const AssistantTab(),
+      DraftScreen(draft: DraftSlip()),
+      DraftScreen(draft: DraftSlip.fromJson(draftJson)),
+    ]) {
+      await pumpApp(tester, account, screen, size: const Size(320, 568));
+      expect(tester.takeException(), isNull, reason: '$screen');
+    }
+  });
+}

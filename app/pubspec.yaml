@@ -1,0 +1,57 @@
+name: lastgoals24
+description: Lastgoals24 für iPhone und Android
+publish_to: none
+# Version for the stores + build number; every upload needs a higher build number.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.12.0
+  webview_flutter_wkwebview: ^3.25.1
+  http: ^1.7.0
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.3
+  app_links: ^7.0.0
+  image_picker: ^1.2.4
+  file_picker: ^13.6.3
+  cunning_document_scanner: ^3.1.0
+  pdfx: ^2.11.1
+  image: ^4.14.0
+  firebase_core: ^5.1.0
+  firebase_messaging: ^17.0.1
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/js/
+    - assets/fonts/Inter-OFL.txt
+    - assets/fonts/Caveat-OFL.txt
+    - assets/fonts/IBMPlexMono-OFL.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-SemiBold.ttf
+          weight: 600
