@@ -1,0 +1,112 @@
+/* Lastgoals24 design tokens: every colour, font, size and radius lives here.
+   style.css only uses these variables, so a different look (e.g. a "modern"
+   variant with rounded cards and a score pill) is a new copy of this file,
+   with no change to the layout or the JavaScript.
+
+   League colours are not here: they come per league from the backend
+   configuration (backend/leagues.py) and arrive as --league on each element. */
+
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --font-body: Verdana, Tahoma, Geneva, "DejaVu Sans", sans-serif;
+  --font-logo: Arial, Helvetica, sans-serif;
+  --font-size: 12px;
+  --font-size-mobile: 13px;
+  --font-size-small: 11px;
+  --font-size-tiny: 10px;
+  --font-size-logo: 20px;
+  --font-size-heading: 15px;
+  --line-height: 1.35;
+
+  /* Radii: 0 = classic square look */
+  --radius-box: 0;          /* ticker, goals box, toasts, modals */
+  --radius-control: 0;      /* tabs, inputs, dropdown */
+  --radius-button: 2px;     /* small buttons and badges */
+  --radius-score: 0;        /* score cell (e.g. 999px for a pill) */
+  --radius-sheet: 10px;     /* mobile bottom sheet, top corners */
+  --radius-fab: 20px;       /* mobile "Letzte Tore" button */
+
+  /* Page and table */
+  --bg: #ffffff;
+  --text: #1b1f24;
+  --muted: #6a737d;
+  --row: #ffffff;
+  --row-alt: #f6f7f9;
+  --row-hover: #eef3fb;
+  --line: #e3e6ea;
+  --panel: #ffffff;
+  --input-bg: #ffffff;
+  --shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+  --backdrop: rgb(0 0 0 / 0.5);
+  --focus: #ffb000;
+
+  /* Header bars (top bar, section bar, goals box head) */
+  --head: #1b1f24;
+  --head-text: #ffffff;
+  --head-muted: #b0b8c1;
+  --bar-text: #ffffff;      /* text on league-coloured bars */
+  --bar-gloss: linear-gradient(rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.1));
+  --accent: #c8102e;
+  --on-accent: #ffffff;
+
+  /* Top bar controls */
+  --tool-bg: #2a3038;
+  --tool-hover: #3a424c;
+  --tool-border: #444c56;
+  --tool-text: #ffffff;
+
+  /* Logo */
+  --logo-1: #ffffff;
+  --logo-2: #ffd400;
+  --logo-3: #ffffff;
+
+  /* Live state */
+  --live-minute: #1a7f37;
+  --live-score: #c8102e;
+  --live-badge-bg: #1a7f37;
+  --live-badge-text: #ffffff;
+  --live-badge-label: #9be59b;
+  --flash: #fff4c2;         /* goal row blink */
+  --newest: #fff4c2;        /* newest entry in "Letzte Tore" */
+  --red-card: #d0021b;
+  --score-bg: transparent;  /* background of the score cell */
+  --score-text-live: var(--live-score);
+
+  /* "Letzte Tore": minute badge filled with the league colour (0% = text only) */
+  --goal-minute-fill: 0%;
+  --goal-minute-text: var(--live-minute);
+
+  /* Connection dot */
+  --conn-ok: #3fb950;
+  --conn-wait: #e3b341;
+  --conn-bad: #f85149;
+
+  /* Sound banner */
+  --banner-bg: #ffd400;
+  --banner-text: #1b1f24;
+  --banner-border: #c9a800;
+  --banner-button-bg: #1b1f24;
+  --banner-button-text: #ffd400;
+  --banner-button-hover: #000000;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111418;
+  --text: #e6e8eb;
+  --muted: #8b949e;
+  --row: #171b20;
+  --row-alt: #1d2228;
+  --row-hover: #232a33;
+  --line: #2a3038;
+  --panel: #171b20;
+  --input-bg: #1d2228;
+  --shadow: 0 2px 12px rgb(0 0 0 / 0.6);
+  --head: #0b0d10;
+  --live-minute: #3fb950;
+  --live-score: #ff5b6e;
+  --flash: #5a4a00;
+  --newest: #3a3410;
+}

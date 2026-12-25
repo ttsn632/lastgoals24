@@ -1,0 +1,563 @@
+// Lastgoals24 frontend: vanilla JS, no build step.
+//
+// Data flow:
+//   1. Open the SSE stream (/api/stream) and buffer what arrives.
+//   2. Load the full state once (GET /api/matches).
+//   3. Apply buffered and live `changes` batches in version order. On a gap,
+//      a server restart or a `resync` message, reload the full state.
+
+import { goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, statusLabel, phaseOf, teamHue } from "./format.js";
+import { flagIcon, shirtIcon } from "./icons.js";
+import { GoalSound, SOUND_CHOICES } from "./sound.js";
+import { applyBatch, classifyBatch, sectionsForTab, stateFromSnapshot, tabCounts } from "./state.js";
+
+const FLASH_MS = 3600; // must match 6 x 0.6 s in .match.flash
+const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
+const TOAST_MS = 5000;
+const MOBILE = window.matchMedia("(max-width: 760px)");
+const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
+
+// --- Preferences (localStorage) ---------------------------------------------
+
+const prefs = {
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(`lg24.${key}`);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`lg24.${key}`, JSON.stringify(value));
+    } catch {
+      // Storage full or blocked: settings just will not persist.
+    }
+  },
+};
+
+// --- Small DOM helper -----------------------------------------------------------
+
+/** h("div", { class: "x", text: "hi" }, child1, child2) */
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null || value === false) continue;
+    if (key === "class") el.className = value;
+    else if (key === "text") el.textContent = value;
+    else if (key.startsWith("--")) el.style.setProperty(key, value);
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+const $ = (id) => document.getElementById(id);
+
+// --- App state ----------------------------------------------------------------
+
+const ui = {
+  tab: "all",
+  query: "",
+  leagues: null, // Set of selected league keys, filled once leagues are known
+  flashUntil: new Map(), // match id -> timestamp
+  freshGoalIds: new Set(),
+  unseenGoals: 0,
+  sheetOpen: false,
+};
+
+let state = null;
+let serverOffsetMs = 0; // server clock minus browser clock
+const sound = new GoalSound();
+
+// --- Rendering ------------------------------------------------------------------
+
+function leagueOf(key) {
+  return state.leagues.find((l) => l.key === key) ?? { key, name: key, short: key, country: "", flag: "", color: "#555" };
+}
+
+function renderTicker() {
+  const ticker = $("ticker");
+  const sections = sectionsForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
+  if (sections.length === 0) {
+    ticker.replaceChildren(h("div", { class: "ticker-empty", text: emptyText() }));
+    return;
+  }
+  const now = Date.now();
+  const nodes = [];
+  for (const section of sections) {
+    if (section.title) nodes.push(h("div", { class: "section-bar", role: "row", text: section.title }));
+    for (const block of section.blocks) {
+      const league = leagueOf(block.league);
+      nodes.push(
+        h(
+          "div",
+          { class: "league-bar", role: "row", "--league": league.color },
+          flagIcon(league.flag),
+          h("span", { class: "country", text: `${league.country}:` }),
+          h("span", { text: league.name }),
+        ),
+      );
+      block.matches.forEach((match, index) => nodes.push(renderRow(match, index, now)));
+    }
+  }
+  ticker.replaceChildren(...nodes);
+}
+
+function emptyText() {
+  if (ui.query) return `Kein Team gefunden für „${ui.query}“.`;
+  if (ui.leagues && ui.leagues.size === 0) return "Keine Liga ausgewählt.";
+  return { live: "Gerade läuft kein Spiel.", upcoming: "Keine anstehenden Spiele.", finished: "Noch keine beendeten Spiele." }[ui.tab] ?? "Keine Spiele.";
+}
+
+function renderRow(match, index, now) {
+  const phase = phaseOf(match);
+  const classes = ["match", `is-${phase}`, index % 2 ? "alt" : ""];
+  const flashEnd = ui.flashUntil.get(match.id);
+  const flashing = flashEnd && flashEnd > now;
+  if (flashing) classes.push("flash");
+  const lastGoal = match.goals[match.goals.length - 1];
+  const score =
+    phase === "upcoming"
+      ? h("span", { class: "m-score" }, h("span", { class: "sh", text: "-" }), h("span", { class: "sep", text: ":" }), h("span", { class: "sa", text: "-" }))
+      : h(
+          "span",
+          { class: "m-score" },
+          h("span", { class: `sh${flashing && lastGoal?.side === "home" ? " scored" : ""}`, text: match.score.home }),
+          h("span", { class: "sep", text: ":" }),
+          h("span", { class: `sa${flashing && lastGoal?.side === "away" ? " scored" : ""}`, text: match.score.away }),
+        );
+  const ht = match.halftime_score ? `(${match.halftime_score.home}:${match.halftime_score.away})` : "";
+  const row = h(
+    "div",
+    { class: classes.join(" "), role: "row", "data-id": match.id },
+    h("span", { class: "m-kickoff", role: "cell", title: formatKickoffLong(match.kickoff), text: formatKickoff(match.kickoff) }),
+    h("span", { class: "m-status", role: "cell", text: statusLabel(match) }),
+    renderTeam(match.home, match.red_cards.home, "m-home"),
+    score,
+    renderTeam(match.away, match.red_cards.away, "m-away"),
+    h("span", { class: "m-ht", role: "cell", title: ht ? "Halbzeitstand" : null, text: ht }),
+  );
+  if (flashing) row.style.animationDelay = `${-(FLASH_MS - (flashEnd - now))}ms`;
+  return row;
+}
+
+function renderTeam(team, redCards, className) {
+  const cards = [];
+  if (redCards > 0) {
+    cards.push(h("span", { class: "rc", title: `${redCards}× Rote Karte` }));
+    if (redCards > 1) cards.push(h("span", { class: "rc-n", text: `×${redCards}` }));
+  }
+  return h(
+    "span",
+    { class: `m-team ${className}`, role: "cell" },
+    shirtIcon(teamHue(team.name)),
+    h("span", { class: "m-name", title: team.name, text: team.name }),
+    cards,
+  );
+}
+
+function renderGoals() {
+  const goals = state.recentGoals.filter((g) => !ui.leagues || ui.leagues.has(g.league));
+  $("goals-empty").hidden = goals.length > 0;
+  $("goals-list").replaceChildren(...goals.map(renderGoal));
+  ui.freshGoalIds.clear();
+}
+
+function renderGoal(goal) {
+  const league = leagueOf(goal.league);
+  const homeScored = goal.side === "home";
+  const time = new Date(goal.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return h(
+    "li",
+    {
+      class: `goal${goal.cancelled ? " cancelled" : ""}${ui.freshGoalIds.has(goal.id) ? " fresh" : ""}`,
+      "--league": league.color,
+    },
+    h(
+      "div",
+      { class: "g-meta" },
+      h("span", { class: "g-league", text: league.name }),
+      h("span", { class: "g-minute", text: formatMinute(goal.minute, goal.added_time) }),
+      goal.cancelled ? h("span", { class: "g-var", text: "VAR: zurückgenommen" }) : null,
+      h("span", { class: "g-clock", text: time }),
+    ),
+    h(
+      "div",
+      { class: "g-match" },
+      h("span", { class: homeScored ? "scored" : "", text: goal.home }),
+      " ",
+      h(
+        "span",
+        { class: "g-score" },
+        homeScored ? h("b", { text: goal.score.home }) : String(goal.score.home),
+        ":",
+        homeScored ? String(goal.score.away) : h("b", { text: goal.score.away }),
+      ),
+      " ",
+      h("span", { class: homeScored ? "" : "scored", text: goal.away }),
+    ),
+    goal.player ? h("div", { class: "g-scorer", text: `⚽ ${goal.player} ${goalKindLabel(goal.goal_kind)}`.trim() }) : null,
+  );
+}
+
+function renderCounts() {
+  const counts = tabCounts(state, { query: ui.query, leagues: ui.leagues });
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.querySelector(".tab-n").textContent = `(${counts[tab.dataset.filter]})`;
+  }
+  let live = 0;
+  for (const match of state.matches.values()) if (phaseOf(match) === "live") live += 1;
+  $("live-count").querySelector("b").textContent = String(live);
+}
+
+function renderAll() {
+  if (!state) return;
+  renderTicker();
+  renderGoals();
+  renderCounts();
+}
+
+// --- Goal alerts ----------------------------------------------------------------
+
+function alertGoals(goals) {
+  const now = Date.now() + serverOffsetMs;
+  const fresh = goals.filter(
+    (g) => (!ui.leagues || ui.leagues.has(g.league)) && now - Date.parse(g.detected_at) < ALERT_MAX_AGE_MS,
+  );
+  if (fresh.length === 0) return;
+  for (const goal of fresh) {
+    ui.flashUntil.set(goal.match_id, Date.now() + FLASH_MS);
+    ui.freshGoalIds.add(goal.id);
+    if (prefs.get("toasts", true) && !ui.sheetOpen) showToast(goal);
+  }
+  sound.play(prefs.get("sound", "ding"));
+  if (MOBILE.matches && !ui.sheetOpen) {
+    ui.unseenGoals += fresh.length;
+    const badge = $("fab-badge");
+    badge.textContent = String(ui.unseenGoals);
+    badge.hidden = false;
+    const fab = $("goals-fab");
+    fab.classList.remove("bump");
+    void fab.offsetWidth; // restart the animation
+    fab.classList.add("bump");
+  }
+  if (document.hidden) document.title = `⚽ TOR! ${fresh[fresh.length - 1].home} – ${fresh[fresh.length - 1].away}`;
+  setTimeout(renderTicker, FLASH_MS + 50); // drop the flash class afterwards
+}
+
+function showToast(goal) {
+  const league = leagueOf(goal.league);
+  const scorer = goal.player ? ` · ${goal.player}` : "";
+  const toast = h(
+    "div",
+    { class: "toast", "--league": league.color, role: "status" },
+    h("div", { class: "toast-title", text: `Tor! ${league.name} ${formatMinute(goal.minute, goal.added_time)}` }),
+    h("div", { text: `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}${scorer}` }),
+  );
+  const box = $("toasts");
+  box.prepend(toast);
+  while (box.children.length > 4) box.lastElementChild.remove();
+  setTimeout(() => toast.remove(), TOAST_MS);
+}
+
+// --- Live sync ------------------------------------------------------------------
+
+const sync = {
+  source: null,
+  loading: null,
+  buffer: [],
+  retryMs: 1000,
+
+  start() {
+    this.connect();
+    this.reload();
+    // Browsers retry a broken stream on their own, but give up after some errors
+    // (readyState CLOSED). Then we open a new one.
+    setInterval(() => {
+      if (this.source.readyState === EventSource.CLOSED) this.connect();
+    }, 15_000);
+  },
+
+  connect() {
+    const source = new EventSource("/api/stream");
+    this.source = source;
+    source.addEventListener("open", () => setConn("live"));
+    source.addEventListener("error", () => setConn(source.readyState === EventSource.CLOSED ? "error" : "connecting"));
+    source.addEventListener("hello", (e) => {
+      const hello = JSON.parse(e.data);
+      if (state && !this.loading && (hello.stream !== state.stream || hello.version !== state.version)) this.reload();
+    });
+    source.addEventListener("resync", () => this.reload());
+    source.addEventListener("changes", (e) => this.onBatch(JSON.parse(e.data)));
+  },
+
+  onBatch(batch) {
+    if (!state || this.loading) {
+      this.buffer.push(batch);
+      return;
+    }
+    const verdict = classifyBatch(state, batch);
+    if (verdict === "apply") {
+      const goals = applyBatch(state, batch);
+      alertGoals(goals);
+      renderAll();
+    } else if (verdict === "reload") {
+      this.reload();
+    }
+  },
+
+  reload() {
+    if (this.loading) return this.loading;
+    this.loading = (async () => {
+      for (;;) {
+        try {
+          const response = await fetch("/api/matches", { headers: { Accept: "application/json" } });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const snapshot = await response.json();
+          serverOffsetMs = Date.parse(snapshot.generated_at) - Date.now();
+          const first = state === null;
+          state = stateFromSnapshot(snapshot);
+          if (first) initLeagues();
+          $("provider").textContent = snapshot.provider === "mock" ? "Datenquelle: Mock-Modus (simulierte Spiele)" : "Datenquelle: API-Football";
+          this.retryMs = 1000;
+          return;
+        } catch {
+          setConn("error");
+          await new Promise((r) => setTimeout(r, this.retryMs));
+          this.retryMs = Math.min(this.retryMs * 2, 30_000);
+        }
+      }
+    })().finally(() => {
+      this.loading = null;
+      const pending = this.buffer.sort((a, b) => a.version - b.version);
+      this.buffer = [];
+      renderAll();
+      for (const batch of pending) this.onBatch(batch);
+    });
+    return this.loading;
+  },
+};
+
+function setConn(conn) {
+  const el = $("conn");
+  el.dataset.state = conn;
+  el.textContent = { live: "live", connecting: "verbinde…", error: "getrennt – neuer Versuch…" }[conn];
+}
+
+// --- Controls -------------------------------------------------------------------
+
+function initLeagues() {
+  const saved = prefs.get("leagues", null);
+  const known = state.leagues.map((l) => l.key);
+  ui.leagues = new Set(Array.isArray(saved) ? saved.filter((k) => known.includes(k)) : known);
+  const box = $("league-checks");
+  box.replaceChildren(
+    ...state.leagues.map((league) =>
+      h(
+        "label",
+        { class: "league-check", "--league": league.color },
+        h("input", { type: "checkbox", value: league.key, checked: ui.leagues.has(league.key) }),
+        h("span", { class: "swatch" }),
+        flagIcon(league.flag),
+        h("span", { text: league.name }),
+      ),
+    ),
+    h(
+      "div",
+      { class: "league-checks-actions" },
+      h("button", { type: "button", class: "link-btn", "data-all": "1", text: "alle" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "0", text: "keine" }),
+    ),
+  );
+  box.addEventListener("change", (e) => {
+    if (e.target.type !== "checkbox") return;
+    if (e.target.checked) ui.leagues.add(e.target.value);
+    else ui.leagues.delete(e.target.value);
+    saveLeagues();
+  });
+  box.addEventListener("click", (e) => {
+    const all = e.target.dataset?.all;
+    if (all === undefined) return;
+    ui.leagues = new Set(all === "1" ? known : []);
+    for (const input of box.querySelectorAll("input")) input.checked = all === "1";
+    saveLeagues();
+  });
+  updateLeagueCount();
+}
+
+function saveLeagues() {
+  prefs.set("leagues", [...ui.leagues]);
+  updateLeagueCount();
+  renderAll();
+}
+
+function updateLeagueCount() {
+  $("league-filter-count").textContent = `(${ui.leagues.size}/${state.leagues.length})`;
+}
+
+function initTabs() {
+  for (const tab of document.querySelectorAll(".tab")) {
+    tab.addEventListener("click", () => {
+      ui.tab = tab.dataset.filter;
+      for (const other of document.querySelectorAll(".tab")) other.setAttribute("aria-selected", String(other === tab));
+      renderAll();
+    });
+  }
+  const search = $("search");
+  search.addEventListener("input", () => {
+    ui.query = search.value;
+    renderAll();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== search && !e.target.closest?.("input, select, textarea")) {
+      e.preventDefault();
+      search.focus();
+    }
+    if (e.key === "Escape" && ui.sheetOpen) setSheet(false);
+  });
+  // Close the league dropdown when clicking elsewhere.
+  document.addEventListener("click", (e) => {
+    const details = $("league-filter");
+    if (details.open && !details.contains(e.target)) details.open = false;
+  });
+}
+
+function initSound() {
+  const select = $("sound-select");
+  let choice = prefs.get("sound", "ding");
+  if (!SOUND_CHOICES.includes(choice)) choice = "ding";
+  select.value = choice;
+  const banner = $("sound-banner");
+  banner.hidden = prefs.get("soundActivated", false) || choice === "mute";
+
+  const activate = async () => {
+    const ok = await sound.unlock();
+    if (ok) {
+      prefs.set("soundActivated", true);
+      banner.hidden = true;
+    }
+    return ok;
+  };
+
+  $("sound-activate").addEventListener("click", async () => {
+    if (await activate()) sound.play(select.value === "mute" ? "ding" : select.value);
+    if (select.value === "mute") {
+      select.value = "ding";
+      prefs.set("sound", "ding");
+    }
+  });
+  $("sound-dismiss").addEventListener("click", () => {
+    select.value = "mute";
+    prefs.set("sound", "mute");
+    banner.hidden = true;
+  });
+  select.addEventListener("change", () => {
+    prefs.set("sound", select.value);
+    // Preview only once audio was activated; otherwise point to the banner.
+    if (sound.ready) sound.play(select.value);
+    else banner.hidden = select.value === "mute";
+  });
+
+  // Returning visitors: audio still needs one gesture per page load.
+  const unlockOnce = () => {
+    if (prefs.get("soundActivated", false)) sound.unlock();
+    window.removeEventListener("pointerdown", unlockOnce);
+    window.removeEventListener("keydown", unlockOnce);
+  };
+  window.addEventListener("pointerdown", unlockOnce);
+  window.addEventListener("keydown", unlockOnce);
+
+  const toasts = $("toast-toggle");
+  toasts.checked = prefs.get("toasts", true);
+  toasts.addEventListener("change", () => prefs.set("toasts", toasts.checked));
+}
+
+function initTheme() {
+  const button = $("theme-toggle");
+  const apply = () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    button.textContent = dark ? "☀" : "☾";
+    button.title = dark ? "Hell" : "Dunkel";
+  };
+  button.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("lg24.theme", next);
+    } catch {
+      // ignore
+    }
+    apply();
+  });
+  apply();
+}
+
+function initGoalsBox() {
+  const layout = $("layout");
+  const dockButton = $("goals-dock");
+  let dock = prefs.get("dock", "side");
+  if (!DOCKS[dock]) dock = "side";
+  const applyDock = () => {
+    layout.dataset.dock = dock;
+    dockButton.textContent = DOCKS[dock];
+    dockButton.title = "Position der Tor-Box wechseln";
+  };
+  dockButton.addEventListener("click", () => {
+    const keys = Object.keys(DOCKS);
+    dock = keys[(keys.indexOf(dock) + 1) % keys.length];
+    prefs.set("dock", dock);
+    applyDock();
+  });
+  applyDock();
+
+  $("goals-fab").addEventListener("click", () => setSheet(true));
+  $("goals-close").addEventListener("click", () => setSheet(false));
+  $("goals-backdrop").addEventListener("click", () => setSheet(false));
+  MOBILE.addEventListener("change", () => setSheet(false));
+}
+
+/** Open/close the bottom sheet (mobile only). */
+function setSheet(open) {
+  ui.sheetOpen = open && MOBILE.matches;
+  const goals = $("goals");
+  goals.classList.toggle("open", ui.sheetOpen);
+  $("goals-backdrop").hidden = !ui.sheetOpen;
+  if (ui.sheetOpen) {
+    goals.setAttribute("role", "dialog");
+    goals.setAttribute("aria-modal", "true");
+    ui.unseenGoals = 0;
+    $("fab-badge").hidden = true;
+    $("goals-close").focus();
+  } else {
+    goals.removeAttribute("role");
+    goals.removeAttribute("aria-modal");
+  }
+  $("goals-fab").setAttribute("aria-expanded", String(ui.sheetOpen));
+}
+
+function initModals() {
+  for (const button of document.querySelectorAll("[data-open]")) {
+    button.addEventListener("click", () => $(button.dataset.open).showModal());
+  }
+  for (const dialog of document.querySelectorAll("dialog.modal")) {
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close(); // click on the backdrop
+    });
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) document.title = "Lastgoals24 – Live-Ergebnisse mit den letzten Toren";
+});
+
+initTabs();
+initSound();
+initTheme();
+initGoalsBox();
+initModals();
+sync.start();

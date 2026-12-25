@@ -1,0 +1,84 @@
+"""Tests for the API-Football response mapping and provider (no network)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from backend.config import ProviderName, Settings
+from backend.models import GoalKind, MatchStatus, Score, Side
+from backend.providers import ApiFootballProvider, MockProvider, ProviderError, create_provider
+from backend.providers.api_football import parse_fixtures_response
+
+FIXTURE = Path(__file__).parent / "fixtures" / "api_football_live.json"
+
+
+def payload() -> dict[str, Any]:
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+
+def test_maps_followed_leagues_only() -> None:
+    [match] = parse_fixtures_response(payload())
+    assert match.id == "af-1001"
+    assert match.league == "bl1"
+    assert match.status is MatchStatus.SECOND_HALF
+    assert (match.minute, match.added_time) == (90, 3)
+    assert match.score == Score(home=2, away=1)
+    assert match.halftime_score == Score(home=1, away=0)
+    assert match.red_cards == Score(home=0, away=1)
+
+
+def test_goal_list_skips_missed_penalties_and_var_cancellations() -> None:
+    [match] = parse_fixtures_response(payload())
+    assert [(g.side, g.minute, g.scorer, g.kind) for g in match.goals] == [
+        (Side.HOME, 12, "Spieler A", GoalKind.NORMAL),
+        (Side.AWAY, 61, "Spieler D", GoalKind.PENALTY),
+        (Side.HOME, 90, "Spieler F", GoalKind.NORMAL),
+    ]
+    assert match.goals[-1].added_time == 2
+
+
+def test_api_errors_raise_provider_error() -> None:
+    with pytest.raises(ProviderError):
+        parse_fixtures_response({"errors": {"token": "Error/Missing application key"}})
+
+
+async def test_provider_merges_day_fixtures_with_live_data() -> None:
+    requests: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        requests.append(params)
+        assert request.headers["x-apisports-key"] == "test-key"
+        return httpx.Response(200, json=payload())
+
+    client = httpx.AsyncClient(
+        base_url="https://api.test",
+        transport=httpx.MockTransport(handler),
+        headers={"x-apisports-key": "test-key"},
+    )
+    provider = ApiFootballProvider(
+        api_key="test-key", base_url="https://api.test", timezone="Europe/Berlin", client=client
+    )
+    matches = await provider.fetch_matches()
+    assert [m.id for m in matches] == ["af-1001"]
+    assert "date" in requests[0] and "live" in requests[1]
+    # Second poll: day fixtures are cached, only the live endpoint is called.
+    await provider.fetch_matches()
+    assert len(requests) == 3 and "live" in requests[2]
+    await provider.aclose()
+
+
+def test_provider_selection() -> None:
+    assert isinstance(create_provider(Settings(_env_file=None)), MockProvider)  # type: ignore[call-arg]
+    with_key = Settings(_env_file=None, api_football_key="abc")  # type: ignore[call-arg]
+    assert with_key.resolved_provider() is ProviderName.API_FOOTBALL
+    forced_mock = Settings(_env_file=None, api_football_key="abc", data_provider="mock")  # type: ignore[call-arg]
+    assert forced_mock.resolved_provider() is ProviderName.MOCK
+    missing_key = Settings(_env_file=None, data_provider="api_football")  # type: ignore[call-arg]
+    with pytest.raises(ValueError):
+        missing_key.resolved_provider()

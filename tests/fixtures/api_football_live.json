@@ -1,0 +1,43 @@
+{
+  "get": "fixtures",
+  "parameters": {"live": "78-79-39-140-135-61-2-3"},
+  "errors": [],
+  "results": 2,
+  "response": [
+    {
+      "fixture": {
+        "id": 1001,
+        "date": "2026-12-25T14:30:00+00:00",
+        "status": {"long": "Second Half", "short": "2H", "elapsed": 90, "extra": 3}
+      },
+      "league": {"id": 78, "name": "Bundesliga"},
+      "teams": {
+        "home": {"id": 157, "name": "Bayern München"},
+        "away": {"id": 165, "name": "Borussia Dortmund"}
+      },
+      "goals": {"home": 2, "away": 1},
+      "score": {"halftime": {"home": 1, "away": 0}},
+      "events": [
+        {"time": {"elapsed": 12, "extra": null}, "team": {"id": 157}, "player": {"name": "Spieler A"}, "type": "Goal", "detail": "Normal Goal"},
+        {"time": {"elapsed": 30, "extra": null}, "team": {"id": 165}, "player": {"name": "Spieler B"}, "type": "Goal", "detail": "Normal Goal"},
+        {"time": {"elapsed": 33, "extra": null}, "team": {"id": 165}, "player": {"name": "Var"}, "type": "Var", "detail": "Goal cancelled"},
+        {"time": {"elapsed": 55, "extra": null}, "team": {"id": 165}, "player": {"name": "Spieler C"}, "type": "Card", "detail": "Red Card"},
+        {"time": {"elapsed": 61, "extra": null}, "team": {"id": 165}, "player": {"name": "Spieler D"}, "type": "Goal", "detail": "Penalty"},
+        {"time": {"elapsed": 75, "extra": null}, "team": {"id": 157}, "player": {"name": "Spieler E"}, "type": "Goal", "detail": "Missed Penalty"},
+        {"time": {"elapsed": 90, "extra": 2}, "team": {"id": 157}, "player": {"name": "Spieler F"}, "type": "Goal", "detail": "Normal Goal"}
+      ]
+    },
+    {
+      "fixture": {
+        "id": 2002,
+        "date": "2026-12-25T15:00:00+00:00",
+        "status": {"long": "First Half", "short": "1H", "elapsed": 20, "extra": null}
+      },
+      "league": {"id": 999, "name": "Nicht verfolgte Liga"},
+      "teams": {"home": {"id": 1, "name": "X"}, "away": {"id": 2, "name": "Y"}},
+      "goals": {"home": 0, "away": 0},
+      "score": {"halftime": {"home": null, "away": null}},
+      "events": []
+    }
+  ]
+}
