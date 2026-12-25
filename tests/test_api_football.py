@@ -20,6 +20,7 @@ from backend.providers.api_football import (
     map_timeline,
     parse_fixtures_response,
 )
+from backend.store import MatchStore
 from tests.conftest import NOW
 
 FIXTURE = Path(__file__).parent / "fixtures" / "api_football_live.json"
@@ -406,6 +407,58 @@ async def test_match_finished_around_midnight_stays_for_15_minutes() -> None:
     assert await api.provider.fetch_matches() == [finished]
     api.now += timedelta(minutes=1)
     assert await api.provider.fetch_matches() == []
+    await api.provider.aclose()
+
+
+@pytest.mark.parametrize("score", [(0, 0), (1, 0)])
+@pytest.mark.parametrize("gap", ["live", "ids", "midnight"])
+async def test_empty_event_list_does_not_take_red_cards_back(
+    score: tuple[int, int], gap: str
+) -> None:
+    def fixture(*events: dict[str, Any], status: str = "2H") -> dict[str, Any]:
+        item = _fixture(status, events=False)
+        item["goals"] = {"home": score[0], "away": score[1]}
+        return item | {"events": list(events)}
+
+    yellow = raw_event(20, HOME, "Card", "Yellow Card", "Gelb")
+    red = raw_event(55, AWAY, "Card", "Red Card", "Rot")
+    second = raw_event(80, AWAY, "Card", "Second Yellow card", "Zwei")
+    api = FakeApi(datetime(2026, 12, 25, 22, 50, tzinfo=UTC))  # 23:50 in Berlin
+    api.day["2026-12-25"] = [fixture()]
+    store = MatchStore()
+
+    async def poll() -> list[EventType]:
+        batch = store.apply(await api.provider.fetch_matches(), api.now)
+        return [event.type for event in batch.events] if batch else []
+
+    api.live = [fixture(yellow)]
+    await poll()
+    api.live = [fixture(yellow, red)]
+    assert await poll() == [EventType.RED_CARD]
+    known = store.matches["af-1001"]
+
+    if gap == "midnight":
+        api.now += timedelta(minutes=15)
+    if gap == "ids":
+        api.live, api.by_id = [], [fixture()]
+    else:
+        api.live = [fixture()]
+    assert await poll() == []
+    assert store.matches["af-1001"].red_cards == Score(away=1)
+    assert store.matches["af-1001"].timeline == known.timeline
+
+    api.live = [fixture(yellow, red)]
+    assert await poll() == []
+    assert [(card.player, card.cancelled) for card in store.recent_red_cards] == [("Rot", False)]
+
+    api.live = [fixture(yellow, red, second)]
+    assert await poll() == [EventType.RED_CARD]
+    api.live = [fixture(yellow, red)]
+    assert await poll() == [EventType.RED_CARD_CANCELLED]
+    assert [(card.player, card.cancelled) for card in store.recent_red_cards] == [
+        ("Rot", False),
+        ("Zwei", True),
+    ]
     await api.provider.aclose()
 
 
