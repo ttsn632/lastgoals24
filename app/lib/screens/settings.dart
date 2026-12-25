@@ -1,30 +1,51 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../config.dart';
 import '../data/account_model.dart';
 import '../data/push.dart';
+import '../data/web_data.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The limits of the day are only shown, so an error here does not matter.
+    unawaited(AccountScope.read(context).refreshLimits().catchError((Object _) {}));
+  }
 
   Future<void> _forgetBookmakers(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final yes = await confirm(
       context,
       'Bei allen Anbietern abmelden?',
-      'Die Anmeldungen bei Wettanbietern in dieser App werden gelöscht. '
+      'Alle Daten der Webseiten in dieser App werden gelöscht: deine Anmeldungen bei '
+          'Wettanbietern und auch deine Live-Einstellungen, zum Beispiel der Tor-Sound. '
           'Deine Scheine bleiben.',
       'Abmelden',
     );
     if (!yes) return;
-    await WebViewCookieManager().clearCookies();
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Du bist bei allen Anbietern abgemeldet.')),
-    );
+    String message;
+    try {
+      await WebData.instance.clear();
+      message =
+          'Du bist bei allen Anbietern abgemeldet. '
+          'Deine Live-Einstellungen wurden zurückgesetzt.';
+    } on Exception {
+      message = 'Das Abmelden hat nicht geklappt. Versuch es noch mal.';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _deleteAccount(BuildContext context, AccountModel account) async {
@@ -79,24 +100,11 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Panel(
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: const Text('Benachrichtigungen'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.lock_reset),
-                  title: const Text('Bei Wettanbietern abmelden'),
-                  subtitle: const Text('Löscht deren Anmeldungen in dieser App'),
-                  onTap: () => _forgetBookmakers(context),
-                ),
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.lock_reset),
+              title: const Text('Bei Wettanbietern abmelden'),
+              subtitle: const Text('Setzt auch deine Live-Einstellungen zurück'),
+              onTap: () => _forgetBookmakers(context),
             ),
           ),
           const SizedBox(height: 12),
@@ -167,7 +175,8 @@ class HelpPanel extends StatelessWidget {
   static void _openHelp() => openLink('https://www.buwei.de');
 }
 
-/// "Benachrichtigungen": what to be told about.
+/// "Benachrichtigungen": what to be told about. Nothing opens it until the server sends push
+/// messages.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 

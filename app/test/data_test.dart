@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:lastgoals24/data/account_model.dart';
@@ -9,6 +11,15 @@ import 'package:lastgoals24/data/models.dart';
 import 'package:lastgoals24/widgets/pen.dart';
 
 import 'support.dart';
+
+/// A phone whose key store cannot be used.
+class _BrokenSession implements SessionStore {
+  @override
+  Future<String?> read() async => throw PlatformException(code: 'decrypt');
+
+  @override
+  Future<void> write(String? token) async => throw PlatformException(code: 'encrypt');
+}
 
 void main() {
   group('login', () {
@@ -87,6 +98,198 @@ void main() {
     });
   });
 
+  group('a login that worked', () {
+    late FakeServer server;
+
+    setUp(() {
+      server = FakeServer(slips: [slipJson()]);
+      server.answers['POST /api/app/account/login'] = (_) =>
+          FakeServer.json({...server.account, 'session': 'neu'});
+    });
+
+    test('stands even if the slips cannot be loaded', () async {
+      server.answers['GET /api/app/slips'] = (_) =>
+          throw const SocketException('offline');
+      final session = MemorySession();
+      final account = accountFor(server, session: session);
+      await account.logIn('token');
+      expect(account.phase, AccountPhase.offline);
+      expect(session.token, 'neu');
+
+      server.answers.remove('GET /api/app/slips');
+      await account.load();
+      expect(account.loggedIn, isTrue);
+      expect(account.slips, hasLength(1));
+      expect(
+        server.requests.where((r) => r.url.path == '/api/app/account/login'),
+        hasLength(1),
+      );
+    });
+
+    test('shows nothing of the account before', () async {
+      final account = accountFor(server);
+      await account.load();
+      server.answers['GET /api/app/slips'] = (_) => http.Response('', 503);
+      await account.logIn('token');
+      expect(account.phase, AccountPhase.offline);
+      expect(account.slips, isEmpty);
+      expect(account.account, isNull);
+    });
+
+    test('is not undone by late answers for the account before', () async {
+      final session = MemorySession('alt');
+      final account = accountFor(server, session: session);
+      await account.load();
+      final answer = Completer<http.Response>();
+      server.answers['GET /api/app/slips'] = (request) =>
+          request.headers['Authorization'] == 'Bearer alt'
+          ? answer.future
+          : FakeServer.json([slipJson(id: 9)]);
+      final refresh = expectLater(account.refresh(), throwsA(isA<ApiException>()));
+      await account.logIn('token');
+      answer.complete(FakeServer.json({'detail': 'Bitte melde dich an.'}, 401));
+      await refresh;
+      expect(account.loggedIn, isTrue);
+      expect(account.slips.single.id, 9);
+      expect(session.token, 'neu');
+    });
+
+    test('lasts until the end where the phone cannot store it', () async {
+      final account = accountFor(server, session: _BrokenSession());
+      await account.logIn('token');
+      expect(account.loggedIn, isTrue);
+    });
+  });
+
+  group('a list that was on its way', () {
+    late FakeServer server;
+    late AccountModel account;
+    late Completer<http.Response> answer;
+    late Future<void> refresh;
+
+    setUp(() async {
+      server = FakeServer(slips: [slipJson()]);
+      account = accountFor(server);
+      await account.load();
+      answer = Completer();
+      server.answers['GET /api/app/slips'] = (_) => answer.future;
+      refresh = account.refresh();
+    });
+
+    test('does not hide a new slip', () async {
+      await account.add(DraftSlip());
+      answer.complete(FakeServer.json([slipJson()]));
+      await refresh;
+      expect(account.slips.map((slip) => slip.id), [7, 1]);
+    });
+
+    test('does not bring back a deleted slip', () async {
+      server.answers['DELETE /api/app/slips/1'] = (_) => http.Response('', 204);
+      await account.delete(1);
+      answer.complete(FakeServer.json([slipJson()]));
+      await refresh;
+      expect(account.slips, isEmpty);
+    });
+  });
+
+  group('the start gets past', () {
+    test('a session that cannot be read', () async {
+      final account = accountFor(FakeServer(email: null), session: _BrokenSession());
+      await account.load();
+      expect(account.phase, AccountPhase.loggedOut);
+    });
+
+    test('drawings that cannot be read', () async {
+      final file = File('${tempFolder().path}/file')..writeAsStringSync('');
+      final folder = Directory('${file.path}/drawings');
+      final account = accountFor(FakeServer(), folder: folder);
+      await account.load();
+      expect(account.loggedIn, isTrue);
+    });
+
+    test('an answer it does not understand', () async {
+      final server = FakeServer();
+      server.answers['GET /api/app/slips'] = (_) => FakeServer.json([
+        {'id': 'eins'},
+      ]);
+      final account = accountFor(server);
+      await account.load();
+      expect(account.phase, AccountPhase.offline);
+      expect(account.problem, contains('Unerwartete Antwort'));
+    });
+
+    test('a slip of unknown origin', () async {
+      final account = accountFor(FakeServer(slips: [slipJson(origin: 'fax')]));
+      await account.load();
+      expect(account.slips.single.origin, SlipOrigin.unknown);
+    });
+  });
+
+  group('the import from a bookmaker', () {
+    const probe = 'POST /api/app/slips/scan-text';
+    late FakeServer server;
+    late AccountModel account;
+
+    setUp(() {
+      server = FakeServer(slips: [slipJson()]);
+      account = accountFor(server);
+    });
+
+    int asked() =>
+        server.requests.where((r) => '${r.method} ${r.url.path}' == probe).length;
+
+    void status(int code) =>
+        server.answers[probe] = (_) => FakeServer.json({'detail': 'x'}, code);
+
+    test('is offered if the server refuses only the empty text', () async {
+      status(422);
+      await account.load();
+      await pumpEventQueue();
+      expect(account.importsFromBookmaker, isTrue);
+      expect(server.body(probe), {'text': ''});
+      await account.refresh();
+      await pumpEventQueue();
+      expect(asked(), 1);
+    });
+
+    for (final code in [404, 405]) {
+      test('is not offered after $code', () async {
+        status(code);
+        await account.load();
+        await pumpEventQueue();
+        await account.refresh();
+        await pumpEventQueue();
+        expect(account.importsFromBookmaker, isFalse);
+        expect(asked(), 1);
+      });
+    }
+
+    test('is asked for again after an unclear answer', () async {
+      status(503);
+      await account.load();
+      await pumpEventQueue();
+      expect(account.importsFromBookmaker, isFalse);
+      status(422);
+      await account.refresh();
+      await pumpEventQueue();
+      expect(account.importsFromBookmaker, isTrue);
+    });
+
+    test('never holds up the slips', () async {
+      server.answers[probe] = (_) => Completer<http.Response>().future;
+      await account.load();
+      expect(account.slips, hasLength(1));
+      expect(account.importsFromBookmaker, isFalse);
+    });
+
+    test('notices a lost session', () async {
+      status(401);
+      await account.load();
+      await pumpEventQueue();
+      expect(account.phase, AccountPhase.loggedOut);
+    });
+  });
+
   test('errors of the server are shown, its English ones are not', () async {
     final server = FakeServer();
     final api = accountFor(server).api;
@@ -103,7 +306,7 @@ void main() {
     await expectLater(
       api.scanText('x'),
       throwsA(
-        isA<ApiException>().having((e) => e.message, 'message', contains('Screenshot')),
+        isA<ApiException>().having((e) => e.message, 'message', contains('später')),
       ),
     );
     server.answers['GET /api/app/chat'] = (_) => http.Response('<html>Bad gateway', 502);
@@ -188,10 +391,36 @@ void main() {
 
     void draw(Offset from, Offset to) {
       pen
-        ..down(from)
-        ..move(to)
-        ..up();
+        ..down(1, from)
+        ..move(1, to)
+        ..up(1);
     }
+
+    test('ignores a second finger until the first is lifted', () {
+      pen
+        ..toggle(PenTool.pen)
+        ..down(1, Offset.zero)
+        ..down(2, const Offset(200, 200))
+        ..move(2, const Offset(210, 200))
+        ..up(2)
+        ..move(1, const Offset(20, 0))
+        ..up(1);
+      expect(pen.strokes.single.points, [0, 0, 20, 0]);
+      expect(saved, [1]);
+      draw(const Offset(50, 50), const Offset(60, 50));
+      expect(pen.strokes, hasLength(2));
+    });
+
+    test('draws again after the tool was put down in the middle of a stroke', () {
+      pen
+        ..toggle(PenTool.pen)
+        ..down(1, Offset.zero)
+        ..toggle(PenTool.pen)
+        ..toggle(PenTool.pen);
+      draw(const Offset(50, 50), const Offset(60, 50));
+      expect(pen.strokes, hasLength(2));
+      expect(saved, [1, 2]);
+    });
 
     test('draws, erases and takes back', () {
       pen.pickColor(1);

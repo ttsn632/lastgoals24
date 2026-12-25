@@ -39,6 +39,8 @@ class SlipsTab extends StatefulWidget {
 }
 
 class _SlipsTabState extends State<SlipsTab> {
+  static const _afterwards = 'Danach siehst du hier live, wie er steht.';
+
   _Shown _shown = _Shown.open;
 
   /// Label of a company, null for all.
@@ -145,8 +147,11 @@ class _SlipsTabState extends State<SlipsTab> {
                   icon: Icons.receipt_long_outlined,
                   title: slips.isEmpty ? 'Noch keine Scheine' : 'Nichts dabei',
                   text: slips.isEmpty
-                      ? 'Importiere deinen Schein aus dem Wettkonto, scanne ihn oder '
-                            'wähl eine Datei. Danach siehst du hier live, wie er steht.'
+                      ? account.importsFromBookmaker
+                            ? 'Importiere deinen Schein aus dem Wettkonto, scanne ihn '
+                                  'oder wähl eine Datei. $_afterwards'
+                            : 'Scanne deinen Schein, wähl eine Datei oder trag ihn von '
+                                  'Hand ein. $_afterwards'
                       : 'In dieser Ansicht gibt es gerade keinen Schein.',
                 ),
               )

@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../config.dart';
+import '../data/web_data.dart';
+import '../logic/page_error.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -29,9 +30,6 @@ class _LiveTabState extends State<LiveTab> {
   /// The main page of the load that is running has failed.
   bool _failed = false;
 
-  /// How far the user has pulled, 0 to 1.
-  double _pull = 0;
-
   @override
   void initState() {
     super.initState();
@@ -44,30 +42,32 @@ class _LiveTabState extends State<LiveTab> {
     _web = WebViewController.fromPlatformCreationParams(params)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Palette.page)
-      ..addJavaScriptChannel('Lg24App', onMessageReceived: _onMessage)
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: _onNavigation,
           onPageStarted: (_) => _failed = false,
           onPageFinished: (_) => _onFinished(),
           onWebResourceError: (error) {
-            if (error.isForMainFrame ?? false) _failed = true;
+            if (pageFailed(error)) _onFailed();
           },
           onHttpError: (error) {
-            // Only the page itself: a missing crest is no reason to hide everything.
-            final path = error.request?.uri.path;
-            if (path == '/' || path == '') _failed = true;
+            // Only the page itself: a missing crest is no reason to hide everything. iOS
+            // reports nothing but pages, and without their address.
+            final path = error.request?.uri.path ?? '/';
+            if (path == '/' || path == '') _onFailed();
           },
         ),
       );
     if (_web.platform case final AndroidWebViewController android) {
       android.setMediaPlaybackRequiresUserGesture(false);
     }
+    WebData.instance.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
+    WebData.instance.removeListener(_load);
     _retry?.cancel();
     super.dispose();
   }
@@ -87,26 +87,24 @@ class _LiveTabState extends State<LiveTab> {
     return NavigationDecision.prevent;
   }
 
-  Future<void> _onFinished() async {
-    final script = await rootBundle.loadString('assets/js/pull_to_refresh.js');
-    if (!_failed) await _web.runJavaScript(script);
-    if (!mounted) return;
+  void _onFinished() {
+    if (_failed || !mounted) return;
+    _retry?.cancel();
     setState(() {
       _loading = false;
-      _offline = _failed;
-      _pull = 0;
+      _offline = false;
     });
-    _retry?.cancel();
-    if (_failed) _retry = Timer(_retryAfter, _load);
   }
 
-  void _onMessage(JavaScriptMessage message) {
-    if (message.message == 'refresh') {
-      HapticFeedback.lightImpact();
-      _load();
-    } else if (message.message.startsWith('pull:')) {
-      setState(() => _pull = double.tryParse(message.message.substring(5)) ?? 0);
-    }
+  void _onFailed() {
+    _failed = true;
+    if (!mounted) return;
+    _retry?.cancel();
+    _retry = Timer(_retryAfter, _load);
+    setState(() {
+      _loading = false;
+      _offline = true;
+    });
   }
 
   @override
@@ -132,23 +130,22 @@ class _LiveTabState extends State<LiveTab> {
                 ),
               ),
             ),
-          if (_pull > 0 || _loading)
-            Positioned(
-              top: _loading ? 16 : 40 * _pull - 20,
+          if (_loading)
+            const Positioned(
+              top: 16,
               left: 0,
               right: 0,
               child: Center(
                 child: Material(
                   elevation: 3,
                   color: Colors.white,
-                  shape: const CircleBorder(),
+                  shape: CircleBorder(),
                   child: Padding(
-                    padding: const EdgeInsets.all(9),
+                    padding: EdgeInsets.all(9),
                     child: SizedBox.square(
                       dimension: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.6,
-                        value: _loading ? null : _pull,
                         semanticsLabel: 'Live-Ergebnisse werden geladen',
                       ),
                     ),

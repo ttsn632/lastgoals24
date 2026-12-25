@@ -2,11 +2,11 @@
 
 Flutter-App (`com.lastgoals24.app`) mit drei Tabs:
 
-- **Live:** die Livescore-Seite lastgoals24.com mit Tor-Sound, Herunterziehen zum Neuladen und Hinweis ohne Netz.
+- **Live:** die Livescore-Seite lastgoals24.com mit Tor-Sound und Hinweis ohne Netz.
 - **Meine Scheine:** eigene Wettscheine mit Anbieter, Herkunft, Filtern und Summen. Jeder Schein lässt sich als Tabelle oder als Papier-Bon ansehen. Auf dem Papier setzt die App die Haken selbst, mit dem Stift kann man dazu kritzeln.
 - **Assistent:** Fragen zu den eigenen Scheinen. Er meldet sich von selbst, wenn auf einem Schein nur noch ein Spiel offen ist.
 
-Ein Schein kommt aus dem Wettkonto, per Scan, als Bild oder PDF oder von Hand in die App. Vor dem Speichern prüft ihn der Nutzer. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält keine Quoten, Angebote oder Werbung.
+Ein Schein kommt per Scan, als Bild oder PDF, von Hand oder aus dem Wettkonto in die App, sobald der Server diesen Import anbietet (siehe „Server“). Vor dem Speichern prüft ihn der Nutzer. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält keine Quoten, Angebote oder Werbung.
 
 ## Starten
 
@@ -72,13 +72,21 @@ Der Import aus dem Wettkonto braucht `POST /api/app/slips/scan-text`:
 - **Antwort:** derselbe Entwurf wie bei `POST /api/app/slips/scan`. Gespeichert wird nichts. Ein Aufruf zählt als ein gelesener Schein im Tageslimit.
 - **Fehler:** 422 ohne erkennbaren Schein, 429 am Tageslimit, 502 oder 503 ohne KI-Dienst, jeweils mit deutschem `detail`.
 
-Fehlt der Endpunkt noch (404 oder 405), bittet die App stattdessen um einen Screenshot.
+„Aus Wettkonto importieren“ erscheint erst, wenn der Server diesen Endpunkt hat. Die App fragt ihn nach Anmeldung und Start einmal mit leerem Text (`{"text": ""}`). Der Server muss das mit 422 ablehnen, bevor es im Tageslimit zählt.
+
+| Antwort | Bedeutung |
+|---|---|
+| 422 | Import vorhanden, die App zeigt ihn an |
+| 404 oder 405 | nicht vorhanden, der Import bleibt ausgeblendet. 405 kommt, weil der Pfad sonst als `/slips/{slip_id}` gilt. |
+| 401 | Anmeldung abgelaufen, zurück zum Login |
+| alles andere, auch ohne Netz | unklar, der Import bleibt ausgeblendet. Die App fragt beim nächsten Verbinden oder Aktualisieren wieder. |
+
+Scan, Foto, Datei und Eintragen von Hand hängen davon nicht ab.
 
 ### Was nur auf dem Handy liegt
 
 - **Zeichnungen** auf dem Papier-Bon, eine Datei je Schein. Der Server hat dafür keinen Endpunkt. Auf einem zweiten Handy fehlen sie deshalb, und beim Löschen der App gehen sie verloren.
-- **Auswahl der Benachrichtigungen.**
-- **Anmeldungen bei Wettanbietern** im eingebauten Browser. „Bei Wettanbietern abmelden“ in den Einstellungen löscht sie.
+- **Anmeldungen bei Wettanbietern** im eingebauten Browser. „Bei Wettanbietern abmelden“ in den Einstellungen löscht alle Webdaten der App: Cookies, localStorage und übrigen Speicher der Webseiten sowie den Cache. Die Live-Seite nutzt denselben Speicher. Ihre Einstellungen wie der Tor-Sound werden deshalb zurückgesetzt, und sie lädt danach neu.
 
 ## Import aus dem Wettkonto
 
@@ -136,8 +144,9 @@ Auf einem Mac mit Xcode und CocoaPods:
 
 ## Push
 
-Die App kann Push vorbereiten: Erlaubnis holen, Gerät bei Firebase anmelden, Auswahl merken. Das Senden vom Server gibt es noch nicht. Zum Einschalten:
+Push ist nur vorbereitet: Erlaubnis holen, Gerät bei Firebase anmelden, Auswahl merken. Das Senden vom Server gibt es noch nicht. Bis dahin führt in der App kein Weg zur Seite „Benachrichtigungen“. Zum Einschalten:
 
 1. Firebase-Projekt mit einer iOS- und einer Android-App (`com.lastgoals24.app`) anlegen und den APNs-Schlüssel hochladen.
 2. Die sechs Werte aus der Tabelle oben beim Bauen mitgeben.
 3. Auf dem Server einen Endpunkt für `Push.deviceId` und `Push.wanted` (`lib/data/push.dart`) und das Senden ergänzen.
+4. `NotificationsScreen` in den Einstellungen (`lib/screens/settings.dart`) wieder verlinken.

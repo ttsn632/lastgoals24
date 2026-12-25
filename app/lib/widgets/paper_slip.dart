@@ -58,10 +58,10 @@ class PaperSlip extends StatelessWidget {
             listenable: pen,
             builder: (context, child) => Listener(
               behavior: HitTestBehavior.opaque,
-              onPointerDown: _drawing((event) => pen.down(event.localPosition)),
-              onPointerMove: _drawing((event) => pen.move(event.localPosition)),
-              onPointerUp: _drawing((_) => pen.up()),
-              onPointerCancel: _drawing((_) => pen.up()),
+              onPointerDown: _drawing((e) => pen.down(e.pointer, e.localPosition)),
+              onPointerMove: _drawing((e) => pen.move(e.pointer, e.localPosition)),
+              onPointerUp: _drawing((e) => pen.up(e.pointer)),
+              onPointerCancel: _drawing((e) => pen.up(e.pointer)),
               child: child,
             ),
             child: CustomPaint(

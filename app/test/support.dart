@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -146,7 +147,8 @@ class FakeServer {
   final requests = <http.Request>[];
 
   /// Answers for "METHOD /path" that replace the usual ones.
-  final answers = <String, http.Response Function(http.Request request)>{};
+  final answers =
+      <String, FutureOr<http.Response> Function(http.Request request)>{};
 
   static http.Response json(
     Object? body, [
@@ -211,6 +213,7 @@ Future<AccountModel> loadedAccount(
   for (final MapEntry(:key, :value) in drawings.entries) {
     await account.drawings.save(key, value);
   }
+  await pumpEventQueue(); // the question for the text import
   return account;
 }))!;
 

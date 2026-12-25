@@ -37,14 +37,24 @@ class AccountModel extends ChangeNotifier {
   /// Why the server cannot be reached.
   String problem = '';
 
+  /// Whether the server reads the text of a bookmaker's page, null until it has said so.
+  bool? _readsText;
+  bool _asking = false;
+
   final _news = StreamController<String>.broadcast();
   Timer? _timer;
-  int _refreshes = 0;
+
+  /// Raised by every change of the slips: an answer from before is out of date.
+  int _version = 0;
 
   /// Own tips that changed their status, as a sentence.
   Stream<String> get news => _news.stream;
 
   bool get loggedIn => phase == AccountPhase.loggedIn;
+
+  /// Whether "Aus Wettkonto importieren" is offered.
+  bool get importsFromBookmaker =>
+      (account?.scan.available ?? false) && (_readsText ?? false);
 
   Slip? slip(int id) => slips.where((slip) => slip.id == id).firstOrNull;
 
@@ -57,55 +67,83 @@ class AccountModel extends ChangeNotifier {
     await _connect();
   }
 
-  Future<void> _connect() async {
-    try {
-      await api.restoreSession();
-      await drawings.load();
-      await _enter(await api.account());
-    } on ApiException catch (error) {
-      problem = error.message;
-      phase = error.status == 404 ? AccountPhase.disabled : AccountPhase.offline;
-      notifyListeners();
-    }
+  Future<void> _connect() => _enter(() async {
+    await api.restoreSession();
+    await drawings.load();
+    return api.account();
+  });
+
+  /// Fails only if the token is refused. Once it is used up the login stands, even if the
+  /// slips cannot be loaded yet.
+  Future<void> logIn(String token) async {
+    final next = await api.logIn(token);
+    _reset(AccountPhase.loading);
+    await _enter(() async => next);
   }
 
-  Future<void> logIn(String token) async => _enter(await api.logIn(token));
-
-  Future<void> _enter(Account next) async {
-    final loaded = next.email == null ? const <Slip>[] : await api.slips();
-    account = next;
-    slips = loaded;
-    phase = next.email == null ? AccountPhase.loggedOut : AccountPhase.loggedIn;
+  Future<void> _enter(Future<Account> Function() find) async {
+    final version = ++_version;
+    try {
+      final next = await find();
+      final loaded = next.email == null ? const <Slip>[] : await api.slips();
+      if (version != _version) return; // a newer login is on its way
+      account = next;
+      slips = loaded;
+      phase = next.email == null ? AccountPhase.loggedOut : AccountPhase.loggedIn;
+    } on ApiException catch (error) {
+      if (version != _version) return;
+      problem = error.message;
+      phase = error.status == 404 ? AccountPhase.disabled : AccountPhase.offline;
+    }
     notifyListeners();
+    unawaited(_askForTextImport());
+  }
+
+  /// Ask once whether the server reads texts. Without a clear answer the next connect or
+  /// refresh asks again.
+  Future<void> _askForTextImport() async {
+    if (!loggedIn || _readsText != null || _asking) return;
+    _asking = true;
+    try {
+      _readsText = await request((api) => api.readsText());
+    } on ApiException {
+      return; // the session is lost, and `request` has dealt with it
+    } finally {
+      _asking = false;
+    }
+    if (_readsText != null) notifyListeners();
   }
 
   Future<void> logOut() async {
     await api.logOut();
-    _leave();
+    _reset(AccountPhase.loggedOut);
   }
 
   Future<void> deleteAccount() async {
     await api.deleteAccount();
     await drawings.clear();
-    _leave();
+    _reset(AccountPhase.loggedOut);
   }
 
-  void _leave() {
-    _refreshes++; // an answer on its way is for the old login
+  /// Forget everything of the login so far.
+  void _reset(AccountPhase next) {
+    _version++;
     slips = const [];
     account = null;
-    phase = AccountPhase.loggedOut;
+    _readsText = null;
+    phase = next;
     notifyListeners();
   }
 
   /// Run a request of a logged-in user; a lost session leads back to the login.
   Future<T> request<T>(Future<T> Function(Api api) run) async {
+    final session = api.session;
     try {
       return await run(api);
     } on ApiException catch (error) {
-      if (error.status == 401 && loggedIn) {
+      if (error.status == 401 && loggedIn && session == api.session) {
         await api.forgetSession();
-        _leave();
+        _reset(AccountPhase.loggedOut);
       }
       rethrow;
     }
@@ -114,36 +152,47 @@ class AccountModel extends ChangeNotifier {
   /// Load the slips again. `quiet`: the user changed them, so that is no news.
   Future<void> refresh({bool quiet = false}) async {
     if (!loggedIn) return;
-    final run = ++_refreshes;
+    final version = ++_version;
     final next = await request((api) => api.slips());
-    if (run != _refreshes || !loggedIn) return; // a newer answer is on its way
+    if (version != _version) return;
     if (!quiet) _tell(slips, next);
     slips = next;
     notifyListeners();
+    unawaited(_askForTextImport());
   }
 
-  /// Limits of the day, e.g. after a scan.
+  /// What is left of the limits of the day.
   Future<void> refreshLimits() async {
+    if (!loggedIn) return;
+    final session = api.session;
     final next = await request((api) => api.account());
-    if (!loggedIn || next.email == null) return;
+    if (session != api.session || !loggedIn || next.email == null) return;
     account = next;
     notifyListeners();
   }
 
   Future<Slip> add(DraftSlip draft) async {
+    final session = api.session;
     final slip = await request((api) => api.addSlip(draft));
-    slips = [slip, ...slips];
-    notifyListeners();
+    if (session == api.session) _change([slip, ..._without(slip.id)]);
     return slip;
   }
 
   Future<void> delete(int id) async {
+    final session = api.session;
     await request((api) => api.deleteSlip(id));
     await drawings.remove(id);
-    slips = [
-      for (final slip in slips)
-        if (slip.id != id) slip,
-    ];
+    if (session == api.session) _change(_without(id));
+  }
+
+  List<Slip> _without(int id) => [
+    for (final slip in slips)
+      if (slip.id != id) slip,
+  ];
+
+  void _change(List<Slip> next) {
+    _version++;
+    slips = next;
     notifyListeners();
   }
 

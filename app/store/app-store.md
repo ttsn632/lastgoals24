@@ -1,6 +1,6 @@
 # Texte für App Store und Play Store
 
-Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen.
+Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen. Solange der Server den Import aus dem Wettkonto nicht anbietet, zeigt die App ihn nicht. Dann die Zeile „Schein aus deinem Wettkonto übernehmen“ und den Punkt „Aus Wettkonto“ in den Review Notes weglassen.
 
 ## Name (30)
 

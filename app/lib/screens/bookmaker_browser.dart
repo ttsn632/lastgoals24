@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../data/api.dart';
 import '../data/models.dart';
+import '../logic/page_error.dart';
 import '../logic/slip_text.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -70,7 +71,12 @@ class _BookmakerBrowserState extends State<BookmakerBrowser> {
             _look();
           },
           onWebResourceError: (error) {
-            if (error.isForMainFrame ?? false) _update(() => _failed = true);
+            if (!pageFailed(error)) return;
+            _update(() {
+              _failed = true;
+              _loading = false;
+              _page = null;
+            });
           },
         ),
       )
@@ -242,9 +248,10 @@ class _BookmakerBrowserState extends State<BookmakerBrowser> {
                       ),
                     ],
                   ),
-                  FilledButton(
-                    onPressed: page?.mayShowSlip ?? false ? _import : null,
-                    child: const Text('Diesen Schein importieren'),
+                  ActionButton(
+                    label: 'Diesen Schein importieren',
+                    enabled: page?.mayShowSlip ?? false,
+                    onPressed: _import,
                   ),
                   const Text(
                     'Du bist beim Anbieter eingeloggt, nicht bei uns.',

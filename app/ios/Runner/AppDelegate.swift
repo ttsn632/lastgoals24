@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import WebKit
 import firebase_messaging
 
 @main
@@ -16,5 +17,21 @@ import firebase_messaging
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let webData = FlutterMethodChannel(
+      name: "com.lastgoals24.app/web-data",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    webData.setMethodCallHandler { call, result in
+      guard call.method == "clear" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      WKWebsiteDataStore.default().removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+        modifiedSince: .distantPast
+      ) {
+        result(nil)
+      }
+    }
   }
 }

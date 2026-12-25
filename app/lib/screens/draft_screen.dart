@@ -72,8 +72,6 @@ class _ReadingScreenState extends State<_ReadingScreen> {
       if (mounted) setState(() => _error = error.message);
       return;
     }
-    // The limit of the day is only shown, so an error here does not matter.
-    unawaited(account.refreshLimits().catchError((Object _) {}));
     if (!mounted) return;
     if (!draft.supported) {
       setState(

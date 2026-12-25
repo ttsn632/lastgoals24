@@ -33,11 +33,16 @@ enum TipStatus {
 enum SlipOrigin {
   photo('aus Foto oder Datei'),
   manual('von Hand eingetragen'),
-  account('aus Wettkonto');
+  account('aus Wettkonto'),
+
+  /// From a newer server; this version of the app has no words for it.
+  unknown('andere Herkunft');
 
   const SlipOrigin(this.label);
 
   final String label;
+
+  static SlipOrigin parse(String value) => values.asNameMap()[value] ?? unknown;
 }
 
 DateTime? _time(Object? iso) => iso is String ? DateTime.parse(iso).toLocal() : null;
@@ -197,7 +202,7 @@ class Slip {
     id: json['id'] as int,
     name: json['name'] as String,
     bookmaker: json['bookmaker'] as String,
-    origin: SlipOrigin.values.byName(json['origin'] as String),
+    origin: SlipOrigin.parse(json['origin'] as String),
     ticket: json['ticket'] as String,
     createdAt: _time(json['created_at'])!,
     stakeCents: json['stake_cents'] as int,

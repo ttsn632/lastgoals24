@@ -36,16 +36,27 @@ class PageText {
 
   bool get showsSlip => mayShowSlip && _stake.hasMatch(text) && _slip.hasMatch(text);
 
-  static const _privateLabels =
-      r'kunden(?:nummer|-?nr\.?|-?id)|konto(?:nummer|-?nr\.?|stand|-?id)|benutzer(?:name)?|'
-      r'user(?:name)?|guthaben|saldo|balance|verfügbar|vorname|nachname|geburtsdatum|adresse|iban';
-  static final _privateLine = RegExp(
-    '^(?:mein |dein |ihr |aktuelles? |bonus)?(?:$_privateLabels)\\b',
-    caseSensitive: false,
-  );
+  /// Labels that say enough wherever they stand, as in "Max M. Kundennummer: 123".
+  static const _customer =
+      r'(?:kunden|\bkd\.?|konto|customer|account)[\s-]*(?:nummer|number|nr\.?|no\.?|id)|'
+      r'konto[\s-]*stand|(?:kunden|benutzer|nutzer|user|vor|nach)[\s-]*name|geburtsdatum|'
+      r'kontoinhaber';
+
+  /// Everyday words, or money as on a slip: only at the start of a line or of a part of it.
+  static const _customerAtStart =
+      r'(?:bonus|wett|spiel|konto)?[\s-]*(?:guthaben|saldo)|balance|benutzer|user|adresse|'
+      r'verfügbar(?:e[rs]? betrag)?|iban|(?:name|kunde|kundin)(?=\s*(?::|\d|$))|'
+      r'(?:wett|spiel)?konto(?=\s*(?::|\d))';
+  static const _before =
+      r'(?:(?:mein|dein|ihr|aktuell|verfügbar|gesamt)(?:e[rsnm]?)?[\s-]*)*';
+  static const _private =
+      '(?:$_customer|(?:^|[·•|,;/])\\s*$_before(?:$_customerAtStart))'
+      r'(?!\p{L})';
+  static final _privateLine = RegExp(_private, caseSensitive: false, unicode: true);
   static final _privateLabelOnly = RegExp(
-    '^(?:mein |dein |ihr |aktuelles? |bonus)?(?:$_privateLabels)\\s*:?\$',
+    '$_private\\s*:?\\s*\$',
     caseSensitive: false,
+    unicode: true,
   );
   static final _mail = RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+');
   static final _iban = RegExp(

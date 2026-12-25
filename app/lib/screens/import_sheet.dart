@@ -22,7 +22,9 @@ Future<void> showImportSheet(BuildContext context) => showModalBottomSheet<void>
       action(context);
     }
 
-    final scan = AccountScope.read(context).account!.scan.available;
+    final account = AccountScope.read(context);
+    final scan = account.account!.scan.available;
+    final bookmaker = account.importsFromBookmaker;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -35,13 +37,14 @@ Future<void> showImportSheet(BuildContext context) => showModalBottomSheet<void>
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             if (scan) ...[
-              _Way(
-                icon: Icons.download,
-                title: 'Aus Wettkonto importieren',
-                text: 'Beim Anbieter einloggen, Schein öffnen, fertig',
-                highlighted: true,
-                onTap: () => run(openBookmakerPicker),
-              ),
+              if (bookmaker)
+                _Way(
+                  icon: Icons.download,
+                  title: 'Aus Wettkonto importieren',
+                  text: 'Beim Anbieter einloggen, Schein öffnen, fertig',
+                  highlighted: true,
+                  onTap: () => run(openBookmakerPicker),
+                ),
               _Way(
                 icon: Icons.document_scanner_outlined,
                 title: 'Papierschein scannen',
@@ -73,11 +76,12 @@ Future<void> showImportSheet(BuildContext context) => showModalBottomSheet<void>
               onTap: () => run((context) => openDraft(context, DraftSlip())),
             ),
             if (scan)
-              const Text(
-                'Bild oder Text gehen zum Auslesen an den KI-Dienst Claude (Anthropic). '
+              Text(
+                '${bookmaker ? 'Bild oder Text gehen' : 'Das Bild geht'} zum Auslesen an '
+                'den KI-Dienst Claude (Anthropic). '
                 'Lastgoals24 speichert davon nur den Schein, den du bestätigst. '
                 'Verdecke Namen und Kundennummern.',
-                style: TextStyle(color: Palette.muted, fontSize: 11, height: 1.45),
+                style: const TextStyle(color: Palette.muted, fontSize: 11, height: 1.45),
               ),
           ],
         ),

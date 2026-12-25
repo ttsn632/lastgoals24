@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 /// A line drawn on a paper slip, in the coordinates of the paper.
 class Stroke {
   Stroke(this.color, this.points);
@@ -23,7 +25,8 @@ class Stroke {
 }
 
 /// The drawings on the slips, one small file per slip. They stay on this phone: the server
-/// has no place for them yet (see README.md).
+/// has no place for them yet (see README.md). A phone that cannot read or write them costs
+/// the drawings, nothing else.
 class Drawings {
   Drawings(this._directory);
 
@@ -32,8 +35,15 @@ class Drawings {
   Future<void> _writing = Future.value();
 
   Future<void> load() async {
-    await _directory.create(recursive: true);
-    await for (final file in _directory.list()) {
+    final List<FileSystemEntity> files;
+    try {
+      await _directory.create(recursive: true);
+      files = await _directory.list().toList();
+    } on FileSystemException catch (error) {
+      debugPrint('The drawings could not be read: $error');
+      return;
+    }
+    for (final file in files) {
       final id = int.tryParse(file.uri.pathSegments.last.replaceFirst('.json', ''));
       if (file is! File || id == null) continue;
       try {
@@ -78,8 +88,12 @@ class Drawings {
 
   /// One write after the other, so that the newest strokes win.
   Future<void> _queue(Future<void> Function() write) {
-    final done = _writing.then((_) => write());
-    _writing = done.catchError((Object _) {});
-    return done;
+    return _writing = _writing.then((_) async {
+      try {
+        await write();
+      } on FileSystemException catch (error) {
+        debugPrint('The drawings could not be stored: $error');
+      }
+    });
   }
 }

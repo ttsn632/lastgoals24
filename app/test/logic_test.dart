@@ -106,6 +106,54 @@ $slipPage''').cleaned;
       }
     });
 
+    test('loses customer data in all common wordings', () {
+      for (final line in [
+        'Aktueller Kontostand 99,00 €',
+        'Ihre Kundennummer 123',
+        'Meine Kundennummer: 123',
+        'Kunden Nr. 123456',
+        'Konto Nr. 5',
+        'Kunde: 123456',
+        'Name: Max Muster',
+        'Max M. · Kundennummer: 123',
+        'Max M. Kundennummer: 123',
+        'Max M. · Guthaben 120,50 €',
+        'Verfügbares Guthaben: 5,00 €',
+        'Bonusguthaben 5,00 €',
+        'Wettkonto: 123',
+      ]) {
+        expect(page('$line\n$slipPage').cleaned, slipPage, reason: line);
+      }
+      for (final label in [
+        'Ihre Kundennummer:',
+        'Aktueller Kontostand',
+        'Kunden Nr.:',
+        'Kunde:',
+        'Name',
+        'Max M. · Kundennummer:',
+      ]) {
+        expect(page('$label\ngeheim\n$slipPage').cleaned, slipPage, reason: label);
+      }
+    });
+
+    test('keeps everything that belongs to the slip', () {
+      const lines = [
+        'Mein Einsatz: 10,00 €',
+        'Einsatz (Bonusguthaben): 10,00 €',
+        'Gesamteinsatz 10,00 €',
+        'Gesamtquote 5,09',
+        'Auszahlung: 50,90 €',
+        'Ticketnummer: 367374',
+        'Ticket-Nr. 367374',
+        'Wettschein Nr. 5',
+        'Schein-ID 48213',
+        'Union Berlin – Hertha BSC',
+        'Bodø/Glimt – Molde',
+        'Ibanez trifft',
+      ];
+      expect(page(lines.join('\n')).cleaned, lines.join('\n'));
+    });
+
     test('is cut at the limit of the server', () {
       expect(page('Tipp 1\n' * 9000).cleaned.length, maxTextLength);
     });

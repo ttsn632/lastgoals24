@@ -24,6 +24,9 @@ class PenController extends ChangeNotifier {
   List<Stroke> _strokes;
   final List<List<Stroke>> _undo = [];
   List<Stroke>? _before;
+
+  /// The finger that draws; a palm or a second finger does nothing meanwhile.
+  int? _pointer;
   PenTool _tool = PenTool.none;
   int _color = 0;
 
@@ -34,17 +37,21 @@ class PenController extends ChangeNotifier {
 
   /// Choosing the active tool again puts it down, so that the paper scrolls.
   void toggle(PenTool tool) {
+    _finish();
     _tool = _tool == tool ? PenTool.none : tool;
     notifyListeners();
   }
 
   void pickColor(int color) {
+    _finish();
     _color = color;
     _tool = PenTool.pen;
     notifyListeners();
   }
 
-  void down(Offset point) {
+  void down(int pointer, Offset point) {
+    if (_pointer != null) return;
+    _pointer = pointer;
     _before = [..._strokes];
     if (_tool == PenTool.pen) {
       _strokes = [
@@ -52,11 +59,11 @@ class PenController extends ChangeNotifier {
         Stroke(_color, [point.dx, point.dy]),
       ];
     }
-    move(point);
+    move(pointer, point);
   }
 
-  void move(Offset point) {
-    if (_before == null) return;
+  void move(int pointer, Offset point) {
+    if (pointer != _pointer) return;
     if (_tool == PenTool.pen) {
       final points = _strokes.last.points;
       final far = (Offset(points[points.length - 2], points.last) - point).distance;
@@ -71,9 +78,14 @@ class PenController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void up() {
+  void up(int pointer) {
+    if (pointer == _pointer) _finish();
+  }
+
+  void _finish() {
     final before = _before;
     _before = null;
+    _pointer = null;
     if (before == null || before.length == _strokes.length) return;
     _undo.add(before);
     if (_undo.length > _maxUndo) _undo.removeAt(0);
@@ -82,6 +94,7 @@ class PenController extends ChangeNotifier {
 
   /// Takes back the last change; beyond this visit, the last stroke.
   void undo() {
+    _finish();
     if (_undo.isNotEmpty) {
       _strokes = _undo.removeLast();
     } else if (_strokes.isNotEmpty) {

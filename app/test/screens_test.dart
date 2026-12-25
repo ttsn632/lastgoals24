@@ -54,6 +54,44 @@ void main() {
     expect(find.text('Storniert'), findsNothing); // no such slip, no tab
   });
 
+  testWidgets('the import from a bookmaker shows once the server has it', (tester) async {
+    for (final (status, shown) in [(405, findsNothing), (422, findsOneWidget)]) {
+      final server = FakeServer();
+      server.answers['POST /api/app/slips/scan-text'] = (_) =>
+          FakeServer.json({'detail': 'x'}, status);
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const SlipsTab());
+      expect(find.text('Noch keine Scheine'), findsOneWidget);
+      expect(find.textContaining('Wettkonto'), shown);
+
+      await tester.tap(find.text('+ Schein hinzufügen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aus Wettkonto importieren'), shown);
+      for (final way in [
+        'Papierschein scannen',
+        'Foto oder Screenshot',
+        'Datei wählen',
+        'Von Hand eintragen',
+      ]) {
+        expect(find.text(way), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the settings show what is left today, and no push', (tester) async {
+    final server = FakeServer();
+    final account = await loadedAccount(tester, server);
+    server.answers['GET /api/app/account'] = (_) => FakeServer.json({
+      ...server.account,
+      'chat': {'available': true, 'left_today': 20},
+    });
+    await pumpApp(tester, account, const SettingsScreen());
+    expect(find.textContaining('20 Fragen'), findsOneWidget);
+    expect(find.text('Bei Wettanbietern abmelden'), findsOneWidget);
+    expect(find.text('Benachrichtigungen'), findsNothing);
+  });
+
   testWidgets('the app starts with the account of the last time', (tester) async {
     final server = FakeServer(slips: slips);
     const links = EventChannel('com.llfbandit.app_links/events');
@@ -147,7 +185,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(account.drawings[1], hasLength(2));
 
+    // A second finger does not add to the stroke of the first.
     await tester.runAsync(() async {
+      final first = await tester.startGesture(tester.getCenter(paper));
+      final palm = await tester.startGesture(
+        tester.getTopLeft(paper) + const Offset(30, 90),
+      );
+      await palm.moveBy(const Offset(0, 40));
+      await palm.up();
+      await first.moveBy(const Offset(40, 0));
+      await first.up();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(account.drawings[1], hasLength(3));
+    expect(account.drawings[1].last.points, hasLength(4));
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Rückgängig'));
       await tester.tap(find.byTooltip('Rückgängig'));
       await tester.tap(find.byTooltip('Rückgängig'));
       await Future<void>.delayed(const Duration(milliseconds: 100));

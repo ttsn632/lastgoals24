@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -51,38 +50,61 @@ class Api {
   /// Claude reads or answers, the server itself gives up after 90 seconds.
   static const _aiTimeout = Duration(seconds: 100);
 
+  static const _scanText = '/api/app/slips/scan-text';
+
   final Uri baseUrl;
   final SessionStore _store;
   final http.Client _client;
   String? _session;
 
-  Future<void> restoreSession() async => _session = await _store.read();
+  /// Token of the login, null without one.
+  String? get session => _session;
 
-  Future<void> forgetSession() async {
-    _session = null;
-    await _store.write(null);
+  /// A session that cannot be read is none: the user logs in again.
+  Future<void> restoreSession() async {
+    try {
+      final stored = await _store.read();
+      _session ??= stored; // a login may have been faster
+    } on Exception catch (error) {
+      debugPrint('The session could not be read: $error');
+    }
+  }
+
+  Future<void> forgetSession() => _keep(null);
+
+  /// If the phone cannot store it, the login lasts until the app is closed.
+  Future<void> _keep(String? session) async {
+    _session = session;
+    try {
+      await _store.write(session);
+    } on Exception catch (error) {
+      debugPrint('The session could not be stored: $error');
+    }
   }
 
   // Account
 
-  Future<Account> account() async =>
-      Account.fromJson(await _send('GET', '/api/app/account') as Json);
+  Future<Account> account() async {
+    final answer = await _send('GET', '/api/app/account');
+    return _parse(() => Account.fromJson(answer as Json));
+  }
 
   Future<void> requestLoginLink(String email) =>
       _send('POST', '/api/app/account/login-link', json: {'email': email.trim()});
 
   /// Exchange the token of a mail for a session. The app asked for 18+ at its first start.
   Future<Account> logIn(String token) async {
-    final answer =
-        await _send(
-              'POST',
-              '/api/app/account/login',
-              json: {'token': token, 'adult': true},
-            )
-            as Json;
-    _session = answer['session'] as String;
-    await _store.write(_session);
-    return Account.fromJson(answer);
+    final answer = await _send(
+      'POST',
+      '/api/app/account/login',
+      json: {'token': token, 'adult': true},
+    );
+    final (session, account) = _parse(() {
+      final json = answer as Json;
+      return (json['session'] as String, Account.fromJson(json));
+    });
+    await _keep(session);
+    return account;
   }
 
   Future<void> logOut() async {
@@ -97,39 +119,54 @@ class Api {
 
   // Slips
 
-  Future<List<Slip>> slips() async => [
-    for (final slip in await _send('GET', '/api/app/slips') as List)
-      Slip.fromJson(slip as Json),
-  ];
+  Future<List<Slip>> slips() async {
+    final answer = await _send('GET', '/api/app/slips');
+    return _parse(
+      () => [for (final slip in answer as List) Slip.fromJson(slip as Json)],
+    );
+  }
 
-  Future<Slip> addSlip(DraftSlip slip) async =>
-      Slip.fromJson(await _send('POST', '/api/app/slips', json: slip.toJson()) as Json);
+  Future<Slip> addSlip(DraftSlip slip) async {
+    final answer = await _send('POST', '/api/app/slips', json: slip.toJson());
+    return _parse(() => Slip.fromJson(answer as Json));
+  }
 
   Future<void> deleteSlip(int id) => _send('DELETE', '/api/app/slips/$id');
 
   /// Read a photo (JPEG, PNG or HEIC).
-  Future<DraftSlip> scanPhoto(Uint8List photo) async => DraftSlip.fromJson(
-    await _send('POST', '/api/app/slips/scan', bytes: photo, timeout: _aiTimeout) as Json,
-  );
+  Future<DraftSlip> scanPhoto(Uint8List photo) async {
+    final answer = await _send(
+      'POST',
+      '/api/app/slips/scan',
+      bytes: photo,
+      timeout: _aiTimeout,
+    );
+    return _parse(() => DraftSlip.fromJson(answer as Json));
+  }
+
+  /// Whether the server has [scanText], null if that is not clear right now. An empty
+  /// text is refused before it counts as a use.
+  Future<bool?> readsText() async {
+    try {
+      await _send('POST', _scanText, json: {'text': ''});
+    } on ApiException catch (error) {
+      if (error.status == 401) rethrow;
+      if (error.status == 422) return true;
+      // 405: without it, "scan-text" is taken for the number of a slip.
+      if (error.status == 404 || error.status == 405) return false;
+    }
+    return null;
+  }
 
   /// Read the text of a bookmaker's page.
   Future<DraftSlip> scanText(String text) async {
-    try {
-      final draft = await _send(
-        'POST',
-        '/api/app/slips/scan-text',
-        json: {'text': text},
-        timeout: _aiTimeout,
-      );
-      return DraftSlip.fromJson(draft as Json);
-    } on ApiException catch (error) {
-      if (error.status != 404 && error.status != 405) rethrow;
-      throw const ApiException(
-        404,
-        'Der Import aus dem Wettkonto ist auf dem Server noch nicht '
-        'eingeschaltet. Nimm so lange einen Screenshot.',
-      );
-    }
+    final answer = await _send(
+      'POST',
+      _scanText,
+      json: {'text': text},
+      timeout: _aiTimeout,
+    );
+    return _parse(() => DraftSlip.fromJson(answer as Json));
   }
 
   /// Assign a match to a tip.
@@ -147,26 +184,47 @@ class Api {
       _send('PATCH', '/api/app/tips/$tipId', json: {'result': result});
 
   /// Matches of a day ("2026-12-26").
-  Future<List<Fixture>> fixtures(String day, String query) async => [
-    for (final fixture
-        in await _send('GET', '/api/app/fixtures', query: {'day': day, 'q': query.trim()})
-            as List)
-      Fixture.fromJson(fixture as Json),
-  ];
+  Future<List<Fixture>> fixtures(String day, String query) async {
+    final answer = await _send(
+      'GET',
+      '/api/app/fixtures',
+      query: {'day': day, 'q': query.trim()},
+    );
+    return _parse(
+      () => [for (final fixture in answer as List) Fixture.fromJson(fixture as Json)],
+    );
+  }
 
   // Assistant
 
-  Future<List<ChatMessage>> chat() async => [
-    for (final message in await _send('GET', '/api/app/chat') as List)
-      ChatMessage.fromJson(message as Json),
-  ];
+  Future<List<ChatMessage>> chat() async {
+    final answer = await _send('GET', '/api/app/chat');
+    return _parse(
+      () => [for (final message in answer as List) ChatMessage.fromJson(message as Json)],
+    );
+  }
 
-  Future<ChatMessage> ask(String text) async => ChatMessage.fromJson(
-    await _send('POST', '/api/app/chat', json: {'text': text}, timeout: _aiTimeout)
-        as Json,
-  );
+  Future<ChatMessage> ask(String text) async {
+    final answer = await _send(
+      'POST',
+      '/api/app/chat',
+      json: {'text': text},
+      timeout: _aiTimeout,
+    );
+    return _parse(() => ChatMessage.fromJson(answer as Json));
+  }
 
   Future<void> clearChat() => _send('DELETE', '/api/app/chat');
+
+  /// An answer this version of the app does not understand is an error like any other.
+  static T _parse<T>(T Function() read) {
+    try {
+      return read();
+    } on Object catch (error) {
+      debugPrint('Unexpected answer: $error');
+      throw const ApiException(0, 'Unerwartete Antwort vom Server.');
+    }
+  }
 
   Future<Object?> _send(
     String method,
@@ -199,12 +257,7 @@ class Api {
           .timeout(timeout);
     } on TimeoutException {
       throw const ApiException(0, 'Der Server antwortet nicht. Versuch es noch mal.');
-    } on Exception catch (error) {
-      if (error is! SocketException &&
-          error is! http.ClientException &&
-          error is! TlsException) {
-        rethrow;
-      }
+    } on Exception {
       throw const ApiException(0, 'Keine Verbindung zum Server. Versuch es noch mal.');
     }
 
