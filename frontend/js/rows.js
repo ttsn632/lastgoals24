@@ -120,7 +120,8 @@ export class MatchRow {
     }
     setText(view.full, team.name);
     setText(view.short, shortName);
-    const label = `${shortName}|${redCards}`;
+    const { score } = this.shown.match;
+    const label = `${shortName}|${redCards}|${score.home}:${score.away}`;
     if (view.label !== label) {
       view.label = label;
       view.fitted = false;

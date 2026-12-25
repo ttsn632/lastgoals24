@@ -404,7 +404,7 @@ button, input, select { font: inherit; color: inherit; }
 /* --- Phones: both team names readable from 360 px ---------------------------- */
 
 @media (max-width: 600px) {
-  .match { grid-template-columns: 32px 38px minmax(0, 1fr) 44px minmax(0, 1fr) 2px; height: auto; min-height: var(--row-height); }
+  .match { grid-template-columns: 32px 38px minmax(0, 1fr) minmax(44px, max-content) minmax(0, 1fr) 2px; height: auto; min-height: var(--row-height); }
   .m-country { letter-spacing: 0; }
   .m-minute { letter-spacing: -0.2px; }
   .m-team { gap: 2px; padding: 0 1px; }

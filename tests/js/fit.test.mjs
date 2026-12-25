@@ -5,8 +5,14 @@ import { test } from "node:test";
 import { FakeElement, startApp } from "./fake-dom.mjs";
 
 let cell = 90; // px for a name
+let measured = 0;
 const CHAR = { null: 6.6, small: 6 };
-Object.defineProperty(FakeElement.prototype, "clientWidth", { get: () => cell });
+Object.defineProperty(FakeElement.prototype, "clientWidth", {
+  get() {
+    measured += 1;
+    return cell;
+  },
+});
 Object.defineProperty(FakeElement.prototype, "scrollWidth", {
   get() {
     const fit = this.getAttribute("data-fit");
@@ -30,7 +36,7 @@ const page = await startApp(
 );
 
 let version = 1;
-const show = (home, away) => page.send({ stream: "s", version: (version += 1), matches: [match(home, away)], removed: [], events: [] });
+const show = (home, away, score = { home: 0, away: 0 }) => page.send({ stream: "s", version: (version += 1), matches: [{ ...match(home, away), score }], removed: [], events: [] });
 const fits = () => page.$("ticker").querySelectorAll(".m-name").map((name) => name.getAttribute("data-fit"));
 
 test("a name that fits stays as it is, a longer one gets smaller, a very long one wraps", () => {
@@ -48,9 +54,24 @@ test("another width or a loaded font fits all names again", () => {
   show("Central Coast Mariners", "Arsenal");
   assert.deepEqual(fits(), ["wrap", null]);
   cell = 200;
+  window.innerWidth = 600;
   window.fire("resize");
   assert.deepEqual(fits(), [null, null]);
   cell = 90;
   document.fonts.fire("loadingdone");
   assert.deepEqual(fits(), ["wrap", null]);
+});
+
+test("a resize that keeps the width, like the address bar on a phone, measures nothing", () => {
+  measured = 0;
+  window.fire("resize");
+  assert.equal(measured, 0);
+});
+
+test("a wider score leaves less space, so the names are fitted again", () => {
+  show("Real Madrid", "Arsenal");
+  assert.deepEqual(fits(), [null, null]);
+  cell = 70;
+  show("Real Madrid", "Arsenal", { home: 10, away: 0 });
+  assert.deepEqual(fits(), ["small", null]);
 });

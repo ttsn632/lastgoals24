@@ -104,7 +104,12 @@ function renderTicker() {
 
 function initNameFit() {
   const refit = () => fitTeamNames(matchList.views.values(), { all: true });
-  window.addEventListener("resize", refit);
+  let width = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === width) return;
+    width = window.innerWidth;
+    refit();
+  });
   document.fonts.addEventListener("loadingdone", refit);
 }
 
