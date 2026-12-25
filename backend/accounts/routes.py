@@ -74,6 +74,8 @@ class DraftTip(BaseModel):
     home: str
     away: str
     kickoff: datetime | None
+    kickoff_date: date | None
+    """The day, if a slip prints no time. Counts only while `kickoff` is not known."""
     market: Market
     selection: str | None
     line: float | None
@@ -91,6 +93,7 @@ class DraftSlip(BaseModel):
     stake_cents: int | None
     payout_cents: int | None
     tips: list[DraftTip]
+    """Empty if the slip is not supported."""
 
 
 class Question(BaseModel):
@@ -184,13 +187,14 @@ class Accounts:
         return self.assistant
 
     async def _draft(self, scanned: ScannedSlip) -> DraftSlip:
-        tips = [await self._draft_tip(tip) for tip in scanned.tips]
+        supported = scanned.bet_type in ("single", "combo")
+        tips = [await self._draft_tip(tip) for tip in scanned.tips] if supported else []
         payout = scanned.payout
         if payout is None and scanned.stake is not None and scanned.total_odds is not None:
             payout = scanned.stake * scanned.total_odds
         return DraftSlip(
             bookmaker=(scanned.bookmaker or "")[:80],
-            supported=scanned.bet_type in ("single", "combo"),
+            supported=supported,
             stake_cents=_cents(scanned.stake),
             payout_cents=_cents(payout),
             tips=tips,
@@ -203,14 +207,15 @@ class Accounts:
         if bet.market is Market.OTHER or not is_valid_bet(bet):
             bet = Bet(Market.OTHER)
         home, away = tip.home.strip()[:80], tip.away.strip()[:80]
-        kickoff, has_time = _kickoff(tip.date, tip.time, self.zone)
-        match = await self.fixtures.assign(home, away, kickoff) if home and away else None
-        if match is None and not has_time:
-            kickoff = None  # noon was only good for finding the day
+        kickoff, kickoff_date = _kickoff(tip.date, tip.time, self.zone)
+        match = None
+        if home and away:
+            match = await self.fixtures.assign(home, away, kickoff, kickoff_date)
         return DraftTip(
             home=home,
             away=away,
             kickoff=match.kickoff if match else kickoff,
+            kickoff_date=kickoff_date,
             market=bet.market,
             selection=bet.selection,
             line=bet.line,
@@ -455,9 +460,12 @@ def _cents(amount: float | None) -> int | None:
     return round(amount * 100) if amount is not None and 0 <= amount <= 1_000_000 else None
 
 
-def _kickoff(day: str | None, time: str | None, zone: ZoneInfo) -> tuple[datetime | None, bool]:
-    """(kickoff, is the time known) from what was read; noon if only the date is known."""
-    for text, has_time in ((f"{day}T{time}", True), (f"{day}T12:00", False)):
-        with contextlib.suppress(ValueError):
-            return datetime.fromisoformat(text).replace(tzinfo=zone), has_time
-    return None, False
+def _kickoff(
+    day: str | None, time: str | None, zone: ZoneInfo
+) -> tuple[datetime | None, date | None]:
+    """(kickoff, None) from what was read, or (None, date) if only the date is known."""
+    with contextlib.suppress(ValueError):
+        return datetime.fromisoformat(f"{day}T{time}").replace(tzinfo=zone), None
+    with contextlib.suppress(ValueError):
+        return None, date.fromisoformat(day or "")
+    return None, None

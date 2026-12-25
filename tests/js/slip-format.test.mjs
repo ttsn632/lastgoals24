@@ -36,6 +36,7 @@ test("a tip shows minute, status or kickoff, and what is missing", () => {
   assert.equal(tipClock(tip(1, "shaky", { fixture: fixture("m") })), "61'");
   assert.equal(tipClock(tip(1, "won", { fixture: fixture("m", "finished") })), "Ende");
   assert.equal(tipClock(tip(1, "open")), "ohne Datum");
+  assert.equal(tipClock(tip(1, "open", { kickoff_date: "2026-12-27" })), "So 27.12.");
   assert.equal(tipStateText(tip(1, "shaky", { note: "noch 1 Tor nötig" })), "◐ Wackelt · noch 1 Tor nötig");
   const now = new Date(2026, 11, 26, 9);
   assert.equal(formatWhen(new Date(2026, 11, 26, 18, 30).toISOString(), now), "18:30");
@@ -70,7 +71,7 @@ test("a draft says what is missing and becomes a request", () => {
   draft.tips[0].odds = 1.5;
   draft.tips[0].fixture = fixture("m1");
   assert.deepEqual(missingIn(draft), []);
-  assert.deepEqual(slipBody(draft).tips, [{ home: "A", away: "B", kickoff: null, market: "1x2", selection: "1", line: null, text: "", odds: 1.5, fixture_id: "m1" }]);
+  assert.deepEqual(slipBody(draft).tips, [{ home: "A", away: "B", kickoff: null, kickoff_date: null, market: "1x2", selection: "1", line: null, text: "", odds: 1.5, fixture_id: "m1" }]);
 });
 
 test("bets have short names", () => {

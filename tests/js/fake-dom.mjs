@@ -39,6 +39,7 @@ export class FakeElement extends FakeNode {
     this.parent = null;
     this.listeners = {};
     this.open = false;
+    this.value = "";
     this.style = { setProperty() {} };
     this.classList = new FakeClassList(this);
     this.dataset = new Proxy(this.attrs, {

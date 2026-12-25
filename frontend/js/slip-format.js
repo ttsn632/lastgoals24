@@ -23,18 +23,28 @@ export function tipStateText(tip) {
 /** What stands in front of a tip's match: minute, "HZ", "Ende" or the kickoff. */
 export function tipClock(tip) {
   const { fixture } = tip;
-  if (!fixture || phaseOf(fixture) === "upcoming") return tip.kickoff ? formatWhen(tip.kickoff) : "ohne Datum";
+  if (!fixture || phaseOf(fixture) === "upcoming") return tipWhen(tip) || "ohne Datum";
   const label = { finished: "Ende", cancelled: "Abg.", half_time: "HZ", extra_time_break: "Pause", penalties: "Elfm.", interrupted: "Unterbr." }[fixture.status];
   return label ?? (formatMinute(fixture.minute, fixture.added_time) || "live");
+}
+
+/** Kickoff of a tip, or only the day if the slip has no time; "" if neither is known. */
+export function tipWhen({ kickoff, kickoff_date }) {
+  if (kickoff) return formatWhen(kickoff);
+  return kickoff_date ? formatDay(new Date(`${kickoff_date}T12:00`)) : "";
+}
+
+/** "Sa 26.12." */
+function formatDay(date) {
+  const weekday = date.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+  return `${weekday} ${date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}`;
 }
 
 /** Kickoff as "18:30" today, else "Sa 26.12. 18:30". */
 export function formatWhen(iso, now = new Date()) {
   const date = new Date(iso);
   if (date.toDateString() === now.toDateString()) return formatKickoff(iso);
-  const weekday = date.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
-  const day = date.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
-  return `${weekday} ${day} ${formatKickoff(iso)}`;
+  return `${formatDay(date)} ${formatKickoff(iso)}`;
 }
 
 /** 5090 -> "50,90 €" */
@@ -92,7 +102,7 @@ export function betLabel({ market, selection, line, text }) {
   return selection || text || "";
 }
 
-export const emptyTip = () => ({ home: "", away: "", kickoff: null, market: "1x2", selection: "1", line: null, text: "", odds: null, fixture: null });
+export const emptyTip = () => ({ home: "", away: "", kickoff: null, kickoff_date: null, market: "1x2", selection: "1", line: null, text: "", odds: null, fixture: null });
 export const emptySlip = () => ({ name: "", bookmaker: "", stake_cents: null, payout_cents: null, tips: [emptyTip()] });
 
 /** What still keeps a draft from being saved, in words; [] when it is complete. */
@@ -118,6 +128,7 @@ export function slipBody(draft) {
       home: tip.home.trim(),
       away: tip.away.trim(),
       kickoff: tip.kickoff,
+      kickoff_date: tip.kickoff_date,
       market: tip.market,
       selection: tip.selection,
       line: tip.line,

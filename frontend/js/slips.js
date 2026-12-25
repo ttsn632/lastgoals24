@@ -4,7 +4,7 @@ import { backHead, busy, dangerButton, errorLine, fill } from "./account-ui.js";
 import { h } from "./dom.js";
 import { formatMinute, phaseOf } from "./format.js";
 import { cameraIcon, chatIcon } from "./icons.js";
-import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, lineChoices, missingIn, numberText, parseNumber, slipBody, STATUS, tipClock, tipStateText, toLocalInput } from "./slip-format.js";
+import { BETS, betLabel, emptySlip, emptyTip, euros, formatWhen, fromLocalInput, isSettled, latestGoal, lineChoices, missingIn, numberText, parseNumber, slipBody, STATUS, tipClock, tipStateText, tipWhen, toLocalInput } from "./slip-format.js";
 
 const DECIDED_SHOWN = 20; // decided slips before "Mehr anzeigen"
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024; // same as in the backend
@@ -205,7 +205,7 @@ function editTip(app, tip, change) {
 
 /** Search the matches of a day; `onPick(fixture, button)`. */
 function fixturePicker(app, tip, onPick) {
-  const day = h("input", { type: "date", class: "ac-input", "aria-label": "Tag", value: toLocalInput(tip.kickoff ?? new Date().toISOString()).slice(0, 10) });
+  const day = h("input", { type: "date", class: "ac-input", "aria-label": "Tag", value: (tip.kickoff || !tip.kickoff_date ? toLocalInput(tip.kickoff ?? new Date().toISOString()) : tip.kickoff_date).slice(0, 10) });
   const search = h("input", { type: "search", class: "ac-input", placeholder: "Team suchen…", "aria-label": "Team suchen", autocomplete: "off" });
   const list = h("div", { class: "ac-picker" });
   let run = 0;
@@ -327,7 +327,7 @@ export function slipFormView(app) {
               "span",
               { class: "sl-check-match" },
               h("b", { text: tip.fixture ? `${tip.fixture.home} – ${tip.fixture.away}` : `${tip.home} – ${tip.away}` }),
-              tip.kickoff && h("small", { text: formatWhen(tip.kickoff) }),
+              tipWhen(tip) && h("small", { text: tipWhen(tip) }),
               !tip.fixture && h("small", { class: "warn", text: "Spiel nicht gefunden – Korrigieren" }),
             ),
             h("span", { class: "sl-pick", text: betLabel(tip) }),
@@ -418,7 +418,10 @@ function tipFields(app, tip, index, onRemove) {
   function render() {
     // Other names or another time may mean another match: the server looks for it when saving.
     const forget = () => {
-      if (!tip.fixture) return;
+      if (tip.kickoff_date && tip.kickoff && tip.kickoff === tip.fixture?.kickoff) {
+        tip.kickoff = null; // it came from that match, the slip only has the day
+        kickoff.querySelector("input").value = "";
+      }
       tip.fixture = null;
       match.replaceChildren(...matchLine());
     };
@@ -435,9 +438,14 @@ function tipFields(app, tip, index, onRemove) {
     const matchLine = () => {
       const button = h("button", { type: "button", class: "link-btn", text: tip.fixture ? "ändern" : "Spiel suchen" });
       button.addEventListener("click", pick);
-      const text = tip.fixture ? `✓ ${tip.fixture.home} – ${tip.fixture.away}, ${formatWhen(tip.fixture.kickoff)}` : "Noch keinem Spiel zugeordnet.";
+      const day = !tip.kickoff && tipWhen(tip);
+      const text = tip.fixture ? `✓ ${tip.fixture.home} – ${tip.fixture.away}, ${formatWhen(tip.fixture.kickoff)}` : `Noch keinem Spiel zugeordnet.${day ? ` Datum auf dem Schein: ${day}` : ""}`;
       return [h("span", { text }), button];
     };
+    const kickoff = field("Anstoß", { type: "datetime-local", value: toLocalInput(tip.kickoff) }, (value) => {
+      tip.kickoff = fromLocalInput(value);
+      forget();
+    });
     const match = h("p", { class: "sl-match-line ac-small" }, matchLine());
     const remove = onRemove && h("button", { type: "button", class: "link-btn", text: "entfernen" });
     if (remove) remove.addEventListener("click", onRemove);
@@ -453,10 +461,7 @@ function tipFields(app, tip, index, onRemove) {
         tip.away = value;
         forget();
       }),
-      field("Anstoß", { type: "datetime-local", value: toLocalInput(tip.kickoff) }, (value) => {
-        tip.kickoff = fromLocalInput(value);
-        forget();
-      }),
+      kickoff,
       select("Tipp", BETS, bet, (value) => {
         const [market, selection = null] = value.split(":");
         Object.assign(tip, { market, selection, line: market === "over_under" ? (tip.line ?? 2.5) : null });

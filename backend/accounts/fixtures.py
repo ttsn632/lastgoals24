@@ -35,6 +35,8 @@ MAX_CACHED_DAYS = 5
 REQUESTS_PER_HOUR = 30
 """For the whole site, once for days and once for results. The provider's daily quota is
 shared with the live scores, which must always keep theirs."""
+MAX_OFFERED = 1000
+"""Matches shown to users that are remembered, so that saving one needs no request."""
 UNDATED_DAYS = 3
 """A tip without a readable date is searched from today on over this many days."""
 
@@ -84,6 +86,8 @@ class Fixtures:
         self._clock = clock
         self._days: OrderedDict[date, tuple[float, list[Match] | None]] = OrderedDict()
         """Day -> (valid until, its matches or None if loading them failed)."""
+        self._offered: OrderedDict[str, Match] = OrderedDict()
+        """Matches that `assign` and `search` returned, by id, the latest last."""
         self._requests = RateLimiter(REQUESTS_PER_HOUR, 3600)
         self._lock = asyncio.Lock()
 
@@ -125,16 +129,45 @@ class Fixtures:
             complete=loaded is not None,
         )
 
-    async def assign(self, home: str, away: str, kickoff: datetime | None) -> Match | None:
-        """The fixture a tip means, or None (see `matching.find_fixture`)."""
+    async def assign(
+        self, home: str, away: str, kickoff: datetime | None, kickoff_date: date | None
+    ) -> Match | None:
+        """The fixture a tip means, or None (see `matching.find_fixture`).
+
+        Args:
+            kickoff_date: The day, if only that is known; counts only without `kickoff`.
+        """
+        today = self.day_of(self._clock())
         if kickoff is not None:
-            days = [self.day_of(kickoff)]
-        else:
-            today = self.day_of(self._clock())
+            return await self._find(home, away, kickoff, [self.day_of(kickoff)])
+        if kickoff_date is None:
             days = [today + timedelta(days=offset) for offset in range(UNDATED_DAYS)]
+            return await self._find(home, away, None, days)
+        match = await self._find(home, away, None, [kickoff_date])
+        if match is not None or not (await self.on_day(kickoff_date)).complete:
+            return match
+        window = [today + timedelta(days=n) for n in range(-DAYS_BACK, DAYS_AHEAD + 1)]
+        nearby = [day for day in window if abs((day - kickoff_date).days) <= 1]
+        return await self._find(home, away, None, nearby)
+
+    async def _find(
+        self, home: str, away: str, kickoff: datetime | None, days: Iterable[date]
+    ) -> Match | None:
         candidates = {m.id: m for day in days for m in (await self.on_day(day)).matches}
         # Comparing names with a whole matchday takes a moment: keep the live stream going.
-        return await asyncio.to_thread(find_fixture, home, away, kickoff, list(candidates.values()))
+        match = await asyncio.to_thread(
+            find_fixture, home, away, kickoff, list(candidates.values())
+        )
+        if match is not None:
+            self._offer([match])
+        return match
+
+    def _offer(self, matches: Iterable[Match]) -> None:
+        for match in matches:
+            self._offered[match.id] = _slim(match)
+            self._offered.move_to_end(match.id)
+        while len(self._offered) > MAX_OFFERED:
+            self._offered.popitem(last=False)
 
     async def search(self, day: date, query: str) -> list[Match]:
         """Fixtures of a day for the manual choice.
@@ -146,6 +179,7 @@ class Fixtures:
         found = search_fixtures(query, fixtures.matches)
         if not found and not fixtures.complete:
             raise FixturesUnavailable
+        self._offer(found)
         return found
 
     async def by_id(self, fixture_id: str, kickoff: datetime | None) -> Match | None:
@@ -154,7 +188,7 @@ class Fixtures:
         Raises:
             FixturesUnavailable: if it is not found and the day could not be loaded.
         """
-        known = self.states([fixture_id]).get(fixture_id)
+        known = self.states([fixture_id]).get(fixture_id) or self._offered.get(fixture_id)
         if known is None and kickoff is not None:
             day = await self.on_day(self.day_of(kickoff))
             known = next((match for match in day.matches if match.id == fixture_id), None)

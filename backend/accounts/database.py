@@ -13,13 +13,13 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from backend.models import Match, MatchStatus, Phase, Score, Team
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA = """
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,6 +60,7 @@ CREATE TABLE tips (
     home TEXT NOT NULL,
     away TEXT NOT NULL,
     kickoff TEXT,
+    kickoff_date TEXT,
     market TEXT NOT NULL,
     selection TEXT,
     line REAL,
@@ -238,14 +239,17 @@ class Database:
             slip_id = cursor.lastrowid
             assert slip_id is not None
             self._db.executemany(
-                "INSERT INTO tips (slip_id, home, away, kickoff, market, selection, line, text,"
-                " odds, fixture_id) VALUES (:slip_id, :home, :away, :kickoff, :market, :selection,"
-                " :line, :text, :odds, :fixture_id)",
+                "INSERT INTO tips (slip_id, home, away, kickoff, kickoff_date, market, selection,"
+                " line, text, odds, fixture_id) VALUES (:slip_id, :home, :away, :kickoff,"
+                " :kickoff_date, :market, :selection, :line, :text, :odds, :fixture_id)",
                 [
                     {
                         **tip,
                         "slip_id": slip_id,
                         "kickoff": _iso(tip["kickoff"]) if tip["kickoff"] else None,
+                        "kickoff_date": tip["kickoff_date"].isoformat()
+                        if tip["kickoff_date"]
+                        else None,
                     }
                     for tip in tips
                 ],
@@ -262,6 +266,8 @@ class Database:
             user_id,
         ):
             tip["kickoff"] = datetime.fromisoformat(tip["kickoff"]) if tip["kickoff"] else None
+            day = tip["kickoff_date"]
+            tip["kickoff_date"] = date.fromisoformat(day) if day else None
             by_id[tip["slip_id"]]["tips"].append(tip)
         for slip in by_id.values():
             slip["created_at"] = datetime.fromisoformat(slip["created_at"])

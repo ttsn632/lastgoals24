@@ -414,6 +414,9 @@ class Assistant:
                     "status": tip.status,
                     "note": tip.note,
                     "kickoff": _local(tip.kickoff, self._zone) if tip.kickoff else None,
+                    "kickoff_date": tip.kickoff_date.isoformat()
+                    if tip.kickoff_date and not tip.kickoff
+                    else None,
                     "score": f"{tip.fixture.score.home}:{tip.fixture.score.away}"
                     if tip.fixture and tip.fixture.status.phase != "upcoming"
                     else None,

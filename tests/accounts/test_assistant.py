@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 from io import BytesIO
 from typing import Any
 
@@ -12,7 +13,8 @@ from PIL import Image
 
 from backend.accounts.ai import euros
 from backend.accounts.images import MAX_BYTES
-from backend.models import MatchStatus
+from backend.models import Match, MatchStatus
+from backend.providers.base import ProviderError
 from tests.accounts.conftest import Site
 from tests.accounts.test_slips import game, slip, tip
 
@@ -71,11 +73,80 @@ async def test_a_photo_becomes_a_draft_and_nothing_is_stored(site: Site) -> None
 
 
 @pytest.mark.parametrize("kind", ["system", "several_bets"])
-async def test_system_bets_are_marked_as_unsupported(site: Site, kind: str) -> None:
-    site.claude.says(scanned(bet_type=kind, tips=scanned()["tips"][:1]))
+async def test_system_bets_are_refused_without_looking_up_matches(site: Site, kind: str) -> None:
+    [first, *_] = scanned()["tips"]
+    site.claude.says(scanned(bet_type=kind, tips=[first | {"date": "2026-12-27"}]))
     async with site.user() as http:
         draft = (await http.post("/api/slips/scan", content=photo())).json()
     assert draft["supported"] is False
+    assert site.provider.requests == []
+
+
+async def scan_one(http: Any, site: Site, **changes: Any) -> dict[str, Any]:
+    [first, *_] = scanned()["tips"]
+    site.claude.says(scanned(tips=[first | changes]))
+    return (await http.post("/api/slips/scan", content=photo())).json()["tips"][0]
+
+
+def day_game(id: str, day: date) -> Match:
+    kickoff = datetime(day.year, day.month, day.day, 17, 30, tzinfo=UTC)
+    return game(id, "Arsenal", "Chelsea", kickoff=kickoff, status=MatchStatus.SCHEDULED)
+
+
+async def test_a_printed_date_is_searched_before_the_days_around_it(site: Site) -> None:
+    printed, after = date(2026, 12, 29), date(2026, 12, 30)
+    site.provider.days = {printed: [day_game("same", printed)], after: [day_game("next", after)]}
+    async with site.user() as http:
+        found = await scan_one(http, site, date="2026-12-29", time=None)
+        assert found["fixture"]["id"] == "same"
+        assert found["kickoff"] == "2026-12-29T17:30:00Z"
+        assert site.provider.requests == [printed]
+        found = await scan_one(http, site, date="2026-12-31", time=None)
+        assert found["fixture"]["id"] == "next"
+        found = await scan_one(http, site, date="0001-01-01", time=None)
+        assert found["fixture"] is None
+
+
+async def test_a_date_without_a_match_is_kept_and_searched_again_on_save(site: Site) -> None:
+    async with site.user() as http:
+        day = date(2027, 1, 5)
+        found = await scan_one(http, site, date="2027-01-05", time=None)
+        assert (found["fixture"], found["kickoff"]) == (None, None)
+        assert found["kickoff_date"] == "2027-01-05"
+
+        body = slip(tip("Arsenal", "Chelsea", kickoff=None, kickoff_date=found["kickoff_date"]))
+        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        assert (saved["fixture"], saved["kickoff"]) == (None, None)
+        assert saved["kickoff_date"] == "2027-01-05"
+        assert site.accounts.book.month_summary(1, "2027-01").open == 1
+
+        site.accounts.fixtures._days.clear()
+        site.provider.days[day] = [day_game("later", day)]
+        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        assert saved["fixture"]["id"] == "later"
+
+        # A kickoff the user entered wins over the printed date.
+        other = day_game("typed", date(2026, 12, 28))
+        site.provider.days[date(2026, 12, 28)] = [other]
+        body["tips"][0]["kickoff"] = other.kickoff.isoformat()
+        [saved] = (await http.post("/api/slips", json=body)).json()["tips"]
+        assert saved["fixture"]["id"] == "typed"
+
+
+async def test_no_neighbouring_day_is_used_while_the_printed_one_is_unknown(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+
+    async def fail(day: date) -> list[Match]:
+        asked.append(day)
+        raise ProviderError("down")
+
+    monkeypatch.setattr(site.provider, "fetch_day", fail)
+    async with site.user() as http:
+        found = await scan_one(http, site, date="2026-12-29", time=None)
+    assert (found["fixture"], found["kickoff_date"]) == (None, "2026-12-29")
+    assert asked == [date(2026, 12, 29)]
 
 
 async def test_a_slip_with_too_many_tips_is_refused(site: Site) -> None:

@@ -187,6 +187,35 @@ async def test_day_requests_are_limited_for_the_whole_site(site: Site) -> None:
     assert len(site.provider.requests) == REQUESTS_PER_HOUR
 
 
+async def test_saving_confirmed_matches_needs_no_request(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also with more days than the cache holds, and while the provider is down."""
+    kickoffs = [TOMORROW + timedelta(days=offset) for offset in range(8)]
+    for number, kickoff in enumerate(kickoffs):
+        site.provider.days[kickoff.date()] = [
+            game(f"d{number}", "Arsenal", "Chelsea", kickoff=kickoff, status=MatchStatus.SCHEDULED)
+        ]
+
+    async def fail(_: date) -> list[Match]:
+        raise ProviderError("down")
+
+    async with site.user() as http:
+        for kickoff in kickoffs:
+            found = await http.get("/api/fixtures", params={"day": str(kickoff.date())})
+            assert len(found.json()) == 1
+        monkeypatch.setattr(site.provider, "fetch_day", fail)
+        tips = [
+            tip("Arsenal", "Chelsea", kickoff=kickoff.isoformat(), fixture_id=f"d{number}")
+            for number, kickoff in enumerate(kickoffs[1:], start=1)
+        ]
+        view = (await http.post("/api/slips", json=slip(*tips))).json()
+        assert [t["fixture"]["id"] for t in view["tips"]] == [f"d{n}" for n in range(1, 8)]
+        change = {"fixture_id": "d0", "kickoff": kickoffs[0].isoformat()}
+        changed = await http.patch(f"/api/tips/{view['tips'][0]['id']}", json=change)
+        assert changed.status_code == 204
+
+
 async def test_looking_up_results_is_limited_too(site: Site) -> None:
     """Filing and deleting the same slip again and again must not ask every time."""
     yesterday = KICKOFF - timedelta(days=1)

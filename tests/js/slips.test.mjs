@@ -33,6 +33,7 @@ async function scan(answer) {
     account: { email: "a@example.com", scan: { available: true, left_today: 5 } },
     request(method, path, body) {
       requests.push({ method, path, body });
+      if (path.startsWith("/api/fixtures")) return Promise.resolve([]);
       if (path !== "/api/slips/scan") return Promise.resolve({ id: 1 });
       return new Promise((resolve, reject) => {
         reply = () => (answer instanceof Error ? reject(answer) : resolve(answer));
@@ -107,6 +108,38 @@ test("a tip without a match shows the kickoff that was read and a hint", async (
   assert.equal(lines[0][1], hint);
   assert.deepEqual(lines[1], [hint]);
   assert.deepEqual(lines[2], [lines[0][0]]);
+});
+
+test("a date without a time is shown, starts the picker and is sent when saving", async () => {
+  const { node, requests, finish } = await scan(draft({ tips: [tip({ kickoff: null, kickoff_date: "2026-12-27" })] }));
+  await finish();
+  const lines = node.querySelector(".sl-check-match").querySelectorAll("small").map((small) => small.textContent);
+  assert.deepEqual(lines, ["So 27.12.", "Spiel nicht gefunden – Korrigieren"]);
+
+  await button(node, "Korrigieren").fire("click");
+  assert.equal(node.querySelector('[type="datetime-local"]').value, "");
+  assert.match(node.textContent, /Datum auf dem Schein: So 27\.12\./);
+  await button(node, "Spiel suchen").fire("click");
+  assert.match(requests.at(-1).path, /^\/api\/fixtures\?day=2026-12-27&/);
+  await node.querySelector("form").listeners.submit[0]({ preventDefault() {} });
+  const [sent] = requests.at(-1).body.tips;
+  assert.deepEqual([sent.kickoff, sent.kickoff_date], [null, "2026-12-27"]);
+});
+
+test("another name drops the match and the time that only came from it", async () => {
+  const known = { id: "m1", home: "Liverpool", away: "Everton", kickoff: KICKOFF };
+  const { node, requests, finish } = await scan(draft({ tips: [tip({ fixture: known, kickoff_date: "2026-12-27" }), tip({ fixture: known })] }));
+  await finish();
+  await button(node, "Korrigieren").fire("click");
+  for (const form of node.querySelectorAll(".sl-fields").slice(0, 2)) {
+    const [home] = form.querySelectorAll("input");
+    home.value = "Leeds";
+    await home.fire("input");
+  }
+  assert.equal(node.querySelector('[type="datetime-local"]').value, "");
+  await node.querySelector("form").listeners.submit[0]({ preventDefault() {} });
+  const sent = requests.at(-1).body.tips;
+  assert.deepEqual(sent.map((t) => [t.fixture_id, t.kickoff]), [[null, null], [null, KICKOFF]]);
 });
 
 test("the form shows the goal line that was read, also a high one", async () => {

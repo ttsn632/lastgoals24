@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -43,6 +43,8 @@ class TipInput(BaseModel):
     home: TeamName
     away: TeamName
     kickoff: AwareDatetime | None = None
+    kickoff_date: date | None = None
+    """The day, if a slip prints no time. Counts only while `kickoff` is not known."""
     market: Market
     selection: str | None = None
     line: float | None = None
@@ -117,6 +119,8 @@ class TipView(BaseModel):
     home: str
     away: str
     kickoff: datetime | None
+    kickoff_date: date | None
+    """The day, if a slip prints no time. Counts only while `kickoff` is not known."""
     label: str
     odds: float | None
     status: TipStatus
@@ -139,11 +143,6 @@ class SlipView(BaseModel):
     status: TipStatus
     summary: str
     tips: list[TipView]
-
-    @property
-    def date(self) -> datetime:
-        """When the slip is decided: the last kickoff, else when it was added."""
-        return max((tip.kickoff for tip in self.tips if tip.kickoff), default=self.created_at)
 
 
 class MonthSummary(BaseModel):
@@ -185,7 +184,11 @@ class SlipBook:
             if tip.fixture_id:
                 with contextlib.suppress(FixturesUnavailable):
                     match = await self._fixtures.by_id(tip.fixture_id, tip.kickoff)
-            matches.append(match or await self._fixtures.assign(tip.home, tip.away, tip.kickoff))
+            if match is None:
+                match = await self._fixtures.assign(
+                    tip.home, tip.away, tip.kickoff, tip.kickoff_date
+                )
+            matches.append(match)
         tips = [
             {
                 **tip.model_dump(exclude={"fixture_id"}),
@@ -244,8 +247,8 @@ class SlipBook:
 
     def month_summary(self, user_id: int, month: str | None = None) -> MonthSummary:
         """Totals of a month ("2026-12"; default: the current one) in the site's time zone."""
-        month = month or self._month(self._clock())
-        slips = [slip for slip in self.list(user_id) if self._month(slip.date) == month]
+        month = month or self._day(self._clock()).strftime("%Y-%m")
+        slips = [slip for slip in self.list(user_id) if self._month(slip) == month]
         count = Counter(slip.status for slip in slips)
         settled = [slip for slip in slips if slip.status.settled]
         stake = sum(slip.stake_cents for slip in settled)
@@ -261,8 +264,14 @@ class SlipBook:
             net_cents=payout - stake,
         )
 
-    def _month(self, moment: datetime) -> str:
-        return moment.astimezone(self._zone).strftime("%Y-%m")
+    def _month(self, slip: SlipView) -> str:
+        """Month in which the slip is decided: the last match day, else when it was added."""
+        days = [self._day(tip.kickoff) if tip.kickoff else tip.kickoff_date for tip in slip.tips]
+        last = max((day for day in days if day), default=self._day(slip.created_at))
+        return last.strftime("%Y-%m")
+
+    def _day(self, moment: datetime) -> date:
+        return moment.astimezone(self._zone).date()
 
 
 def bet_label(bet: Bet, text: str = "") -> str:
@@ -307,6 +316,7 @@ def _tip_view(row: Row, match: Match | None) -> TipView:
         home=match.home.name if match else row["home"],
         away=match.away.name if match else row["away"],
         kickoff=match.kickoff if match else row["kickoff"],
+        kickoff_date=row["kickoff_date"],
         label=bet_label(bet, row["text"]),
         odds=row["odds"],
         status=result.status,
