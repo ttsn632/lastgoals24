@@ -112,3 +112,121 @@ function hslToHex(h, s, l) {
   const f = (n) => light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
   return `#${[0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
+
+const REGION_NAMES = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["de"], { type: "region" }) : null;
+const COUNTRY_DE = { World: "International", Europe: "Europa", Asia: "Asien", Africa: "Afrika", "South-America": "Südamerika", "North-America": "Nordamerika", Oceania: "Ozeanien", England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland" };
+
+/**
+ * Country name to show for a league, in German. Top leagues carry a German name
+ * already; other leagues have the provider's English name and a country code.
+ */
+export function countryLabel(league) {
+  const country = league.country ?? "";
+  if (league.top) return country;
+  if (COUNTRY_DE[country]) return COUNTRY_DE[country];
+  const code = (league.flag ?? "").toUpperCase();
+  if (REGION_NAMES && /^[A-Z]{2}$/.test(code)) {
+    try {
+      const name = REGION_NAMES.of(code);
+      if (name && name !== code) return name;
+    } catch {
+      // unknown code: fall through
+    }
+  }
+  return country.replace(/-/g, " ") || "International";
+}
+
+/** Is the timeline empty although the match must have, or may have had, events? Mirrors Match.events_missing in the backend. */
+export function eventsMissing(match) {
+  if (match.timeline?.length) return false;
+  const phase = phaseOf(match);
+  return phase === "finished" || (phase === "live" && match.score.home + match.score.away > 0);
+}
+
+/** Text shown instead of an empty timeline. */
+export function emptyTimelineText(match) {
+  return eventsMissing(match) ? "Keine Ereignisdaten verfügbar" : "Noch keine Ereignisse.";
+}
+
+const VAR_DETAIL = {
+  "goal cancelled": "Tor aberkannt",
+  "goal disallowed": "Tor aberkannt",
+  "goal confirmed": "Tor bestätigt",
+  "penalty confirmed": "Elfmeter bestätigt",
+  "penalty cancelled": "Elfmeter zurückgenommen",
+  "card upgrade": "Karte geändert",
+  "card reviewed": "Karte überprüft",
+};
+
+/** German text for a VAR decision as the provider words it ("Goal cancelled", "Goal Disallowed - offside"). */
+export function varDecision(detail) {
+  const text = (detail ?? "").trim();
+  const lower = text.toLowerCase();
+  for (const [key, label] of Object.entries(VAR_DETAIL)) {
+    if (lower.startsWith(key)) {
+      const reason = text.slice(key.length).replace(/^[\s\-–:]+/, "");
+      const reasons = { offside: "Abseits", foul: "Foul", handball: "Handspiel" };
+      const extra = reasons[reason.toLowerCase()] ?? reason;
+      return extra ? `${label} (${extra})` : label;
+    }
+  }
+  return text ? `VAR: ${text}` : "VAR-Überprüfung";
+}
+
+const TIMELINE_LABEL = {
+  goal: "Tor",
+  penalty_goal: "Tor (Elfmeter)",
+  own_goal: "Eigentor",
+  missed_penalty: "Elfmeter verschossen",
+  shootout_scored: "Elfmeter verwandelt",
+  shootout_missed: "Elfmeter verschossen",
+  yellow_card: "Gelbe Karte",
+  second_yellow: "Gelb-Rote Karte",
+  red_card: "Rote Karte",
+  substitution: "Wechsel",
+  var: "VAR",
+};
+
+/**
+ * Split a timeline into the match events and the rounds of a penalty shootout:
+ * { events, shootout: [{ home, away }] }. A kick not taken (yet) is undefined.
+ */
+export function splitShootout(timeline) {
+  const isKick = (event) => event.kind === "shootout_scored" || event.kind === "shootout_missed";
+  const kicks = timeline.filter(isKick);
+  const home = kicks.filter((kick) => kick.side === "home");
+  const away = kicks.filter((kick) => kick.side === "away");
+  return {
+    events: timeline.filter((event) => !isKick(event)),
+    shootout: Array.from({ length: Math.max(home.length, away.length) }, (_, i) => ({ home: home[i], away: away[i] })),
+  };
+}
+
+/**
+ * What the match detail shows for one timeline entry:
+ * { icon, title, lines } where `title` is the main line (usually the player)
+ * and `lines` are extra lines (assist, player coming off). Missing names are left out.
+ */
+export function describeTimelineEvent(event) {
+  const kind = event.kind;
+  const label = TIMELINE_LABEL[kind] ?? kind;
+  const lines = [];
+  let title = event.player ?? "";
+  if (kind === "goal" && event.assist) lines.push(`Vorlage: ${event.assist}`);
+  if (kind === "penalty_goal") lines.push("Elfmeter");
+  if (kind === "own_goal") lines.push("Eigentor");
+  if (kind === "substitution") {
+    title = event.player ? `▲ ${event.player}` : "";
+    if (event.player_off) lines.push(`▼ ${event.player_off}`);
+  }
+  if (kind === "var") {
+    title = varDecision(event.detail);
+    if (event.player) lines.push(event.player);
+  }
+  if (event.cancelled) lines.push("vom VAR aberkannt");
+  if (!title) {
+    // No name: the kind itself becomes the main line ("Eigentor", "Gelbe Karte").
+    title = kind === "penalty_goal" || kind === "own_goal" ? lines.shift() : label;
+  }
+  return { icon: kind, label, title, lines };
+}

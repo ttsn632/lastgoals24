@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -14,8 +16,9 @@ from fastapi import FastAPI
 
 from backend.config import Settings
 from backend.main import AppState, create_app
-from backend.providers import ApiFootballProvider, MockProvider
-from tests.conftest import NOW
+from backend.models import ChangeBatch, Match, MatchStatus, Score, Side, TimelineEvent, TimelineKind
+from backend.providers import ApiFootballProvider, MatchProvider, MockProvider
+from tests.conftest import NOW, make_match
 
 
 @pytest.fixture
@@ -41,8 +44,13 @@ async def test_matches_snapshot(app: FastAPI) -> None:
     data = response.json()
     assert data["provider"] == "mock"
     assert data["version"] == 1
-    assert len(data["leagues"]) == 8
+    # Nine top leagues plus the four simulated other leagues, top leagues first.
+    assert len(data["leagues"]) == 13
+    assert [league["top"] for league in data["leagues"]] == [True] * 9 + [False] * 4
     assert {league["key"]: league["color"] for league in data["leagues"]}["bl1"] == "#c8102e"
+    assert {league["league"] for league in data["matches"]} <= {
+        league["key"] for league in data["leagues"]
+    }
     ids = {match["id"] for match in data["matches"]}
     layout_ids = {
         match_id
@@ -62,22 +70,44 @@ async def test_frontend_is_served_with_security_headers(app: FastAPI) -> None:
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 
+async def csp_with(**logos: bool) -> str:
+    settings = Settings(_env_file=None, **logos)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
+    async with client(application) as http:
+        return (await http.get("/")).headers["content-security-policy"]
+
+
 async def test_csp_allows_crest_host_only_when_logos_are_on(app: FastAPI) -> None:
     async with client(app) as http:
         on = (await http.get("/")).headers["content-security-policy"]
-    settings = Settings(_env_file=None, show_team_logos=False)  # type: ignore[call-arg]
-    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
-    async with client(application) as http:
-        off = (await http.get("/")).headers["content-security-policy"]
+    league_logos_only = await csp_with(show_team_logos=False)
+    off = await csp_with(show_team_logos=False, show_league_logos=False)
     assert "img-src 'self' data: https://media.api-sports.io;" in on
+    assert "img-src 'self' data: https://media.api-sports.io;" in league_logos_only
     assert "media.api-sports.io" not in off
+
+
+async def test_only_top_leagues_filter_keeps_exactly_the_top_league_matches(
+    app: FastAPI,
+) -> None:
+    """The "Nur Top-Ligen" switch in the frontend filters by `league.top`."""
+    async with client(app) as http:
+        data = (await http.get("/api/matches")).json()
+    top = {league["key"] for league in data["leagues"] if league["top"]}
+    assert top == {"bl1", "bl2", "pl", "laliga", "seriea", "ligue1", "ucl", "uel", "uecl"}
+    top_matches = [m for m in data["matches"] if m["league"] in top]
+    other_matches = [m for m in data["matches"] if m["league"] not in top]
+    assert len(top_matches) == 36 and len(other_matches) == 16
+    assert {m["league"] for m in other_matches} == {"mock-ir", "mock-eg", "mock-dz", "mock-sa"}
+    countries = {league["country"] for league in data["leagues"] if not league["top"]}
+    assert countries == {"Iran", "Egypt", "Algeria", "Saudi-Arabia"}
 
 
 async def test_health(app: FastAPI) -> None:
     async with client(app) as http:
         data = (await http.get("/api/health")).json()
     assert data["status"] == "ok"
-    assert data["matches"] == 32
+    assert data["matches"] == 52
 
 
 async def test_dev_goal_creates_goal_event_and_recent_goal(app: FastAPI) -> None:
@@ -144,11 +174,9 @@ async def test_cors_allows_configured_frontend_origin() -> None:
     assert "last-event-id" in preflight.headers["access-control-allow-headers"].lower()
 
 
-@pytest.fixture
-def live_server() -> Iterator[str]:
-    """Run the app in a real uvicorn server (SSE needs real streaming)."""
-    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
-    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
+@contextmanager
+def serve(application: FastAPI) -> Iterator[str]:
+    """Run an app in a real uvicorn server (SSE needs real streaming)."""
     config = uvicorn.Config(
         application, host="127.0.0.1", port=0, log_level="warning", lifespan="on"
     )
@@ -161,9 +189,19 @@ def live_server() -> Iterator[str]:
             raise RuntimeError("server did not start")
         time.sleep(0.02)
     port = server.servers[0].sockets[0].getsockname()[1]
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-    thread.join(timeout=10)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+@pytest.fixture
+def live_server() -> Iterator[str]:
+    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
+    with serve(application) as url:
+        yield url
 
 
 def read_events(response: httpx.Response, count: int) -> list[dict[str, str]]:
@@ -188,6 +226,35 @@ def test_stream_sends_hello_then_changes(live_server: str) -> None:
     assert batch["version"] == 2
     assert changes["id"] == f"{batch['stream']}:2"
     assert [event["type"] for event in batch["events"]] == ["goal"]
+
+
+def test_stream_sends_a_timeline_only_when_events_changed() -> None:
+    card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20)
+
+    class Provider(MatchProvider):
+        minute = 0
+
+        async def fetch_matches(self) -> list[Match]:
+            """A new minute with every poll, a new card with every third."""
+            self.minute += 1
+            return [make_match(minute=self.minute, timeline=(card,) * (self.minute // 3))]
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, poll_interval_seconds=0.05, night_poll_interval_seconds=0.05
+    )
+    with (
+        serve(create_app(settings, Provider())) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+    ):
+        with http.stream("GET", "/api/stream") as response:
+            batches = [json.loads(e["data"]) for e in read_events(response, 7)[1:]]
+        [full] = http.get("/api/matches").json()["matches"]
+    sent = {match["minute"]: match.get("timeline") for b in batches for match in b["matches"]}
+    assert len(sent) == 6
+    for minute, timeline in sent.items():
+        assert (timeline is None) == (minute % 3 != 0)
+        assert timeline is None or len(timeline) == minute // 3
+    assert len(full["timeline"]) == full["minute"] // 3 > 0
 
 
 def test_stream_replays_missed_batches_after_reconnect(live_server: str) -> None:
@@ -228,3 +295,76 @@ def read_events_from(lines: Iterator[str], count: int) -> list[dict[str, str]]:
         field, _, value = line.partition(":")
         current[field] = value.strip()
     return events
+
+
+async def test_favicons_are_served(app: FastAPI) -> None:
+    async with client(app) as http:
+        svg = await http.get("/favicon.svg")
+        pngs = [await http.get(path) for path in ("/favicon-32.png", "/apple-touch-icon.png")]
+    assert svg.status_code == 200
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    for png in pngs:
+        assert png.status_code == 200
+        assert png.content.startswith(b"\x89PNG")
+
+
+async def test_snapshot_sends_the_whole_goal_buffer_not_only_the_shown_goals() -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, recent_goals_limit=1, enable_dev_endpoints=True
+    )
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
+    await state(application).poller.poll_once()
+    async with client(application) as http:
+        for _ in range(3):
+            assert (await http.post("/api/dev/goal")).status_code == 200
+        data = (await http.get("/api/matches")).json()
+    assert (data["recent_goals_limit"], data["goal_buffer_size"]) == (1, 200)
+    assert len(data["recent_goals"]) == 3
+
+
+async def test_timeline_entries_carry_no_empty_fields(app: FastAPI) -> None:
+    async with client(app) as http:
+        response = await http.get("/api/matches")
+    entries = [entry for match in response.json()["matches"] for entry in match["timeline"]]
+    assert entries
+    assert all(value is not None and value is not False for e in entries for value in e.values())
+    assert all({"kind", "side", "minute"} <= set(entry) for entry in entries)
+    assert response.headers["content-encoding"] == "gzip"
+
+
+async def test_missing_events_are_loaded_once_and_broadcast() -> None:
+    calls: list[str] = []
+    finished = make_match(status=MatchStatus.FINISHED, minute=None, score=Score(home=1))
+    card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20, player="Gelb")
+
+    class Provider(MatchProvider):
+        async def fetch_matches(self) -> list[Match]:
+            return [finished, make_match(id="live")]
+
+        async def load_events(self, match_id: str) -> Match | None:
+            calls.append(match_id)
+            return finished.model_copy(update={"timeline": (card,)})
+
+    application = create_app(
+        Settings(_env_file=None),  # type: ignore[call-arg]
+        Provider(),
+        start_poller=False,
+    )
+    app_state = state(application)
+    await app_state.poller.poll_once()
+    subscription = app_state.broadcaster.subscribe()
+    expected = [{"kind": "yellow_card", "side": "home", "minute": 20, "player": "Gelb"}]
+    async with client(application) as http:
+        both = await asyncio.gather(*(http.get("/api/matches/m1/timeline") for _ in range(2)))
+        live = await http.get("/api/matches/live/timeline")
+        unknown = await http.get("/api/matches/nope/timeline")
+        snapshot = (await http.get("/api/matches")).json()
+    assert [response.json() for response in both] == [expected, expected]
+    assert live.json() == []
+    assert unknown.status_code == 404
+    assert calls == ["m1"]
+    assert {m["id"]: m["timeline"] for m in snapshot["matches"]}["m1"] == expected
+    batch = await subscription.next()
+    assert isinstance(batch, ChangeBatch)
+    assert [match.id for match in batch.matches] == ["m1"]
+    assert batch.version == snapshot["version"] == 2

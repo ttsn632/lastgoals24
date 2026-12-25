@@ -3,6 +3,10 @@
 // The server decides the order of the match list (see backend/ordering.py) and
 // sends it as `layout`: three sections (active, finished, archived), each a list
 // of league blocks with match ids. The client only filters it.
+//
+// Leagues: the fixed top leagues (`top: true`) plus every other competition the
+// data provider reports, created on the fly by the backend. New leagues arrive
+// in a batch's `leagues` before the matches that need them.
 
 import { matchesFilter, phaseOf } from "./format.js";
 
@@ -12,11 +16,12 @@ export function stateFromSnapshot(snapshot) {
     stream: snapshot.stream,
     version: snapshot.version,
     provider: snapshot.provider,
-    leagues: snapshot.leagues,
+    leagues: new Map(snapshot.leagues.map((l) => [l.key, l])),
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
     recentGoalsLimit: snapshot.recent_goals_limit,
-    recentGoals: snapshot.recent_goals.slice(0, snapshot.recent_goals_limit),
+    goalBufferSize: snapshot.goal_buffer_size,
+    recentGoals: [...snapshot.recent_goals],
   };
 }
 
@@ -33,7 +38,11 @@ export function classifyBatch(state, batch) {
 
 /** Apply a batch in place. Returns the goal events that are new to this client. */
 export function applyBatch(state, batch) {
-  for (const match of batch.matches) state.matches.set(match.id, match);
+  for (const league of batch.leagues ?? []) state.leagues.set(league.key, league);
+  for (const match of batch.matches) {
+    // A match without `timeline` has the same events as before.
+    state.matches.set(match.id, match.timeline ? match : { ...match, timeline: state.matches.get(match.id)?.timeline });
+  }
   for (const id of batch.removed) state.matches.delete(id);
   if (batch.layout) state.layout = batch.layout;
   state.version = batch.version;
@@ -51,8 +60,13 @@ export function applyBatch(state, batch) {
       if (target) target.cancelled = true;
     }
   }
-  state.recentGoals.length = Math.min(state.recentGoals.length, state.recentGoalsLimit);
+  state.recentGoals.length = Math.min(state.recentGoals.length, state.goalBufferSize);
   return freshGoals;
+}
+
+/** Goals for the "Letzte Tore" box: newest first, league filter first, then the display limit. */
+export function shownGoals(state, leagues = null) {
+  return state.recentGoals.filter((g) => !leagues || leagues.has(g.league)).slice(0, state.recentGoalsLimit);
 }
 
 /**
@@ -126,4 +140,33 @@ export function tabCounts(state, { query = "", leagues = null } = {}) {
       .reduce((n, b) => n + b.matches.length, 0);
   }
   return counts;
+}
+
+// --- League filter --------------------------------------------------------------
+//
+// filter = { hiddenTop: Set of top league keys switched off,
+//            topOnly: bool ("Nur Top-Ligen", default off = all matches) }
+
+/** A stand-in for a league the client does not know (never expected, but safe). */
+export function unknownLeague(key) {
+  return { key, name: key, short: key, country: "", flag: "", color: "#555555", top: false, logo: null };
+}
+
+/** Is a league shown under the current filter? */
+export function leagueVisible(league, { hiddenTop = new Set(), topOnly = false } = {}) {
+  if (league.top) return !hiddenTop.has(league.key);
+  return !topOnly;
+}
+
+/** Keys of all leagues (known ones and those of current matches) shown under `filter`. */
+export function visibleLeagueKeys(state, filter) {
+  const keys = new Set();
+  const check = (league) => {
+    if (leagueVisible(league, filter)) keys.add(league.key);
+  };
+  for (const league of state.leagues.values()) check(league);
+  for (const match of state.matches.values()) {
+    if (!state.leagues.has(match.league)) check(unknownLeague(match.league));
+  }
+  return keys;
 }

@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from datetime import timedelta
 
-from backend.models import EventType, MatchStatus, Phase, Team
+from backend.leagues import DYNAMIC_PALETTE
+from backend.models import EventType, MatchStatus, Phase, Team, TimelineKind
 from backend.providers.mock import MockFixture, MockProvider
 from backend.store import MatchStore
 from tests.conftest import NOW
@@ -41,8 +42,27 @@ def test_every_league_has_a_round_with_a_mix_of_phases() -> None:
         "ligue1",
         "ucl",
         "uel",
+        "uecl",
+        "mock-ir",
+        "mock-eg",
+        "mock-dz",
+        "mock-sa",
     }
     assert Phase.LIVE in {match.phase for match in matches}
+
+
+def test_simulated_other_leagues_are_dynamic_leagues() -> None:
+    provider = MockProvider(seed=1, clock=lambda: NOW)
+    leagues = provider.leagues()
+    others = [league for league in leagues.values() if not league.top]
+    assert {(league.key, league.country, league.flag) for league in others} == {
+        ("mock-ir", "Iran", "ir"),
+        ("mock-eg", "Egypt", "eg"),
+        ("mock-dz", "Algeria", "dz"),
+        ("mock-sa", "Saudi-Arabia", "sa"),
+    }
+    assert all(league.color in DYNAMIC_PALETTE for league in others)
+    assert {m.league for m in provider.snapshot()} <= set(leagues)
 
 
 def test_no_club_plays_twice_at_the_same_time() -> None:
@@ -127,3 +147,51 @@ def test_mock_teams_have_club_colours_for_the_crest_badge() -> None:
         for team in (match.home, match.away):
             assert team.color is not None and team.color.startswith("#")
             assert team.logo is None  # mock mode never hotlinks crests
+
+
+GOAL_KINDS = {TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL}
+
+
+def test_mock_timeline_matches_the_score_and_has_yellow_cards_and_substitutions() -> None:
+    clock = FakeClock()
+    provider = MockProvider(seed=11, clock=clock)
+    kinds: set[TimelineKind] = set()
+    for _ in range(120):
+        clock.advance(minutes=1)
+        for match in provider.snapshot():
+            goals = [e for e in match.timeline if e.kind in GOAL_KINDS and not e.cancelled]
+            assert len(goals) == match.score.home + match.score.away
+            reds = [e for e in match.timeline if e.kind is TimelineKind.RED_CARD]
+            assert len(reds) == match.red_cards.home + match.red_cards.away
+            minutes = [(e.minute, e.added_time or 0) for e in match.timeline]
+            assert all(minute >= 1 for minute, _ in minutes)
+            if match.status is MatchStatus.SCHEDULED:
+                assert match.timeline == ()
+            kinds.update(e.kind for e in match.timeline)
+    assert {
+        TimelineKind.GOAL,
+        TimelineKind.YELLOW_CARD,
+        TimelineKind.SUBSTITUTION,
+        TimelineKind.RED_CARD,
+    } <= kinds
+
+
+def test_mock_timeline_extras_do_not_change_the_seeded_plan() -> None:
+    """Yellow cards etc. use their own generator: the plan is the same without them."""
+
+    class WithoutExtras(MockProvider):
+        def _plan_timeline_extras(self, fixture: MockFixture) -> None:
+            pass
+
+    clock = FakeClock()
+    full = MockProvider(seed=42, clock=clock)
+    plain = WithoutExtras(seed=42, clock=clock)
+    timelines_differ = False
+    for _ in range(24):
+        with_extras, without = full.snapshot(), plain.snapshot()
+        timelines_differ |= with_extras != without
+        assert [m.model_copy(update={"timeline": ()}) for m in with_extras] == [
+            m.model_copy(update={"timeline": ()}) for m in without
+        ]
+        clock.advance(minutes=10)
+    assert timelines_differ

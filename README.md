@@ -1,23 +1,26 @@
 # Lastgoals24
 
-Lastgoals24 ist ein schneller, kompakter Fußball-Livescore mit ruhiger, moderner Optik. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes Tor in den ausgewählten Ligen sofort und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
+Lastgoals24 ist ein schneller, kompakter Fußball-Livescore mit ruhiger, moderner Optik. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes Tor der angezeigten Spiele sofort und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
 
-Ligen: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League, Europa League.
+Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Ligen, nationale Pokale, internationale Wettbewerbe, Nationalteams, Freundschaftsspiele, Frauen- und Jugendfußball. Neun davon sind **Top-Ligen** mit eigener Farbe und fester Reihenfolge: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League, Europa League, Conference League.
 
 > **Screenshot-Platzhalter:** Hier kommt ein Screenshot der Startseite hin (z. B. `docs/screenshot.png`).
 
 ## Funktionen
 
-- **Live-Tabelle**, kompakt in einer Karte: Anstoßzeit, Spielminute inkl. Nachspielzeit (`45+2'`), Heim, Spielstand als Pille (live rot), Auswärts, Halbzeitstand, rote Karten als kleines Icon. Jede Liga hat eine helle Kopfzeile mit Farbstreifen und Liganame in Liga-Farbe. Bei einem Tor blinkt der Spielstand gelb.
-- **Sortierung:** Laufende und kommende Spiele stehen oben, sortiert nach Anstoßzeit und danach nach einer festen Liga-Reihenfolge. Aufeinanderfolgende Spiele derselben Liga teilen sich eine farbige Liga-Kopfzeile. Abgepfiffene Spiele wandern in den Abschnitt „Beendet“ ganz unten und verschwinden dort nach 15 Minuten (im Tab „Beendet“ bleiben sie sichtbar).
-- **„Letzte Tore“:** die letzten Tore (Standard 10, einstellbar über `RECENT_GOALS_LIMIT`) in einer eigenen Karte, das neueste hell hinterlegt. Jeder Eintrag zeigt die Minute als Badge in Liga-Farbe, Liga, Paarung, neuen Spielstand (Torschützen-Team fett) und den Torschützen. Ein Tor, das der VAR zurücknimmt, wird durchgestrichen. Am Desktop steht die Box rechts (umschaltbar: oben oder schwebend), am Handy öffnet sie sich als Bottom-Sheet mit Griff. Dazu gibt es optional kurze dunkle Toasts mit rotem TOR-Badge.
-- **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard), „Stadion-Jubel“ oder „Stumm“. Wegen der Autoplay-Regeln der Browser gibt es beim ersten Besuch einen „Sound aktivieren“-Button.
-- **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`), Liga-Auswahl per Checkboxen.
+- **Live-Tabelle**, kompakt in einer Karte: Anstoßzeit, Spielminute inkl. Nachspielzeit (`45+2'`), Heim, Spielstand als Pille (live rot), Auswärts, Halbzeitstand, rote Karten als kleines Icon. Jede Liga hat eine helle Kopfzeile mit Farbstreifen, Liga-Logo (sonst Flagge), Liganame in Liga-Farbe und Land. Top-Ligen haben feste Farben; alle anderen Ligen bekommen eine neutrale, pro Liga stabile Farbe aus einer kleinen Palette (lesbar mit weißer Schrift). Bei einem Tor blinkt der Spielstand gelb. Gelbe Karten stehen nicht in der Zeile, nur in der Spielstatistik.
+- **Spielstatistik:** Ein Klick auf den Spielstand in der Mitte einer Zeile öffnet den Spielverlauf (am Desktop als Dialog, am Handy als Bottom-Sheet): Tore (mit Elfmeter/Eigentor, Torschütze und Vorlage), gelbe, gelb-rote und rote Karten, Wechsel, VAR-Entscheidungen und verschossene Elfmeter, je mit Minute, Heim links und Auswärts rechts. Ein Elfmeterschießen steht in einem eigenen Abschnitt „Elfmeterschießen“ mit den verwandelten und verschossenen Schüssen je Team; diese Schüsse zählen nicht als Tore, erscheinen also weder in „Letzte Tore“ noch lösen sie Sound oder Toasts aus. Die Daten stecken schon in der Live-Abfrage (`events`). Fehlen sie, etwa bei Spielen, die vor einem Server-Neustart endeten, lädt das Backend sie beim Öffnen einmal nach (höchstens eine Abfrage pro Spiel und Tag) und merkt sie sich. Gibt es auch dann keine, steht dort „Keine Ereignisdaten verfügbar“. Fehlende Namen werden weggelassen. Vor dem Anpfiff zeigt die Ansicht nur Anstoßzeit und Liga. Sie aktualisiert sich live.
+- **Sortierung:** Laufende und kommende Spiele stehen oben, sortiert nach Anstoßzeit und danach nach Liga: zuerst die Top-Ligen in fester Reihenfolge, dann alle anderen nach Land und Liganame (alphabetisch). Aufeinanderfolgende Spiele derselben Liga teilen sich eine farbige Liga-Kopfzeile. Abgepfiffene Spiele wandern in den Abschnitt „Beendet“ ganz unten und verschwinden dort nach 15 Minuten (im Tab „Beendet“ bleiben sie sichtbar).
+- **„Letzte Tore“:** die letzten Tore (Standard 10, einstellbar über `RECENT_GOALS_LIMIT`) der angezeigten Ligen in einer eigenen Karte, das neueste hell hinterlegt. Jeder Eintrag zeigt die Minute als Badge in Liga-Farbe, Liga, Paarung, neuen Spielstand (Torschützen-Team fett) und den Torschützen. Server und Browser merken sich die letzten 200 Tore weltweit, erst nach dem Liga-Filter wird auf die Anzeigezahl gekürzt. Ein Tor, das der VAR zurücknimmt, wird durchgestrichen. Am Desktop steht die Box rechts (umschaltbar: oben oder schwebend), am Handy öffnet sie sich als Bottom-Sheet mit Griff. Dazu gibt es optional kurze dunkle Toasts mit rotem TOR-Badge.
+- **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard) oder „Jubel“, Auswahl im kleinen Menü neben dem Lautsprecher. Der Ton ist standardmäßig an. Ein Klick auf den Lautsprecher (Wellen = an, X = stumm) schaltet um. Weil Browser Audio erst nach einer Nutzeraktion erlauben, entsperrt der erste beliebige Klick, Tap oder Tastendruck auf der Seite den Ton still; Tore davor bleiben einfach stumm. Ton und Toasts gibt es nur für Tore der gerade angezeigten (gefilterten) Ligen.
+- **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`). Im Menü „Ligen“: die Top-Ligen als Checkboxen, darunter der Schalter „Nur Top-Ligen“ (Standard: aus, also alle Spiele).
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **Vereinswappen:** klein (18 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
-- **Rechtliches:** Impressum und Datenschutz sind Platzhalter-Dialoge, dazu ein dezenter Werbeplatzhalter (728×90 / 320×50). Flaggen sind selbst gezeichnet.
+- **Liga-Logos:** 16 px im Liga-Kopf, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
+- **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
+- **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
 
-> **Wichtig zu den Wappen:** Vereinswappen sind geschützt. Die Anzeige ist nur für die werbefreie Phase gedacht. Sobald Werbung geschaltet oder anderweitig Geld verdient wird, müssen die Wappen abgeschaltet (`SHOW_TEAM_LOGOS=false`) oder lizenziert werden. Beim Hotlink sieht außerdem der Bildserver von API-Football die IP-Adresse der Besucher; das gehört in die Datenschutzerklärung.
+> **Wichtig zu Wappen und Liga-Logos:** Beide sind geschützt. Die Anzeige ist nur für die werbefreie Phase gedacht. Sobald Werbung geschaltet oder anderweitig Geld verdient wird, müssen sie abgeschaltet (`SHOW_TEAM_LOGOS=false` und `SHOW_LEAGUE_LOGOS=false`) oder lizenziert werden. Beim Hotlink sieht außerdem der Bildserver von API-Football die IP-Adresse der Besucher; das steht in der Datenschutzerklärung (`frontend/index.html`).
 
 ## Schnellstart
 
@@ -48,8 +51,9 @@ python -m backend --reload
 
 Solange kein `API_FOOTBALL_KEY` gesetzt ist, liefert der `MockProvider` (`backend/providers/mock.py`) die Daten. Er simuliert realistische Spieltage:
 
+- Simuliert werden die neun Top-Ligen und vier weitere Ligen (Iran, Ägypten, Algerien, Saudi-Arabien), die wie echte Nicht-Top-Ligen dynamisch angelegt werden.
 - Jede Liga hat eine Runde mit vier Spielen und zwei gemeinsamen Anstoßzeiten. Beim Start sind schon einige Spiele beendet, andere laufen, andere kommen noch. Ist eine Runde vorbei, folgt die nächste.
-- Für jedes Spiel wird beim Anlegen die ganze Geschichte geplant: Nachspielzeit in beiden Halbzeiten, Tore (poissonverteilt, mit erfundenen Torschützen, Elfmetern und Eigentoren), vereinzelt vom VAR zurückgenommene Tore und seltene rote Karten.
+- Für jedes Spiel wird beim Anlegen die ganze Geschichte geplant: Nachspielzeit in beiden Halbzeiten, Tore (poissonverteilt, mit erfundenen Torschützen, Elfmetern und Eigentoren), vereinzelt vom VAR zurückgenommene Tore, seltene rote Karten sowie gelbe Karten, Wechsel und verschossene Elfmeter für die Spielstatistik.
 - Die simulierte Zeit läuft im **Zeitraffer** (`MOCK_SPEED=4`, also viermal so schnell). So fallen beim Entwickeln laufend Tore. Die angezeigten Anstoßzeiten sind deshalb auf echte Uhrzeit umgerechnet.
 - Mit `MOCK_SEED=7` entsteht bei jedem Start derselbe Spieltag.
 
@@ -67,9 +71,9 @@ Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, blinkender
 
 1. `.env.example` nach `.env` kopieren.
 2. `API_FOOTBALL_KEY=...` eintragen (der Key bleibt auf dem Server, der Browser sieht ihn nie).
-3. Server neu starten. Die Fußzeile zeigt dann „Datenquelle: API-Football“.
+3. Server neu starten. `GET /api/health` zeigt dann `"provider": "api_football"`.
 
-Der `ApiFootballProvider` (`backend/providers/api_football.py`) ist ein Gerüst: Er fragt den Live-Endpunkt der acht Liga-IDs ab, lädt alle 10 Minuten die Tagesliste und holt Spiele, die aus der Live-Liste fallen, einmal einzeln nach (für den Abpfiff). Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste. Das Limit des gewählten Tarifs vorher prüfen.
+Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben gerade beendete Spiele stehen, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
 
 ## Architektur
 
@@ -108,20 +112,21 @@ Ablauf:
 1. Der **Poller** holt alle 15 Sekunden (02:00-08:00 alle 60 Sekunden) den aktuellen Stand vom Provider.
 2. Die **Diff-Engine** (`backend/diff_engine.py`) vergleicht den alten mit dem neuen Stand und erkennt neue Tore, zurückgenommene Tore, rote Karten, Anpfiff, Halbzeit, Wiederanpfiff und Abpfiff.
 3. Der **MatchStore** speichert den Stand, die letzten Tore und den Abpfiff-Zeitpunkt jedes Spiels. **Ordering** (`backend/ordering.py`) berechnet daraus die Reihenfolge der Tabelle.
-4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
+4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Den Spielverlauf (`timeline`) eines Spiels enthält eine Nachricht nur, wenn sich dessen Ereignisse geändert haben; sonst fehlt das Feld und der Browser behält den bekannten Verlauf. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
 5. Das Frontend ruft nie die externe API auf. Es kennt nur das eigene Backend.
 
 ### Endpunkte
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| GET | `/api/matches` | kompletter Stand: Ligen, Spiele, Reihenfolge (`layout`), letzte Tore, `version` |
+| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), die letzten 200 Tore, `version` |
+| GET | `/api/matches/{id}/timeline` | Spielverlauf eines Spiels, fehlende Ereignisse werden vorher einmal nachgeladen |
 | GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen, `resync` bei Überlast |
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
 | POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
 
-Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
+Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
 
 ## Ordnerstruktur
 
@@ -131,7 +136,7 @@ lastgoals24/
 │   ├── __main__.py        # Start: python -m backend
 │   ├── main.py            # FastAPI-App: REST, SSE, statische Dateien, Sicherheits-Header
 │   ├── config.py          # Einstellungen aus Umgebungsvariablen / .env
-│   ├── leagues.py         # Ligen: Name, Land, Farbe, Priorität, API-Football-ID
+│   ├── leagues.py         # Top-Ligen, dynamische Ligen (LeagueRegistry), Farben, Reihenfolge
 │   ├── models.py          # Datenmodelle (Match, MatchEvent, ChangeBatch, Layout)
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
@@ -142,7 +147,7 @@ lastgoals24/
 │   └── providers/
 │       ├── base.py        # Provider-Schnittstelle
 │       ├── mock.py        # Mock-Daten-Generator
-│       ├── mock_data.py   # Teams je Liga, erfundene Torschützen
+│       ├── mock_data.py   # simulierte Nicht-Top-Ligen, Teams je Liga, erfundene Torschützen
 │       └── api_football.py
 ├── frontend/              # statische Dateien, kein Build-Schritt
 │   ├── index.html
@@ -160,7 +165,7 @@ lastgoals24/
 
 ```bash
 uv run pytest                      # Backend: Diff-Engine, Sortierung, Store, Mock, API, SSE
-node --test tests/js/*.test.mjs    # Frontend-Logik (Filter, Versionen, Letzte Tore)
+node --test tests/js/*.test.mjs    # Frontend: Logik (Filter, Versionen, Letzte Tore) und Bedienung
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
@@ -177,7 +182,7 @@ Der Zustand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für meh
 
 ## Design anpassen
 
-Alle Farben, Schriften, Schriftgrößen, Radien und Schatten stehen als CSS-Variablen in `frontend/css/theme.css`, auch die Werte für den Dark-Mode. Für eine andere Optik reicht eine angepasste Kopie dieser Datei, Layout und JavaScript bleiben gleich. Die Liga-Farben kommen aus `backend/leagues.py`.
+Alle Farben, Schriften, Schriftgrößen, Radien und Schatten stehen als CSS-Variablen in `frontend/css/theme.css`, auch die Werte für den Dark-Mode. Für eine andere Optik reicht eine angepasste Kopie dieser Datei, Layout und JavaScript bleiben gleich. Die Liga-Farben (Top-Ligen und die Palette für alle anderen) kommen aus `backend/leagues.py`.
 
 Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.txt`). Die Dateien stammen von Google Fonts, werden aber vom eigenen Server ausgeliefert. So geht beim Seitenaufruf keine Anfrage an Google, und es fließen keine Daten an Dritte. Ist die Schrift nicht verfügbar, greift `system-ui`.
 
@@ -207,10 +212,10 @@ Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server s
 
 1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
-3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend und die Wappen erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
+3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
 
 Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend selbst aus, dann ist keine CORS-Einstellung nötig.
 
 ## Noch nicht enthalten
 
-Echte Werbeeinbindung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten. Vor einem öffentlichen Livegang müssen Impressum und Datenschutz mit echten Angaben gefüllt und rechtlich geprüft werden.
+Werbung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten.

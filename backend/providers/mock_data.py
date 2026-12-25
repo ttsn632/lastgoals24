@@ -1,4 +1,4 @@
-"""Static data for the mock provider: team names per league and invented scorers.
+"""Static data for the mock provider: leagues, team names per league, invented scorers.
 
 Club *names* are plain facts and fine to show; we never ship club logos.
 The scorer names are invented and not meant to refer to real players.
@@ -173,7 +173,79 @@ TEAMS: dict[str, tuple[str, ...]] = {
         "OGC Nice",
         "Braga",
     ),
+    "uecl": (
+        "AZ Alkmaar",
+        "Shakhtar Donetsk",
+        "Rapid Wien",
+        "Legia Warszawa",
+        "Sparta Praha",
+        "Lech Poznań",
+        "Shamrock Rovers",
+        "Omonia Nikosia",
+        "Samsunspor",
+        "Jagiellonia Białystok",
+    ),
+    # Simulated non-top leagues (see OTHER_LEAGUES), so the worldwide view is testable.
+    "mock-ir": (
+        "Persepolis",
+        "Esteghlal",
+        "Sepahan",
+        "Tractor",
+        "Foolad",
+        "Gol Gohar",
+        "Zob Ahan",
+        "Malavan",
+        "Mes Rafsanjan",
+        "Aluminium Arak",
+    ),
+    "mock-eg": (
+        "Al Ahly",
+        "Zamalek",
+        "Pyramids FC",
+        "Al Masry",
+        "Ismaily",
+        "Smouha",
+        "Future FC",
+        "ENPPI",
+        "Ceramica Cleopatra",
+        "El Gouna",
+    ),
+    "mock-dz": (
+        "MC Alger",
+        "CR Belouizdad",
+        "JS Kabylie",
+        "USM Alger",
+        "CS Constantine",
+        "ES Sétif",
+        "MC Oran",
+        "Paradou AC",
+        "ASO Chlef",
+        "JS Saoura",
+    ),
+    "mock-sa": (
+        "Al Hilal",
+        "Al Nassr",
+        "Al Ittihad",
+        "Al Ahli",
+        "Al Shabab",
+        "Al Ettifaq",
+        "Al Taawoun",
+        "Al Fateh",
+        "Al Fayha",
+        "Damac",
+    ),
 }
+
+OTHER_LEAGUES: tuple[tuple[str, str, str, str], ...] = (
+    # (key, name, country as API-Football spells it, country code)
+    ("mock-ir", "Persian Gulf Pro League", "Iran", "ir"),
+    ("mock-eg", "Premier League", "Egypt", "eg"),
+    ("mock-dz", "Ligue 1", "Algeria", "dz"),
+    ("mock-sa", "Pro League", "Saudi-Arabia", "sa"),
+)
+"""Simulated leagues outside the top leagues. They are created through the same
+`LeagueRegistry` path as real dynamic leagues; two reuse a top league's name on
+purpose (another country's "Premier League" and "Ligue 1")."""
 
 SCORER_SURNAMES: tuple[str, ...] = (
     "Novak",
@@ -347,5 +419,60 @@ TEAM_COLORS: dict[str, str] = {
     "Rangers": "#1b458f",
     "Olympiacos": "#ed1c24",
     "Braga": "#e2001a",
+    # Conference League
+    "AZ Alkmaar": "#db0021",
+    "Shakhtar Donetsk": "#f26522",
+    "Rapid Wien": "#00843d",
+    "Legia Warszawa": "#00804a",
+    "Sparta Praha": "#a6192e",
+    "Lech Poznań": "#004b98",
+    "Shamrock Rovers": "#00843d",
+    "Omonia Nikosia": "#00843d",
+    "Samsunspor": "#e30a17",
+    "Jagiellonia Białystok": "#ffd200",
+    # Iran
+    "Persepolis": "#e30613",
+    "Esteghlal": "#0047ab",
+    "Sepahan": "#ffcc00",
+    "Tractor": "#d2122e",
+    "Foolad": "#c8102e",
+    "Gol Gohar": "#ffd700",
+    "Zob Ahan": "#008d36",
+    "Malavan": "#1c3f94",
+    "Mes Rafsanjan": "#b87333",
+    "Aluminium Arak": "#7d7d7d",
+    # Egypt
+    "Al Ahly": "#d1001f",
+    "Zamalek": "#ffffff",
+    "Pyramids FC": "#0b2d6b",
+    "Al Masry": "#008d36",
+    "Ismaily": "#ffd200",
+    "Smouha": "#005bac",
+    "Future FC": "#f7a600",
+    "ENPPI": "#e30613",
+    "Ceramica Cleopatra": "#3a2a80",
+    "El Gouna": "#1a8fd1",
+    # Algeria
+    "MC Alger": "#c8102e",
+    "CR Belouizdad": "#d71920",
+    "JS Kabylie": "#ffd200",
+    "USM Alger": "#e30613",
+    "CS Constantine": "#008d36",
+    "ES Sétif": "#000000",
+    "MC Oran": "#c8102e",
+    "Paradou AC": "#0067b1",
+    "ASO Chlef": "#d71920",
+    "JS Saoura": "#ffd200",
+    # Saudi Arabia
+    "Al Hilal": "#0033a0",
+    "Al Nassr": "#ffd200",
+    "Al Ittihad": "#ffcc00",
+    "Al Ahli": "#00843d",
+    "Al Shabab": "#000000",
+    "Al Ettifaq": "#00843d",
+    "Al Taawoun": "#ffd200",
+    "Al Fateh": "#0067b1",
+    "Al Fayha": "#f58220",
+    "Damac": "#c8102e",
 }
 """Approximate primary club colours for the initials badge in mock mode."""

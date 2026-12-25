@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lastgoals24 – Live-Ergebnisse mit den letzten Toren</title>
-  <meta name="description" content="Schneller Fußball-Livescore für Bundesliga, 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League und Europa League – mit Last-Goals-Feed und Tor-Sound.">
+  <meta name="description" content="Schneller Fußball-Livescore für alle Spiele weltweit, von Bundesliga, Premier League und Champions League bis zu Pokalen, Frauen- und Jugendfußball – mit Last-Goals-Feed und Tor-Sound.">
   <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#111827">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <!-- Backend URL. Empty = same server. For a separately hosted frontend,
        e.g. content="https://api.lastgoals24.com" (and set CORS_ORIGINS there). -->
   <meta name="lg24-api-base" content="">
@@ -25,14 +28,13 @@
       <span class="live-count" id="live-count" title="Spiele, die gerade laufen">LIVE <b>0</b></span>
       <span class="conn" id="conn" data-state="connecting" title="Verbindung zum Server">verbinde…</span>
       <div class="topbar-tools">
-        <label class="tool">
-          <span>Tor-Sound</span>
-          <select id="sound-select" aria-label="Tor-Sound wählen">
+        <div class="sound-control">
+          <button type="button" class="tool-btn icon-btn" id="sound-toggle" aria-pressed="true" aria-label="Ton an" title="Ton an – klicken für stumm"></button>
+          <select id="sound-select" class="sound-select" aria-label="Tor-Sound wählen" title="Tor-Sound wählen">
             <option value="ding">Ding</option>
-            <option value="crowd">Stadion-Jubel</option>
-            <option value="mute">Stumm</option>
+            <option value="crowd">Jubel</option>
           </select>
-        </label>
+        </div>
         <label class="tool tool-check">
           <input type="checkbox" id="toast-toggle"> <span>Toasts</span>
         </label>
@@ -40,22 +42,6 @@
       </div>
     </div>
   </header>
-
-  <div class="sound-banner" id="sound-banner" hidden>
-    <div class="wrap sound-banner-inner">
-      <span>Dein Browser spielt Töne erst nach einem Klick ab.</span>
-      <button type="button" id="sound-activate" class="sound-activate">🔊 Sound aktivieren</button>
-      <button type="button" id="sound-dismiss" class="link-btn">ohne Ton weiter</button>
-    </div>
-  </div>
-
-  <div class="wrap">
-    <aside class="ad" aria-label="Anzeige">
-      <span class="ad-label">Anzeige</span>
-      <span class="ad-size ad-size-desktop">728 × 90</span>
-      <span class="ad-size ad-size-mobile">320 × 50</span>
-    </aside>
-  </div>
 
   <main class="wrap layout" id="layout" data-dock="side">
     <section class="board" aria-label="Spiele">
@@ -98,39 +84,42 @@
 
   <footer class="footer">
     <div class="wrap footer-inner">
-      <span>© Lastgoals24</span>
-      <button type="button" class="link-btn" data-open="impressum">Impressum</button>
-      <button type="button" class="link-btn" data-open="datenschutz">Datenschutz</button>
-      <a href="https://github.com/ttsn632/lastgoals24" rel="noopener">Quellcode</a>
-      <span class="provider" id="provider"></span>
+      <span>© <span id="footer-year">2026</span> lastgoals24</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="#impressum">Impressum</a>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="#datenschutz">Datenschutz</a>
     </div>
   </footer>
 
+  <dialog class="match-detail" id="match-detail" aria-labelledby="md-title">
+    <button type="button" class="sheet-handle" id="md-handle" aria-label="Spielstatistik schließen"></button>
+    <header class="md-head">
+      <h2 id="md-title">Spielstatistik</h2>
+      <button type="button" class="tool-btn" id="md-close" aria-label="Schließen">✕</button>
+    </header>
+    <div class="md-body" id="md-body"></div>
+  </dialog>
+
   <dialog class="modal" id="impressum" aria-labelledby="impressum-title">
     <h2 id="impressum-title">Impressum</h2>
-    <p class="placeholder-note">Platzhalter – vor dem Livegang mit echten Angaben ersetzen.</p>
-    <p>Angaben gemäß § 5 DDG:</p>
-    <p>[Vorname Nachname]<br>[Straße Hausnummer]<br>[PLZ Ort]<br>[Land]</p>
-    <p>Kontakt: [E-Mail-Adresse]</p>
-    <p>Verantwortlich für den Inhalt: [Vorname Nachname, Anschrift wie oben]</p>
+    <p>Angaben gemäß § 5 DDG</p>
+    <p>Tarik Tosunoglu<br>Mittelstraße 7c<br>61231 Bad Nauheim<br>Deutschland</p>
+    <p>E-Mail: <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
+    <p>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV: Tarik Tosunoglu, Anschrift wie oben.</p>
+    <p>Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.</p>
     <form method="dialog"><button class="modal-close">Schließen</button></form>
   </dialog>
 
   <dialog class="modal" id="datenschutz" aria-labelledby="datenschutz-title">
     <h2 id="datenschutz-title">Datenschutz</h2>
-    <p class="placeholder-note">Platzhalter – vor dem Livegang rechtlich prüfen und vervollständigen.</p>
-    <h3>Verantwortlicher</h3>
-    <p>[Name und Anschrift wie im Impressum]</p>
-    <h3>Was diese Seite speichert</h3>
-    <p>Lastgoals24 setzt keine Cookies. Außer den Vereinswappen (siehe unten) lädt die Seite keine Inhalte von fremden Servern. Deine Einstellungen (Tor-Sound, Ligen-Auswahl, Hell/Dunkel, Position der Tor-Box) liegen nur im lokalen Speicher (localStorage) deines Browsers und verlassen dein Gerät nicht.</p>
-    <h3>Vereinswappen</h3>
-    <p>Bei echten Spieldaten lädt dein Browser die Vereinswappen direkt vom Bildserver unseres Datenlieferanten API-Football (media.api-sports.io). Dabei erhält dieser Server deine IP-Adresse. [Anbieter, Zweck, Rechtsgrundlage ergänzen]</p>
-    <h3>Server-Logs</h3>
-    <p>[Angaben zum Hosting-Anbieter und zu dessen Server-Logfiles, z. B. IP-Adresse und Zeitpunkt des Abrufs, Speicherdauer, Rechtsgrundlage]</p>
-    <h3>Werbung</h3>
-    <p>[Falls später ein Werbenetzwerk eingebunden wird: Anbieter, Zweck, Einwilligung]</p>
-    <h3>Deine Rechte</h3>
-    <p>[Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Beschwerde bei einer Aufsichtsbehörde]</p>
+    <p><strong>Verantwortlicher:</strong> Tarik Tosunoglu, Mittelstraße 7c, 61231 Bad Nauheim, <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
+    <p><strong>Keine Konten, keine Cookies, kein Tracking.</strong> Lastgoals24 setzt keine Cookies und nutzt keine Analyse- oder Werbedienste. Deine Einstellungen (Ton an/aus, Filter, Hell/Dunkel) werden nur lokal in deinem Browser gespeichert (localStorage) und nicht an uns übertragen.</p>
+    <p><strong>Server und Protokolle:</strong> Die Seite läuft auf einem Server der Hetzner Online GmbH in Deutschland. Beim Aufruf werden technisch notwendige Daten verarbeitet (IP-Adresse, Zeitpunkt, aufgerufene Seite, Browser-Typ), um die Seite auszuliefern und vor Missbrauch zu schützen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am sicheren Betrieb). Protokolle werden nach spätestens 14 Tagen gelöscht.</p>
+    <p><strong>Cloudflare:</strong> Die Seite wird über Cloudflare (Cloudflare, Inc., USA) ausgeliefert, um sie schnell und vor Angriffen geschützt bereitzustellen. Dabei verarbeitet Cloudflare deine IP-Adresse und technische Verbindungsdaten. Cloudflare ist unter dem EU-US Data Privacy Framework zertifiziert. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO.</p>
+    <p><strong>Wappen und Logos:</strong> Vereins- und Ligalogos werden direkt von Servern von API-Sports (api-sports.io) geladen. Dabei wird deine IP-Adresse an diesen Anbieter übertragen. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (Anzeige der Logos).</p>
+    <p><strong>Deine Rechte:</strong> Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch (Art. 15–21 DSGVO) sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren, z. B. beim Hessischen Beauftragten für Datenschutz und Informationsfreiheit. Schreib dazu einfach an <a href="mailto:info@koefteman.de">info@koefteman.de</a>.</p>
+    <p class="legal-date">Stand: Dezember 2026</p>
     <form method="dialog"><button class="modal-close">Schließen</button></form>
   </dialog>
 

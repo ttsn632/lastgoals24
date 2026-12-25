@@ -1,13 +1,15 @@
-// Small icons: self-drawn SVG flags, and club crests (hotlinked from the data
-// provider, never stored by us) with an initials badge as fallback.
+// Small icons: self-drawn SVG flags and the speaker icon, plus club crests and
+// league logos (hotlinked from the data provider, never stored by us) with an
+// initials badge or the flag as fallback.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function svg(viewBox, className, children) {
+function svg(viewBox, className, children, attrs = {}) {
   const el = document.createElementNS(SVG_NS, "svg");
   el.setAttribute("viewBox", viewBox);
   el.setAttribute("class", className);
   el.setAttribute("aria-hidden", "true");
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
   for (const [tag, attrs] of children) {
     const child = document.createElementNS(SVG_NS, tag);
     for (const [key, value] of Object.entries(attrs)) child.setAttribute(key, value);
@@ -36,37 +38,72 @@ const FLAGS = {
   eu: [rect(0, 0, 24, 16, "#003399"), ...euStars()],
 };
 
-/** Flag for a league's `flag` id (de, en, es, it, fr, eu). */
+// Neutral flag for countries without a self-drawn one and for international
+// competitions: a plain grey field with a thin globe outline.
+const NEUTRAL_FLAG = [
+  rect(0, 0, 24, 16, "#9aa3ae"),
+  ["circle", { cx: 12, cy: 8, r: 5, fill: "none", stroke: "#ffffff", "stroke-width": 1.1 }],
+  ["path", { d: "M7 8h10M12 3c-2.6 3-2.6 7 0 10M12 3c2.6 3 2.6 7 0 10", fill: "none", stroke: "#ffffff", "stroke-width": 0.9 }],
+];
+
+/** Flag for a league's `flag` id (de, en, es, it, fr, eu); neutral for anything else. */
 export function flagIcon(id) {
-  return svg("0 0 24 16", "flag", FLAGS[id] ?? [rect(0, 0, 24, 16, "#888")]);
+  return svg("0 0 24 16", "flag", FLAGS[id] ?? NEUTRAL_FLAG);
+}
+
+const SPEAKER = ["path", { d: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z" }];
+const SPEAKER_ON = [SPEAKER, ["path", { d: "M15.5 9.2a4 4 0 0 1 0 5.6" }], ["path", { d: "M18.2 6.6a7.6 7.6 0 0 1 0 10.8" }]];
+const SPEAKER_OFF = [SPEAKER, ["path", { d: "M15.5 9.5l5 5M20.5 9.5l-5 5" }]];
+
+/** Flat 2D speaker: with sound waves when `on`, with an X when muted. */
+export function speakerIcon(on) {
+  return svg("0 0 24 24", "icon", on ? SPEAKER_ON : SPEAKER_OFF, {
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.8",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  });
 }
 
 const failedLogos = new Set();
 
 /**
- * Club crest for a team: the provider's image (hotlinked, lazy, no referrer) or,
- * without a logo or when it fails to load, the initials in a circle in the club
- * colour. `fallback` builds that badge. Logos that failed once go straight to the
- * badge on later renders, so they are not requested again.
+ * A provider image (hotlinked, lazy, no referrer) or, without a URL or when it
+ * fails to load, `fallback()`. URLs that failed once go straight to the fallback
+ * on later renders, so they are not requested again.
  */
-export function crestIcon(team, fallback) {
-  if (!team.logo || failedLogos.has(team.logo)) return fallback();
+function hotlinkedImage(url, alt, size, className, fallback) {
+  if (!url || failedLogos.has(url)) return fallback();
   const img = document.createElement("img");
-  img.className = "crest";
-  img.src = team.logo;
-  img.alt = team.name;
-  img.width = 18;
-  img.height = 18;
+  img.className = className;
+  img.src = url;
+  img.alt = alt;
+  img.width = size;
+  img.height = size;
   img.loading = "lazy";
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
   img.addEventListener(
     "error",
     () => {
-      failedLogos.add(team.logo);
+      failedLogos.add(url);
       img.replaceWith(fallback());
     },
     { once: true },
   );
   return img;
+}
+
+/**
+ * Club crest for a team: the provider's image or, without a logo or when it
+ * fails to load, the initials in a circle in the club colour (`fallback`).
+ */
+export function crestIcon(team, fallback) {
+  return hotlinkedImage(team.logo, team.name, 18, "crest", fallback);
+}
+
+/** League logo (16 px) for the league header; the flag when there is none. */
+export function leagueLogoIcon(league) {
+  return hotlinkedImage(league.logo, league.name, 16, "league-logo", () => flagIcon(league.flag));
 }

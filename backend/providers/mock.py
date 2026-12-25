@@ -2,13 +2,16 @@
 
 How it works:
 
-* For every league a *round* of four fixtures is created. The first round
+* For every top league, and a few simulated other leagues (Iran, Egypt,
+  Algeria, Saudi Arabia, created as dynamic leagues like real ones), a *round*
+  of four fixtures is created. The first round
   straddles the server start (some matches already finished, some live, some
   upcoming); later rounds start a few minutes after the previous one ended.
 * When a fixture is created, its whole story is planned up front: stoppage
   time for both halves, goals (Poisson distributed, with invented scorers,
-  penalties and own goals), a few goals that VAR takes back shortly after, and
-  rare red cards.
+  penalties and own goals), a few goals that VAR takes back shortly after, rare
+  red cards, and the events only the timeline shows (yellow cards,
+  substitutions, missed penalties).
 * On every `fetch_matches` call the provider only *reads* that plan at the
   current simulated time. That keeps the simulation deterministic for a given
   seed and clock, which the tests rely on.
@@ -22,14 +25,31 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from backend.leagues import LEAGUES
-from backend.models import Goal, GoalKind, Match, MatchStatus, Score, Side, Team
+from backend.leagues import TOP_LEAGUES, League, LeagueRegistry
+from backend.models import (
+    Goal,
+    GoalKind,
+    Match,
+    MatchStatus,
+    Score,
+    Side,
+    Team,
+    TimelineEvent,
+    TimelineKind,
+)
 from backend.providers.base import MatchProvider
-from backend.providers.mock_data import SCORER_INITIALS, SCORER_SURNAMES, TEAM_COLORS, TEAMS
+from backend.providers.mock_data import (
+    OTHER_LEAGUES,
+    SCORER_INITIALS,
+    SCORER_SURNAMES,
+    TEAM_COLORS,
+    TEAMS,
+)
 
 FIXTURES_PER_ROUND = 4
 HALF_LENGTH = 45
@@ -46,6 +66,10 @@ VAR_CANCEL_PROBABILITY = 0.07
 RED_CARDS_EXPECTED = 0.2
 PENALTY_PROBABILITY = 0.1
 OWN_GOAL_PROBABILITY = 0.04
+YELLOW_CARDS_EXPECTED = 3.6
+SUBSTITUTIONS_PER_TEAM = 5
+ASSIST_PROBABILITY = 0.7
+MISSED_PENALTIES_EXPECTED = 0.08
 
 Clock = Callable[[], datetime]
 
@@ -64,6 +88,7 @@ class PlannedGoal:
     scorer: str
     kind: GoalKind
     cancelled_at: float | None = None
+    assist: str | None = None
 
 
 @dataclass
@@ -72,6 +97,19 @@ class PlannedRed:
 
     side: Side
     clock: float
+    player: str | None = None
+
+
+@dataclass
+class PlannedEntry:
+    """A timeline-only event in a fixture's plan (yellow card, substitution,
+    missed penalty): it changes nothing but the "Spielstatistik" view."""
+
+    kind: TimelineKind
+    side: Side
+    clock: float
+    player: str | None = None
+    player_off: str | None = None
 
 
 @dataclass
@@ -88,6 +126,7 @@ class MockFixture:
     second_half_added: int
     goals: list[PlannedGoal] = field(default_factory=list)
     reds: list[PlannedRed] = field(default_factory=list)
+    entries: list[PlannedEntry] = field(default_factory=list)
 
     @property
     def first_half_end(self) -> float:
@@ -159,7 +198,54 @@ class MockFixture:
             halftime_score=halftime,
             red_cards=reds,
             goals=goals,
+            timeline=self._timeline(clock),
         )
+
+    def _timeline(self, clock: float) -> tuple[TimelineEvent, ...]:
+        """Everything that happened up to `clock`, in order."""
+        items: list[tuple[float, int, TimelineEvent]] = []
+
+        def add(at: float, kind: TimelineKind, side: Side, **fields: Any) -> None:
+            minute, added = self.minute_at(at)
+            event = TimelineEvent(
+                kind=kind, side=side, minute=minute or 1, added_time=added, **fields
+            )
+            items.append((at, len(items), event))
+
+        goal_kinds = {
+            GoalKind.NORMAL: TimelineKind.GOAL,
+            GoalKind.PENALTY: TimelineKind.PENALTY_GOAL,
+            GoalKind.OWN_GOAL: TimelineKind.OWN_GOAL,
+        }
+        for goal in self.goals:
+            if goal.clock > clock:
+                continue
+            cancelled_at = goal.cancelled_at
+            cancelled = cancelled_at is not None and cancelled_at <= clock
+            kind = goal_kinds[goal.kind]
+            add(
+                goal.clock,
+                kind,
+                goal.side,
+                player=goal.scorer,
+                assist=goal.assist if kind is TimelineKind.GOAL else None,
+                cancelled=cancelled,
+            )
+            if cancelled and cancelled_at is not None:
+                add(cancelled_at, TimelineKind.VAR, goal.side, detail="Goal cancelled")
+        for red in self.reds:
+            if red.clock <= clock:
+                add(red.clock, TimelineKind.RED_CARD, red.side, player=red.player)
+        for entry in self.entries:
+            if entry.clock <= clock:
+                add(
+                    entry.clock,
+                    entry.kind,
+                    entry.side,
+                    player=entry.player,
+                    player_off=entry.player_off,
+                )
+        return tuple(event for _, _, event in sorted(items, key=lambda item: item[:2]))
 
     def _public_goal(self, goal: PlannedGoal) -> Goal:
         minute, added = self.minute_at(goal.clock)
@@ -176,7 +262,7 @@ class _Round:
 
 
 class MockProvider(MatchProvider):
-    """Simulated matchdays for all followed leagues. See module docstring."""
+    """Simulated matchdays for the top leagues and a few others. See module docstring."""
 
     name = "mock"
 
@@ -186,17 +272,25 @@ class MockProvider(MatchProvider):
         if speed <= 0:
             raise ValueError("speed must be positive")
         self._rng = random.Random(seed)
+        self._seed = seed
         self._speed = speed
         self._clock = clock
         self._started_real = clock()
         self._rounds: dict[str, _Round] = {}
         self._round_numbers: dict[str, int] = {}
-        for league in LEAGUES:
-            self._rounds[league.key] = self._new_round(league.key, initial=True)
+        self._registry = LeagueRegistry()
+        keys = [league.key for league in TOP_LEAGUES]
+        for key, name, country, flag in OTHER_LEAGUES:
+            keys.append(self._registry.ensure(key=key, name=name, country=country, flag=flag).key)
+        for key in keys:
+            self._rounds[key] = self._new_round(key, initial=True)
 
     async def fetch_matches(self) -> list[Match]:
         """Return all fixtures of the current rounds at the current simulated time."""
         return self.snapshot()
+
+    def leagues(self) -> Mapping[str, League]:
+        return self._registry.all()
 
     def snapshot(self) -> list[Match]:
         """Synchronous version of `fetch_matches` (handy in tests)."""
@@ -319,7 +413,72 @@ class MockProvider(MatchProvider):
             side = self._rng.choice((Side.HOME, Side.AWAY))
             fixture.reds.append(PlannedRed(side=side, clock=self._random_clock(fixture)))
         fixture.goals.sort(key=lambda goal: goal.clock)
+        self._plan_timeline_extras(fixture)
         return fixture
+
+    def _plan_timeline_extras(self, fixture: MockFixture) -> None:
+        """Assists, red-card names, yellow cards, substitutions and missed penalties.
+
+        Drawn from a separate generator per fixture, so the main plan (scores,
+        times, red cards) stays exactly as it was for a given seed.
+        """
+        rng = random.Random(f"{self._seed}-{fixture.id}-{fixture.kickoff.isoformat()}")
+
+        def name() -> str:
+            return f"{rng.choice(SCORER_INITIALS)}. {rng.choice(SCORER_SURNAMES)}"
+
+        for goal in fixture.goals:
+            if goal.kind is GoalKind.NORMAL and rng.random() < ASSIST_PROBABILITY:
+                goal.assist = name()
+        for red in fixture.reds:
+            red.player = name()
+        for _ in range(self._poisson_with(rng, YELLOW_CARDS_EXPECTED)):
+            fixture.entries.append(
+                PlannedEntry(
+                    kind=TimelineKind.YELLOW_CARD,
+                    side=rng.choice((Side.HOME, Side.AWAY)),
+                    clock=self._random_clock_with(rng, fixture),
+                    player=name(),
+                )
+            )
+        for _ in range(self._poisson_with(rng, MISSED_PENALTIES_EXPECTED)):
+            fixture.entries.append(
+                PlannedEntry(
+                    kind=TimelineKind.MISSED_PENALTY,
+                    side=rng.choice((Side.HOME, Side.AWAY)),
+                    clock=self._random_clock_with(rng, fixture),
+                    player=name(),
+                )
+            )
+        for side in (Side.HOME, Side.AWAY):
+            for _ in range(rng.randint(2, SUBSTITUTIONS_PER_TEAM)):
+                # Substitutions happen in the second half, plus the occasional one at the break.
+                start = fixture.second_half_start + (0 if rng.random() < 0.2 else 10)
+                end = fixture.full_time - 3
+                fixture.entries.append(
+                    PlannedEntry(
+                        kind=TimelineKind.SUBSTITUTION,
+                        side=side,
+                        clock=rng.uniform(start, max(start, end)),
+                        player=name(),
+                        player_off=name(),
+                    )
+                )
+
+    @staticmethod
+    def _poisson_with(rng: random.Random, expected: float) -> int:
+        limit, count, product = math.exp(-expected), 0, rng.random()
+        while product > limit:
+            count += 1
+            product *= rng.random()
+        return count
+
+    @staticmethod
+    def _random_clock_with(rng: random.Random, fixture: MockFixture) -> float:
+        first = fixture.first_half_end
+        playing = first + HALF_LENGTH + fixture.second_half_added
+        value = rng.uniform(0.2, playing - 0.2)
+        return value if value < first else value - first + fixture.second_half_start
 
     def _plan_goal(self, fixture: MockFixture, side: Side) -> PlannedGoal:
         clock = self._random_clock(fixture)

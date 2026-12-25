@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     show_team_logos: bool = True
     """Show club crests (hotlinked from the data provider). Switch off, or license
     them, as soon as the site shows ads or earns money."""
+    show_league_logos: bool = True
+    """Show league logos (hotlinked from the data provider, like the crests).
+    Without one the league header shows the flag."""
+
+    def hotlinks_provider_images(self) -> bool:
+        """True when the browser may load crests or league logos from the provider."""
+        return self.show_team_logos or self.show_league_logos
 
     finished_visible_minutes: float = Field(default=15, ge=0)
     """How long a finished match stays in the bottom "Beendet" section."""
@@ -58,6 +65,7 @@ class Settings(BaseSettings):
     """Comma-separated origins allowed to call the API from another domain,
     e.g. "https://lastgoals24.com,https://www.lastgoals24.com". Empty = same origin only."""
     recent_goals_limit: int = Field(default=10, ge=1, le=50)
+    """How many goals the "Letzte Tore" box shows, after the league filter."""
     sse_replay_buffer: int = Field(default=200, ge=0)
     frontend_dir: Path = PROJECT_ROOT / "frontend"
 
