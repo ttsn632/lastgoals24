@@ -83,15 +83,37 @@ class MatchStore:
                 del self.finished_at[match_id]
 
     def _track_goal(self, event: MatchEvent) -> MatchEvent:
-        """Keep `recent_goals` up to date and link cancellations to their goal."""
+        """Keep `recent_goals` up to date and link cancellations to their goal.
+
+        A cancellation marks the newest open goal of that team with the same
+        minute and scorer, or the newest open goal of that team if none matches.
+        """
         if event.type is EventType.GOAL:
             self.recent_goals.append(event)
             return event
         if event.type is not EventType.GOAL_CANCELLED:
             return event
-        for index in range(len(self.recent_goals) - 1, -1, -1):
-            goal = self.recent_goals[index]
-            if goal.match_id == event.match_id and goal.side is event.side and not goal.cancelled:
-                self.recent_goals[index] = goal.model_copy(update={"cancelled": True})
-                return event.model_copy(update={"cancels": goal.id})
-        return event
+        candidates = [
+            index
+            for index in range(len(self.recent_goals) - 1, -1, -1)
+            if self.recent_goals[index].match_id == event.match_id
+            and self.recent_goals[index].side is event.side
+            and not self.recent_goals[index].cancelled
+        ]
+        if not candidates:
+            return event
+        index = next(
+            (i for i in candidates if _same_goal(self.recent_goals[i], event)), candidates[0]
+        )
+        goal = self.recent_goals[index]
+        self.recent_goals[index] = goal.model_copy(update={"cancelled": True})
+        return event.model_copy(update={"cancels": goal.id})
+
+
+def _same_goal(goal: MatchEvent, cancellation: MatchEvent) -> bool:
+    """True if `cancellation` describes `goal` (same minute and scorer)."""
+    return (goal.minute, goal.added_time, goal.player) == (
+        cancellation.minute,
+        cancellation.added_time,
+        cancellation.player,
+    )

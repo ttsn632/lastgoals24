@@ -45,8 +45,8 @@ class Settings(BaseSettings):
     mock_seed: int | None = None
     mock_speed: float = Field(default=4.0, gt=0)
     """How much faster than real time mock matches run (1.0 = real time)."""
-    enable_dev_endpoints: bool | None = None
-    """Allow `POST /api/dev/goal`. Defaults to on in mock mode, off otherwise."""
+    enable_dev_endpoints: bool = False
+    """Allow `POST /api/dev/goal` (mock mode only). Off unless set explicitly."""
 
     finished_visible_minutes: float = Field(default=15, ge=0)
     """How long a finished match stays in the bottom "Beendet" section."""
@@ -75,12 +75,6 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """`cors_origins` split into a list, without blanks and trailing slashes."""
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
-
-    def dev_endpoints_enabled(self) -> bool:
-        """Whether the mock-only developer endpoints are mounted."""
-        if self.enable_dev_endpoints is not None:
-            return self.enable_dev_endpoints and self.resolved_provider() is ProviderName.MOCK
-        return self.resolved_provider() is ProviderName.MOCK
 
 
 @lru_cache

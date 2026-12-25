@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from backend.models import EventType, LeagueBlock, MatchStatus, Score, Side
+from backend.models import EventType, Goal, LeagueBlock, MatchStatus, Score, Side
 from backend.store import MatchStore
 from tests.conftest import NOW, make_match
 
@@ -82,3 +82,35 @@ def test_removed_match_forgets_final_whistle() -> None:
     assert "m1" in store.finished_at
     store.apply([], NOW)
     assert store.finished_at == {}
+
+
+def test_var_cancels_the_goal_that_was_taken_back_not_the_newest() -> None:
+    store = MatchStore()
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    goal_b = Goal(side=Side.HOME, minute=21, scorer="B")
+    store.apply([make_match(minute=19)], NOW)
+    store.apply([make_match(minute=20, score=Score(home=1), goals=(goal_a,))], NOW)
+    store.apply([make_match(minute=21, score=Score(home=2), goals=(goal_a, goal_b))], NOW)
+    id_a, id_b = (goal.id for goal in store.recent_goals)
+    batch = store.apply([make_match(minute=22, score=Score(home=1), goals=(goal_b,))], NOW)
+    assert batch is not None
+    [cancel] = batch.events
+    assert cancel.cancels == id_a
+    assert {goal.id: goal.cancelled for goal in store.recent_goals} == {id_a: True, id_b: False}
+
+
+def test_reinstated_goal_gets_a_new_id() -> None:
+    store = MatchStore()
+    goal = Goal(side=Side.HOME, minute=20, scorer="A")
+    store.apply([make_match(minute=20)], NOW)
+    store.apply([make_match(minute=20, score=Score(home=1), goals=(goal,))], NOW)
+    store.apply([make_match(minute=20)], NOW + timedelta(seconds=15))
+    batch = store.apply(
+        [make_match(minute=20, score=Score(home=1), goals=(goal,))], NOW + timedelta(seconds=30)
+    )
+    assert batch is not None
+    [reinstated] = batch.events
+    assert reinstated.type is EventType.GOAL
+    first, second = store.recent_goals
+    assert (first.cancelled, second.cancelled) == (True, False)
+    assert second.id == reinstated.id != first.id

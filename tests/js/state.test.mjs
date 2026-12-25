@@ -28,6 +28,7 @@ function snapshot() {
       archived: [{ league: "pl", matches: ["e"] }],
     },
     recent_goals: [],
+    recent_goals_limit: 10,
   };
 }
 
@@ -66,6 +67,27 @@ test("applyBatch adds goals newest first, dedupes and marks cancellations", () =
   assert.ok(!state.matches.has("b"));
   applyBatch(state, { stream: "s1", version: 6, matches: [], removed: [], events: [{ type: "goal_cancelled", cancels: "g1" }] });
   assert.equal(state.recentGoals.find((g) => g.id === "g1").cancelled, true);
+});
+
+test("recent goals follow the server limit", () => {
+  const state = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 2, recent_goals: [goal("g2"), goal("g1"), goal("g0")] });
+  assert.deepEqual(state.recentGoals.map((g) => g.id), ["g2", "g1"]);
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [goal("g3")] });
+  assert.deepEqual(state.recentGoals.map((g) => g.id), ["g3", "g2"]);
+  const big = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 20 });
+  for (let i = 0; i < 15; i++) applyBatch(big, { stream: "s1", version: 4 + i, matches: [], removed: [], events: [goal(`x${i}`)] });
+  assert.equal(big.recentGoals.length, 15);
+});
+
+test("unlinked cancellation marks the goal with the same minute and scorer", () => {
+  const state = stateFromSnapshot(snapshot());
+  const a = goal("a", { minute: 20, added_time: null, player: "A" });
+  const b = goal("b", { minute: 21, added_time: null, player: "B", score: { home: 2, away: 0 } });
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [a, b] });
+  applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [
+    { type: "goal_cancelled", cancels: null, match_id: "a", side: "home", minute: 20, added_time: null, player: "A" },
+  ] });
+  assert.deepEqual(state.recentGoals.map((g) => [g.id, !!g.cancelled]), [["b", false], ["a", true]]);
 });
 
 test("filtering merges blocks of the same league that become neighbours", () => {

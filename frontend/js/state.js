@@ -6,8 +6,6 @@
 
 import { matchesFilter, phaseOf } from "./format.js";
 
-export const RECENT_GOALS_LIMIT = 10;
-
 /** Build a fresh client state from the GET /api/matches response. */
 export function stateFromSnapshot(snapshot) {
   return {
@@ -17,7 +15,8 @@ export function stateFromSnapshot(snapshot) {
     leagues: snapshot.leagues,
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
-    recentGoals: snapshot.recent_goals.slice(0, RECENT_GOALS_LIMIT),
+    recentGoalsLimit: snapshot.recent_goals_limit,
+    recentGoals: snapshot.recent_goals.slice(0, snapshot.recent_goals_limit),
   };
 }
 
@@ -48,12 +47,19 @@ export function applyBatch(state, batch) {
     } else if (event.type === "goal_cancelled") {
       const target = event.cancels
         ? state.recentGoals.find((g) => g.id === event.cancels)
-        : state.recentGoals.find((g) => g.match_id === event.match_id && g.side === event.side && !g.cancelled);
+        : cancelledGoal(state.recentGoals, event);
       if (target) target.cancelled = true;
     }
   }
-  state.recentGoals.length = Math.min(state.recentGoals.length, RECENT_GOALS_LIMIT);
+  state.recentGoals.length = Math.min(state.recentGoals.length, state.recentGoalsLimit);
   return freshGoals;
+}
+
+/** Same rule as the server: newest open goal of that team, same minute and scorer preferred. */
+function cancelledGoal(recentGoals, event) {
+  const open = recentGoals.filter((g) => g.match_id === event.match_id && g.side === event.side && !g.cancelled);
+  const sameGoal = (g) => g.minute === event.minute && g.added_time === event.added_time && g.player === event.player;
+  return open.find(sameGoal) ?? open[0];
 }
 
 /**

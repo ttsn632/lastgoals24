@@ -87,7 +87,7 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
 
     # 1. Goals taken back (e.g. by VAR) refer to earlier goals, handle them first.
     for side in Side:
-        for _ in range(max(0, old.score.get(side) - new.score.get(side))):
+        for goal in _removed_goals(old, new, side):
             running = running.with_side(side, running.get(side) - 1)
             add(
                 _KICKOFF_KEY,
@@ -97,8 +97,10 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
                     detected_at,
                     side=side,
                     score=running,
-                    minute=new.minute,
-                    added_time=new.added_time,
+                    minute=goal.minute,
+                    added_time=goal.added_time,
+                    player=goal.scorer,
+                    goal_kind=goal.kind,
                 ),
             )
 
@@ -180,6 +182,29 @@ def _new_goals(old: Match, new: Match, side: Side) -> list[Goal]:
     ]
 
 
+def _removed_goals(old: Match, new: Match, side: Side) -> list[Goal]:
+    """Return the goals of `side` that were taken back between `old` and `new`.
+
+    Compares the provider's goal details; when they do not explain the lower
+    score, falls back to anonymous goals at the current match minute.
+    """
+    count = old.score.get(side) - new.score.get(side)
+    if count <= 0:
+        return []
+    remaining = [goal for goal in new.goals if goal.side is side]
+    removed: list[Goal] = []
+    for goal in (goal for goal in old.goals if goal.side is side):
+        if goal in remaining:
+            remaining.remove(goal)
+        else:
+            removed.append(goal)
+    if len(removed) == count:
+        return removed
+    return [
+        Goal(side=side, minute=new.minute or 0, added_time=new.added_time) for _ in range(count)
+    ]
+
+
 def _status_events(old: Match, new: Match) -> list[tuple[EventType, tuple[int, int]]]:
     """Map a status transition to kickoff / half time / second half / full time."""
     events: list[tuple[EventType, tuple[int, int]]] = []
@@ -223,7 +248,7 @@ def _event(
 ) -> MatchEvent:
     """Build a `MatchEvent` with a deterministic id."""
     if id_suffix is None:
-        id_suffix = _default_id_suffix(event_type, side, score, minute, added_time)
+        id_suffix = _default_id_suffix(event_type, side, score, minute, added_time, detected_at)
     return MatchEvent(
         id=f"{match.id}:{event_type.value}:{id_suffix}",
         type=event_type,
@@ -247,8 +272,10 @@ def _default_id_suffix(
     score: Score,
     minute: int | None,
     added_time: int | None,
+    detected_at: datetime,
 ) -> str:
     if event_type in (EventType.GOAL, EventType.GOAL_CANCELLED):
         side_part = side.value if side else "-"
-        return f"{side_part}:{score.home}-{score.away}:{minute or 0}+{added_time or 0}"
+        detected = int(detected_at.timestamp() * 1000)
+        return f"{side_part}:{score.home}-{score.away}:{minute or 0}+{added_time or 0}@{detected}"
     return "status"

@@ -100,6 +100,16 @@ def test_goal_cancelled_by_var() -> None:
     assert event.score == Score(home=1, away=0)
 
 
+def test_var_cancel_names_the_removed_goal() -> None:
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    goal_b = Goal(side=Side.HOME, minute=21, scorer="B")
+    old = make_match(minute=21, score=Score(home=2), goals=(goal_a, goal_b))
+    new = make_match(minute=22, score=Score(home=1), goals=(goal_b,))
+    [event] = diff_match(old, new, NOW)
+    assert event.type is EventType.GOAL_CANCELLED
+    assert (event.minute, event.player) == (20, "A")
+
+
 def test_cancelled_goal_and_new_goal_in_same_poll() -> None:
     old = make_match(minute=60, score=Score(home=1, away=0))
     new = make_match(

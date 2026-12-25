@@ -58,6 +58,8 @@ class MatchesResponse(BaseModel):
     """Display order: sections and league blocks of match ids."""
     recent_goals: list[MatchEvent]
     """Newest first."""
+    recent_goals_limit: int
+    """How many goals the "Letzte Tore" box keeps."""
 
 
 class HealthResponse(BaseModel):
@@ -181,6 +183,7 @@ def create_app(
             matches=sort_matches(store.matches.values()),
             layout=store.layout,
             recent_goals=list(reversed(store.recent_goals)),
+            recent_goals_limit=settings.recent_goals_limit,
         )
 
     @app.get("/api/stream", response_class=EventSourceResponse)
@@ -233,7 +236,7 @@ def create_app(
             last_error=state.poller.last_error,
         )
 
-    if settings.dev_endpoints_enabled() and isinstance(provider, MockProvider):
+    if settings.enable_dev_endpoints and isinstance(provider, MockProvider):
         mock = provider
 
         @app.post("/api/dev/goal", response_model=DevGoalResponse)
@@ -244,6 +247,15 @@ def create_app(
                 raise HTTPException(status_code=409, detail="No match is in play right now")
             await state.poller.poll_once()
             return DevGoalResponse(match=store.matches.get(match.id, match), version=store.version)
+
+    @app.api_route(
+        "/api/{path:path}",
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
+    async def unknown_api(path: str) -> None:
+        """Unknown API paths are a JSON 404, not a static-file lookup."""
+        raise HTTPException(status_code=404, detail="Not found")
 
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

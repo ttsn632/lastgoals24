@@ -50,9 +50,10 @@ Solange kein `API_FOOTBALL_KEY` gesetzt ist, liefert der `MockProvider` (`backen
 - Die simulierte Zeit läuft im **Zeitraffer** (`MOCK_SPEED=4`, also viermal so schnell). So fallen beim Entwickeln laufend Tore. Die angezeigten Anstoßzeiten sind deshalb auf echte Uhrzeit umgerechnet.
 - Mit `MOCK_SEED=7` entsteht bei jedem Start derselbe Spieltag.
 
-Ein Tor auf Knopfdruck (nur im Mock-Modus):
+Ein Tor auf Knopfdruck (nur im Mock-Modus und nur mit `ENABLE_DEV_ENDPOINTS=true`, Standard ist aus):
 
 ```bash
+ENABLE_DEV_ENDPOINTS=true uv run python -m backend --reload
 curl -X POST http://localhost:8000/api/dev/goal
 curl -X POST "http://localhost:8000/api/dev/goal?match_id=mock-bl1-1-0"
 ```
@@ -114,7 +115,7 @@ Ablauf:
 | GET | `/api/matches` | kompletter Stand: Ligen, Spiele, Reihenfolge (`layout`), letzte Tore, `version` |
 | GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen, `resync` bei Überlast |
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
-| POST | `/api/dev/goal` | nur Mock-Modus: sofort ein Tor erzeugen |
+| POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
 
 Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.

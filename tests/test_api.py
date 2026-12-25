@@ -14,13 +14,13 @@ from fastapi import FastAPI
 
 from backend.config import Settings
 from backend.main import AppState, create_app
-from backend.providers import MockProvider
+from backend.providers import ApiFootballProvider, MockProvider
 from tests.conftest import NOW
 
 
 @pytest.fixture
 async def app() -> AsyncIterator[FastAPI]:
-    settings = Settings(_env_file=None, mock_seed=4)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
     application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
     await state(application).poller.poll_once()
     yield application
@@ -80,11 +80,29 @@ async def test_dev_goal_creates_goal_event_and_recent_goal(app: FastAPI) -> None
     assert goal["match_id"] == response.json()["match"]["id"]
 
 
-async def test_dev_endpoint_is_absent_for_other_providers() -> None:
-    settings = Settings(_env_file=None, enable_dev_endpoints=False)  # type: ignore[call-arg]
-    application = create_app(settings, MockProvider(seed=1), start_poller=False)
+async def test_dev_endpoint_is_off_by_default_even_in_mock_mode() -> None:
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
     async with client(application) as http:
-        assert (await http.post("/api/dev/goal")).status_code in (404, 405)
+        assert (await http.post("/api/dev/goal")).status_code == 404
+
+
+async def test_dev_endpoint_is_absent_for_other_providers() -> None:
+    settings = Settings(_env_file=None, enable_dev_endpoints=True)  # type: ignore[call-arg]
+    provider = ApiFootballProvider(
+        api_key="test-key", base_url="http://api.invalid", timezone="Europe/Berlin"
+    )
+    application = create_app(settings, provider, start_poller=False)
+    async with client(application) as http:
+        assert (await http.post("/api/dev/goal")).status_code == 404
+    await provider.aclose()
+
+
+async def test_snapshot_reports_recent_goals_limit() -> None:
+    settings = Settings(_env_file=None, recent_goals_limit=20)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
+    async with client(application) as http:
+        assert (await http.get("/api/matches")).json()["recent_goals_limit"] == 20
 
 
 async def test_cors_is_off_by_default(app: FastAPI) -> None:
@@ -118,7 +136,7 @@ async def test_cors_allows_configured_frontend_origin() -> None:
 @pytest.fixture
 def live_server() -> Iterator[str]:
     """Run the app in a real uvicorn server (SSE needs real streaming)."""
-    settings = Settings(_env_file=None, mock_seed=4)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
     application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
     config = uvicorn.Config(
         application, host="127.0.0.1", port=0, log_level="warning", lifespan="on"
