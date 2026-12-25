@@ -105,9 +105,7 @@ class MatchStore:
         if not candidates:
             return event
         fallback = candidates[0] if event.player is None else None
-        index = next(
-            (i for i in candidates if _same_goal(self.recent_goals[i], event)), fallback
-        )
+        index = next((i for i in candidates if _same_goal(self.recent_goals[i], event)), fallback)
         if index is None:
             return event
         goal = self.recent_goals[index]
