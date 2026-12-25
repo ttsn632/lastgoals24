@@ -110,6 +110,48 @@ async def test_provider_merges_day_fixtures_with_live_data() -> None:
     await provider.aclose()
 
 
+async def test_day_refresh_keeps_event_data_of_matches_finished_via_ids() -> None:
+    def with_status(short: str, *, events: bool) -> dict[str, Any]:
+        data = payload()
+        fixture = data["response"][0]
+        fixture["fixture"]["status"] = {"long": short, "short": short, "elapsed": 90, "extra": None}
+        if not events:
+            fixture.pop("events")
+        return data
+
+    live_running = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        if "date" in params:
+            return httpx.Response(
+                200, json=with_status("FT" if not live_running else "2H", events=False)
+            )
+        if "live" in params:
+            return httpx.Response(200, json=payload() if live_running else {"response": []})
+        assert params["ids"] == "1001"
+        return httpx.Response(200, json=with_status("FT", events=True))
+
+    client = httpx.AsyncClient(base_url="https://api.test", transport=httpx.MockTransport(handler))
+    provider = ApiFootballProvider(
+        api_key="k",
+        base_url="https://api.test",
+        timezone="Europe/Berlin",
+        fixtures_refresh_seconds=0,
+        client=client,
+    )
+    [live] = await provider.fetch_matches()
+    assert live.red_cards == Score(home=0, away=1) and len(live.goals) == 3
+    live_running = False
+    [finished] = await provider.fetch_matches()
+    assert finished.status is MatchStatus.FINISHED
+    [refreshed] = await provider.fetch_matches()
+    assert refreshed.status is MatchStatus.FINISHED
+    assert refreshed.red_cards == Score(home=0, away=1)
+    assert refreshed.goals == finished.goals and len(refreshed.goals) == 3
+    await provider.aclose()
+
+
 def test_provider_selection() -> None:
     assert isinstance(create_provider(Settings(_env_file=None)), MockProvider)  # type: ignore[call-arg]
     with_key = Settings(_env_file=None, api_football_key="abc")  # type: ignore[call-arg]

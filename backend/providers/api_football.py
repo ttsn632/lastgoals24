@@ -7,7 +7,8 @@ Requests per poll:
 
 * `GET /fixtures?live=<league ids>`: every poll (15 s by day, 60 s at night).
 * `GET /fixtures?date=<today>`: every `API_FOOTBALL_FIXTURES_REFRESH_SECONDS`
-  (default 10 min), for upcoming and finished matches of the day.
+  (default 10 min), for upcoming and finished matches of the day. This query
+  carries no events, so goals and red cards of already known matches are kept.
 * `GET /fixtures?ids=...`: only when a match drops out of the live list, to
   pick up its final whistle immediately.
 
@@ -113,7 +114,17 @@ class ApiFootballProvider(MatchProvider):
         if not due:
             return
         matches = await self._get_fixtures({"date": today, "timezone": self._timezone})
-        self._day_fixtures = {match.id: match for match in matches}
+        known = self._day_fixtures
+        self._day_fixtures = {
+            match.id: (
+                match.model_copy(
+                    update={"red_cards": known[match.id].red_cards, "goals": known[match.id].goals}
+                )
+                if match.id in known
+                else match
+            )
+            for match in matches
+        }
         self._day_loaded_at = time_module.monotonic()
         self._day_date = today
 
