@@ -20,7 +20,7 @@ class MatchProvider(ABC):
 
     @abstractmethod
     async def fetch_matches(self) -> list[Match]:
-        """Return the full current state of all followed matches of the day.
+        """Return the full current state of all matches of the day.
 
         Raises:
             ProviderError: if the data could not be fetched.

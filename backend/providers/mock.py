@@ -9,8 +9,9 @@ How it works:
   upcoming); later rounds start a few minutes after the previous one ended.
 * When a fixture is created, its whole story is planned up front: stoppage
   time for both halves, goals (Poisson distributed, with invented scorers,
-  penalties and own goals), a few goals that VAR takes back shortly after, and
-  rare red cards.
+  penalties and own goals), a few goals that VAR takes back shortly after, rare
+  red cards, and the events only the timeline shows (yellow cards,
+  substitutions, missed penalties).
 * On every `fetch_matches` call the provider only *reads* that plan at the
   current simulated time. That keeps the simulation deterministic for a given
   seed and clock, which the tests rely on.

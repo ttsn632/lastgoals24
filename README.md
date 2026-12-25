@@ -20,7 +20,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
 
-> **Wichtig zu den Wappen:** Vereinswappen sind geschützt. Die Anzeige ist nur für die werbefreie Phase gedacht. Sobald Werbung geschaltet oder anderweitig Geld verdient wird, müssen die Wappen abgeschaltet (`SHOW_TEAM_LOGOS=false`) oder lizenziert werden. Beim Hotlink sieht außerdem der Bildserver von API-Football die IP-Adresse der Besucher; das gehört in die Datenschutzerklärung.
+> **Wichtig zu Wappen und Liga-Logos:** Beide sind geschützt. Die Anzeige ist nur für die werbefreie Phase gedacht. Sobald Werbung geschaltet oder anderweitig Geld verdient wird, müssen sie abgeschaltet (`SHOW_TEAM_LOGOS=false` und `SHOW_LEAGUE_LOGOS=false`) oder lizenziert werden. Beim Hotlink sieht außerdem der Bildserver von API-Football die IP-Adresse der Besucher; das steht in der Datenschutzerklärung (`frontend/index.html`).
 
 ## Schnellstart
 
@@ -53,7 +53,7 @@ Solange kein `API_FOOTBALL_KEY` gesetzt ist, liefert der `MockProvider` (`backen
 
 - Simuliert werden die neun Top-Ligen und vier weitere Ligen (Iran, Ägypten, Algerien, Saudi-Arabien), die wie echte Nicht-Top-Ligen dynamisch angelegt werden.
 - Jede Liga hat eine Runde mit vier Spielen und zwei gemeinsamen Anstoßzeiten. Beim Start sind schon einige Spiele beendet, andere laufen, andere kommen noch. Ist eine Runde vorbei, folgt die nächste.
-- Für jedes Spiel wird beim Anlegen die ganze Geschichte geplant: Nachspielzeit in beiden Halbzeiten, Tore (poissonverteilt, mit erfundenen Torschützen, Elfmetern und Eigentoren), vereinzelt vom VAR zurückgenommene Tore und seltene rote Karten.
+- Für jedes Spiel wird beim Anlegen die ganze Geschichte geplant: Nachspielzeit in beiden Halbzeiten, Tore (poissonverteilt, mit erfundenen Torschützen, Elfmetern und Eigentoren), vereinzelt vom VAR zurückgenommene Tore, seltene rote Karten sowie gelbe Karten, Wechsel und verschossene Elfmeter für die Spielstatistik.
 - Die simulierte Zeit läuft im **Zeitraffer** (`MOCK_SPEED=4`, also viermal so schnell). So fallen beim Entwickeln laufend Tore. Die angezeigten Anstoßzeiten sind deshalb auf echte Uhrzeit umgerechnet.
 - Mit `MOCK_SEED=7` entsteht bei jedem Start derselbe Spieltag.
 
@@ -165,7 +165,7 @@ lastgoals24/
 
 ```bash
 uv run pytest                      # Backend: Diff-Engine, Sortierung, Store, Mock, API, SSE
-node --test tests/js/*.test.mjs    # Frontend-Logik (Filter, Versionen, Letzte Tore)
+node --test tests/js/*.test.mjs    # Frontend: Logik (Filter, Versionen, Letzte Tore) und Bedienung
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
@@ -218,4 +218,4 @@ Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend se
 
 ## Noch nicht enthalten
 
-Echte Werbeeinbindung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten.
+Werbung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten.

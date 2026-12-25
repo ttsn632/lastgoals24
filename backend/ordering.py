@@ -4,10 +4,8 @@ Rules:
 
 1. Running and upcoming matches come first ("active" section), sorted by
    kickoff time, then by league priority, then by id so the order is stable.
-   League priority: the top leagues in their fixed order (Bundesliga,
-   2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League,
-   Europa League), then every other league by country and league name
-   (see `backend.leagues.league_rank`).
+   League priority: the top leagues in their fixed order, then every other
+   league by country and league name (see `backend.leagues.league_rank`).
 2. Finished matches move to their own section at the very bottom ("finished")
    and stay there for `visible_for` (default 15 minutes) after the final whistle.
 3. After that they leave the main list ("archived"); only the "Beendet" tab
