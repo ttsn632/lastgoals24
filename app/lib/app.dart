@@ -123,14 +123,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ..showSnackBar(
       SnackBar(
         content: Text(text),
+        persist: false,
         action: _tab == _slips
             ? null
-            : SnackBarAction(
-                label: 'Ansehen',
-                onPressed: () => setState(() => _tab = _slips),
-              ),
+            : SnackBarAction(label: 'Ansehen', onPressed: _showSlips),
       ),
     );
+
+  void _showSlips() {
+    Navigator.popUntil(context, (route) => route.isFirst);
+    setState(() => _tab = _slips);
+  }
 
   void _open(Uri link) {
     final token = tokenFromLink(link, host: Config.baseUrl.host);

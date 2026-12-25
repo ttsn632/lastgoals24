@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:lastgoals24/app.dart';
+import 'package:lastgoals24/data/account_model.dart';
 import 'package:lastgoals24/data/models.dart';
 import 'package:lastgoals24/screens/age_gate.dart';
 import 'package:lastgoals24/screens/assistant_tab.dart';
 import 'package:lastgoals24/screens/bookmaker_picker.dart';
 import 'package:lastgoals24/screens/draft_screen.dart';
+import 'package:lastgoals24/screens/login.dart';
 import 'package:lastgoals24/screens/settings.dart';
 import 'package:lastgoals24/screens/slip_detail.dart';
 import 'package:lastgoals24/screens/slips_tab.dart';
@@ -95,8 +97,7 @@ void main() {
     expect(find.text('Benachrichtigungen'), findsNothing);
   });
 
-  testWidgets('the app starts with the account of the last time', (tester) async {
-    final server = FakeServer(slips: slips);
+  Future<void> startApp(WidgetTester tester, FakeServer server) async {
     const links = EventChannel('com.llfbandit.app_links/events');
     tester.binding.defaultBinaryMessenger.setMockStreamHandler(
       links,
@@ -113,10 +114,56 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
+  }
+
+  testWidgets('the app starts with the account of the last time', (tester) async {
+    await startApp(tester, FakeServer(slips: slips));
     await tester.tap(find.text('Meine Scheine'));
     await tester.pumpAndSettle();
     expect(find.byType(SlipCard), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox()); // stops the regular refresh
+  });
+
+  group('news about a tip', () {
+    final news = find.textContaining('nur noch ein Spiel offen');
+
+    Future<void> start(WidgetTester tester, {Widget? onTop}) async {
+      Json slip(String first) => slipJson(
+        tips: [tipJson(1, 'A', 'B', '1', first), tipJson(2, 'C', 'D', 'X', 'open')],
+      );
+      final server = FakeServer(slips: [slip('good')]);
+      await startApp(tester, server);
+      if (onTop != null) {
+        unawaited(
+          tester
+              .state<NavigatorState>(find.byType(Navigator))
+              .push(MaterialPageRoute<void>(builder: (_) => onTop)),
+        );
+        await tester.pumpAndSettle();
+      }
+      server.slips = [slip('won')];
+      await tester.pump(AccountModel.refreshInterval);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(news.hitTestable(), findsOneWidget);
+    }
+
+    testWidgets('goes away by itself', (tester) async {
+      await start(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(news, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('leads to the slips from every screen', (tester) async {
+      await start(tester, onTop: const SettingsScreen());
+      await tester.tap(find.text('Ansehen').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(find.byType(SlipCard).hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   testWidgets('a visitor is asked to log in, by link or code', (tester) async {
@@ -371,6 +418,109 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('los'), findsOneWidget);
     expect(find.byType(DraftScreen), findsNothing);
+  });
+
+  group('an answer that arrives under another screen', () {
+    late Completer<http.Response> answer;
+    late NavigatorState navigator;
+
+    Future<void> open(
+      WidgetTester tester,
+      String request,
+      Widget Function() screen,
+    ) async {
+      answer = Completer();
+      final server = FakeServer();
+      server.answers[request] = (_) => answer.future;
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const Scaffold(body: Text('Start')));
+      navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => screen())));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> cover(WidgetTester tester) async {
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const ConfirmLogin(token: 'x')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> save(WidgetTester tester) async {
+      await open(
+        tester,
+        'POST /api/app/slips',
+        () => DraftScreen(
+          draft: DraftSlip(
+            stakeCents: 1000,
+            payoutCents: 5090,
+            tips: [DraftTip(home: 'A', away: 'B')],
+          ),
+        ),
+      );
+      await tester.ensureVisible(find.text('Schein speichern'));
+      await tester.tap(find.text('Schein speichern'));
+      await tester.pump();
+    }
+
+    Future<void> saved(WidgetTester tester) async {
+      answer.complete(FakeServer.json(slipJson(id: 7), 201));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConfirmLogin), findsOneWidget);
+      expect(find.byType(SlipDetail), findsNothing);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Start'), findsOneWidget); // no form to save it twice
+    }
+
+    testWidgets('does not close it when the user had left the draft', (tester) async {
+      await save(tester);
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await cover(tester);
+      await saved(tester);
+    });
+
+    testWidgets('does not close it when it covers the draft', (tester) async {
+      await save(tester);
+      await cover(tester);
+      await saved(tester);
+    });
+
+    testWidgets('waits below it with the slip that was read', (tester) async {
+      await open(
+        tester,
+        'POST /api/app/slips/scan',
+        () => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => readSlip(
+              context,
+              read: (api) => api.scanPhoto(Uint8List(0)),
+              origin: SlipOrigin.photo,
+            ),
+            child: const Text('los'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('los'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await cover(tester);
+      answer.complete(FakeServer.json(draftJson));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ConfirmLogin), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Erkannt · bitte prüfen'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('los'), findsOneWidget);
+    });
   });
 
   testWidgets('system bets are explained, not half imported', (tester) async {

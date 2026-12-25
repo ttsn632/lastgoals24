@@ -1,6 +1,6 @@
 # Texte für App Store und Play Store
 
-Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen. Solange der Server den Import aus dem Wettkonto nicht anbietet, zeigt die App ihn nicht. Dann die Zeile „Schein aus deinem Wettkonto übernehmen“ und den Punkt „Aus Wettkonto“ in den Review Notes weglassen.
+Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen. Solange der Server den Import aus dem Wettkonto nicht anbietet, zeigt die App ihn nicht. Dann in der Beschreibung die Zeile „Schein aus deinem Wettkonto übernehmen“ und den Satz „Text aus deinem Wettkonto …“ sowie in den Review Notes die beiden Punkte zu „Aus Wettkonto importieren“ weglassen.
 
 ## Name (30)
 
@@ -46,7 +46,7 @@ ASSISTENT
 
 GUT ZU WISSEN
 • Lastgoals24 vermittelt keine Wetten und zeigt keine Werbung für Wettanbieter
-• Zum Auslesen gehen Bild oder Text deines Scheins an den KI-Dienst Claude von Anthropic. Gespeichert wird nur der Schein, den du bestätigst
+• Zum Auslesen gehen Bild oder Text deines Scheins an den KI-Dienst Claude von Anthropic. Text aus deinem Wettkonto wird erst gesendet, wenn du auf „Diesen Schein importieren“ tippst. Gespeichert wird nur der Schein, den du bestätigst
 • Dein Konto löschst du jederzeit in der App, mit allen Daten
 
 Nur ab 18. Spielen kann süchtig machen. Kostenlose und anonyme Hilfe: www.buwei.de
@@ -77,7 +77,8 @@ livescore,fußball,ergebnisse,tore,bundesliga,wettschein,schein,tracker,live,spi
 Lastgoals24 is a football live score app and a tracker for bet slips the user already has.
 
 - No bets can be placed in the app. It shows no odds offers and no advertising or affiliate links for betting companies.
-- "Aus Wettkonto" opens the bet history page of a betting company in a web view, so that users can copy one of their own slips. The user logs in there. The app reads the visible text of the slip only after a tap on "Diesen Schein importieren", and never reads passwords, form fields or cookies.
+- "Aus Wettkonto importieren" opens the website of a betting company in a web view, so that users can copy one of their own slips. Some companies open on the bet history, others on their start page, and a typed address opens as entered. The user logs in there. While the page is open, the app checks its visible text on the phone to detect a slip. Text is sent to our server only after a tap on "Diesen Schein importieren". The app never reads passwords, form fields or cookies, and it reads nothing while a password field is visible.
+- The app offers this import only when our server supports it.
 - Slips can also be added by scan, file or by hand, without any betting account.
 - The app asks for age 18+ at the first start and links to the help of the German federal institute (buwei.de).
 - Login is by e-mail link. Test account: (add before submitting)

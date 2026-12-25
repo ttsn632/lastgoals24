@@ -55,6 +55,7 @@ class _ReadingScreen extends StatefulWidget {
 
 class _ReadingScreenState extends State<_ReadingScreen> {
   String _error = '';
+  DraftSlip? _draft;
 
   @override
   void initState() {
@@ -72,7 +73,7 @@ class _ReadingScreenState extends State<_ReadingScreen> {
       if (mounted) setState(() => _error = error.message);
       return;
     }
-    if (!mounted || !ModalRoute.of(context)!.isActive) return;
+    if (!mounted) return;
     if (!draft.supported) {
       setState(
         () => _error =
@@ -84,16 +85,15 @@ class _ReadingScreenState extends State<_ReadingScreen> {
     draft
       ..origin = widget.origin
       ..bookmaker = widget.bookmaker ?? draft.bookmaker;
-    await Navigator.pushReplacement(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => DraftScreen(draft: draft, preview: widget.preview),
-      ),
-    );
+    setState(() => _draft = draft);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _draft == null
+      ? _buildReading()
+      : DraftScreen(draft: _draft!, preview: widget.preview);
+
+  Widget _buildReading() => Scaffold(
     appBar: AppBar(title: const Text('Schein lesen')),
     body: _error.isNotEmpty
         ? InfoPage(
@@ -176,10 +176,15 @@ class _DraftScreenState extends State<DraftScreen> {
     if (missing.isNotEmpty) {
       throw ApiException(0, 'Es fehlt noch: ${missing.join(', ')}.');
     }
+    final route = ModalRoute.of(context)!;
     final navigator = Navigator.of(context);
     final slip = await AccountScope.read(context).add(widget.draft);
-    navigator.popUntil((route) => route.isFirst);
-    unawaited(navigator.push(slipRoute(slip.id, imported: true)));
+    if (route.isCurrent) {
+      navigator.popUntil((route) => route.isFirst);
+      unawaited(navigator.push(slipRoute(slip.id, imported: true)));
+    } else if (route.isActive) {
+      navigator.removeRoute(route);
+    }
   }
 
   @override
@@ -407,7 +412,7 @@ class _TipFieldsState extends State<_TipFields> {
 
   Future<void> _pickMatch() async {
     final fixture = await pickFixture(context, day: tip.start ?? tip.kickoffDate);
-    if (fixture == null) return;
+    if (fixture == null || !mounted) return;
     setState(() {
       tip
         ..fixture = fixture
@@ -430,7 +435,7 @@ class _TipFieldsState extends State<_TipFields> {
       context: context,
       initialTime: TimeOfDay.fromDateTime(before),
     );
-    if (time == null) return;
+    if (time == null || !mounted) return;
     _rename(
       () => tip.kickoff = DateTime(day.year, day.month, day.day, time.hour, time.minute),
     );

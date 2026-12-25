@@ -6,7 +6,7 @@ Flutter-App (`com.lastgoals24.app`) mit drei Tabs:
 - **Meine Scheine:** eigene Wettscheine mit Anbieter, Herkunft, Filtern und Summen. Jeder Schein lässt sich als Tabelle oder als Papier-Bon ansehen. Auf dem Papier setzt die App die Haken selbst, mit dem Stift kann man dazu kritzeln.
 - **Assistent:** Fragen zu den eigenen Scheinen. Er meldet sich von selbst, wenn auf einem Schein nur noch ein Spiel offen ist.
 
-Ein Schein kommt per Scan, als Bild oder PDF, von Hand oder aus dem Wettkonto in die App, sobald der Server diesen Import anbietet (siehe „Server“). Vor dem Speichern prüft ihn der Nutzer. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält keine Quoten, Angebote oder Werbung.
+Ein Schein kommt per Scan, als Bild oder PDF oder von Hand in die App. Den Import aus dem Wettkonto bietet sie nur an, wenn der Server ihn unterstützt (siehe „Server“). Jeden Schein prüft der Nutzer vor dem Speichern. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält keine Quoten, Angebote oder Werbung.
 
 ## Starten
 
@@ -90,12 +90,12 @@ Scan, Foto, Datei und Eintragen von Hand hängen davon nicht ab.
 
 ## Import aus dem Wettkonto
 
-Der Nutzer meldet sich im eingebauten Browser selbst beim Anbieter an und öffnet seinen Schein. Solange die Seite offen ist, prüft `assets/js/read_page.js` auf dem Handy, ob ein Schein zu sehen ist. Erst der Knopf „Diesen Schein importieren“ schickt Text an den Server.
+Der Nutzer meldet sich im eingebauten Browser selbst beim Anbieter an und öffnet seinen Schein. Solange die Seite offen ist, liest `assets/js/read_page.js` ihren sichtbaren Text regelmäßig auf dem Handy und prüft, ob ein Schein zu sehen ist. Erst der Knopf „Diesen Schein importieren“ schickt Text an den Server.
 
 - Gelesen wird nur sichtbarer Text, auch aus Shadow-DOM und eingebetteten Seiten derselben Adresse. Eingebettete Seiten fremder Adressen gibt der Browser nicht frei. Dort hilft ein Screenshot.
 - Eingabefelder, Cookies und Passwörter liest das Skript nie. Ist ein Passwortfeld zu sehen, liest es gar nichts.
 - Zeilen mit Kundennummer, Kontostand, Namen-Feldern, E-Mail oder IBAN entfernt die App vor dem Senden (`lib/logic/slip_text.dart`).
-- Tipico, bwin und Oddset öffnen direkt „Meine Wetten“. bet365, Interwetten und Betano öffnen die Startseite, weil es dort keine bestätigte Adresse für diese Seite gibt. Die Adressen stehen in `lib/logic/bookmakers.dart` und sollten vor jedem Release mit einem echten Konto geprüft werden.
+- Tipico, bwin und Oddset öffnen direkt „Meine Wetten“. bet365, Interwetten und Betano öffnen die Startseite, weil es dort keine bestätigte Adresse für diese Seite gibt. Eine selbst eingegebene Adresse öffnet sich so, wie sie eingegeben wurde. Die Adressen stehen in `lib/logic/bookmakers.dart` und sollten vor jedem Release mit einem echten Konto geprüft werden.
 
 ## Anmelde-Link
 
