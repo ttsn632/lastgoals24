@@ -42,6 +42,43 @@ def test_goal_list_skips_missed_penalties_and_var_cancellations() -> None:
     assert match.goals[-1].added_time == 2
 
 
+def _event(minute: int, team: int, player: str, type_: str, detail: str) -> dict[str, Any]:
+    return {
+        "time": {"elapsed": minute, "extra": None},
+        "team": {"id": team},
+        "player": {"name": player},
+        "type": type_,
+        "detail": detail,
+    }
+
+
+def test_var_cancellation_removes_the_named_goal_not_the_newest() -> None:
+    data = payload()
+    fixture = data["response"][0]
+    home = fixture["teams"]["home"]["id"]
+    fixture["goals"] = {"home": 1, "away": 0}
+    fixture["events"] = [
+        _event(20, home, "A", "Goal", "Normal Goal"),
+        _event(21, home, "B", "Goal", "Normal Goal"),
+        _event(22, home, "A", "Var", "Goal cancelled"),
+    ]
+    [match] = parse_fixtures_response(data)
+    assert [(g.minute, g.scorer) for g in match.goals] == [(21, "B")]
+
+
+def test_var_cancellation_without_player_takes_the_latest_earlier_goal() -> None:
+    data = payload()
+    fixture = data["response"][0]
+    home = fixture["teams"]["home"]["id"]
+    fixture["events"] = [
+        _event(20, home, "A", "Goal", "Normal Goal"),
+        _event(22, home, "Var", "Var", "Goal cancelled"),
+        _event(25, home, "B", "Goal", "Normal Goal"),
+    ]
+    [match] = parse_fixtures_response(data)
+    assert [(g.minute, g.scorer) for g in match.goals] == [(25, "B")]
+
+
 def test_api_errors_raise_provider_error() -> None:
     with pytest.raises(ProviderError):
         parse_fixtures_response({"errors": {"token": "Error/Missing application key"}})

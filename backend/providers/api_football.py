@@ -208,17 +208,16 @@ def _side(event: dict[str, Any], home_id: int) -> Side:
 
 
 def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
-    """Goals from the event list; a "Goal cancelled" VAR event removes the last goal."""
+    """Goals from the event list; a "Goal cancelled" VAR event removes the goal it names."""
     goals: list[Goal] = []
     for event in events:
         event_type = (event.get("type") or "").lower()
         detail = (event.get("detail") or "").lower()
         side = _side(event, home_id)
         if event_type == "var" and "goal cancelled" in detail:
-            for index in range(len(goals) - 1, -1, -1):
-                if goals[index].side is side:
-                    del goals[index]
-                    break
+            index = _cancelled_goal_index(goals, side, event)
+            if index is not None:
+                del goals[index]
             continue
         if event_type != "goal" or "missed" in detail:
             continue
@@ -241,6 +240,25 @@ def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
             )
         )
     return tuple(goals)
+
+
+def _cancelled_goal_index(goals: list[Goal], side: Side, var_event: dict[str, Any]) -> int | None:
+    """Index of the goal a VAR "Goal cancelled" event takes back.
+
+    Prefers the latest goal of `side` by the event's player that is not after the
+    event, then the latest goal of `side` not after the event, then the latest
+    goal of `side`.
+    """
+    time_info = var_event.get("time") or {}
+    var_time = (time_info.get("elapsed") or 0, time_info.get("extra") or 0)
+    player = (var_event.get("player") or {}).get("name")
+    of_side = [i for i in range(len(goals) - 1, -1, -1) if goals[i].side is side]
+    earlier = [i for i in of_side if (goals[i].minute, goals[i].added_time or 0) <= var_time]
+    by_player = [i for i in earlier if player and goals[i].scorer == player]
+    for candidates in (by_player, earlier, of_side):
+        if candidates:
+            return candidates[0]
+    return None
 
 
 def _red_cards(events: list[dict[str, Any]], home_id: int) -> Score:
