@@ -41,13 +41,16 @@ export function flagIcon(id) {
   return svg("0 0 24 16", "flag", FLAGS[id] ?? [rect(0, 0, 24, 16, "#888")]);
 }
 
+const failedLogos = new Set();
+
 /**
  * Club crest for a team: the provider's image (hotlinked, lazy, no referrer) or,
  * without a logo or when it fails to load, the initials in a circle in the club
- * colour. `fallback` builds that badge.
+ * colour. `fallback` builds that badge. Logos that failed once go straight to the
+ * badge on later renders, so they are not requested again.
  */
 export function crestIcon(team, fallback) {
-  if (!team.logo) return fallback();
+  if (!team.logo || failedLogos.has(team.logo)) return fallback();
   const img = document.createElement("img");
   img.className = "crest";
   img.src = team.logo;
@@ -57,6 +60,13 @@ export function crestIcon(team, fallback) {
   img.loading = "lazy";
   img.decoding = "async";
   img.referrerPolicy = "no-referrer";
-  img.addEventListener("error", () => img.replaceWith(fallback()), { once: true });
+  img.addEventListener(
+    "error",
+    () => {
+      failedLogos.add(team.logo);
+      img.replaceWith(fallback());
+    },
+    { once: true },
+  );
   return img;
 }

@@ -264,15 +264,17 @@ button, input, select { font: inherit; color: inherit; }
   .tabs { overflow-x: auto; scrollbar-width: none; }
   .tab { flex: 1 0 auto; padding: 7px 8px; }
 
-  /* One line per match: [minute or kickoff] [home + crest] [score] [crest + away] */
+  /* One line per match: [minute or kickoff] [home + crest] [score over (half-time)] [crest + away] */
   .match {
     grid-template-columns: 40px minmax(0, 1fr) 52px minmax(0, 1fr);
-    grid-template-areas: "time home score away";
+    grid-template-areas: "time home score away" "time home ht away";
+    align-content: center;
     min-height: 44px;
   }
   .m-kickoff, .m-status { grid-area: time; padding: 0 0 0 8px; font-size: var(--font-size-tiny); }
   .match:not(.is-upcoming) .m-kickoff, .match.is-upcoming .m-status { display: none; }
-  .m-ht { display: none; }
+  .m-ht { grid-area: ht; line-height: 1.2; }
+  .m-ht:empty { display: none; }
   .m-home { grid-area: home; padding: 0 6px 0 4px; }
   .m-away { grid-area: away; padding: 0 4px 0 6px; }
   .m-score { grid-area: score; min-width: 0; padding: 4px 6px; font-size: var(--font-size-mobile); }
