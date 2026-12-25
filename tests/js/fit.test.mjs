@@ -37,6 +37,12 @@ const page = await startApp(
 
 let version = 1;
 const show = (home, away, score = { home: 0, away: 0 }) => page.send({ stream: "s", version: (version += 1), matches: [{ ...match(home, away), score }], removed: [], events: [] });
+const goal = (id, home, away) => ({
+  id, type: "goal", match_id: "m", league: "l", side: "home", home, away, minute: 5, score: { home: 1, away: 0 }, detected_at: new Date().toISOString(),
+});
+const sendGoal = (event) => page.send({ stream: "s", version: (version += 1), matches: [], removed: [], events: [event] });
+const goalNames = () => page.$("goals-list").children[0].querySelectorAll(".g-name");
+const goalFits = () => goalNames().map((name) => name.getAttribute("data-fit"));
 const fits = () => page.$("ticker").querySelectorAll(".m-name").map((name) => name.getAttribute("data-fit"));
 
 test("a name that fits stays as it is, a longer one gets smaller, a very long one wraps", () => {
@@ -74,4 +80,35 @@ test("a wider score leaves less space, so the names are fitted again", () => {
   cell = 70;
   show("Real Madrid", "Arsenal", { home: 10, away: 0 });
   assert.deepEqual(fits(), ["small", null]);
+});
+
+test("'Letzte Tore' shows a new goal with the short names, fitted like the match list", () => {
+  cell = 90;
+  sendGoal(goal("g1", "FC Bayern München", "New England Revolution"));
+  const short = goalNames().map((name) => name.querySelector(".m-short"));
+  assert.deepEqual(short.map((name) => name.textContent), ["Bayern", "New England Revolution"]);
+  assert.deepEqual(short.map((name) => name.getAttribute("title")), ["FC Bayern München", "New England Revolution"]);
+  assert.deepEqual(goalNames().map((name) => name.querySelector(".m-full").textContent), ["FC Bayern München", "New England Revolution"]);
+  assert.deepEqual(goalFits(), [null, "wrap"]);
+  sendGoal(goal("g2", "Real Valladolid", "Arsenal"));
+  assert.deepEqual(goalFits(), ["small", null]);
+});
+
+test("'Letzte Tore' keeps the full names of two teams with the same short name", () => {
+  sendGoal(goal("g3", "Bayern München", "FC Bayern München"));
+  assert.deepEqual(goalNames().map((name) => name.querySelector(".m-short").textContent), ["Bayern München", "FC Bayern München"]);
+  assert.deepEqual(goalFits(), ["small", "wrap"]);
+});
+
+test("a goal line that changes, another width and a loaded font fit 'Letzte Tore' again", () => {
+  sendGoal({ ...goal("v3", "Bayern München", "FC Bayern München"), type: "goal_cancelled", cancels: "g3" });
+  assert.ok(page.$("goals-list").children[0].classList.contains("cancelled"));
+  assert.deepEqual(goalFits(), ["small", "wrap"]);
+  cell = 200;
+  window.innerWidth = 599;
+  window.fire("resize");
+  assert.deepEqual(goalFits(), [null, null]);
+  cell = 90;
+  document.fonts.fire("loadingdone");
+  assert.deepEqual(goalFits(), ["small", "wrap"]);
 });

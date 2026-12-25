@@ -158,7 +158,7 @@ test("a red card joins 'Letzte Tore' without a sound; known lines stay", () => {
   assert.equal(page.tonesPlayed(), tones);
   assert.equal(lines.length, before.length + 1);
   const line = lines.find((node) => node.querySelector(".tl-red_card"));
-  assert.equal(line.querySelector(".g-by").textContent, "B");
+  assert.equal(line.querySelector(".g-by").querySelector(".m-full").textContent, "B");
   assert.ok(before.every((node) => lines.includes(node)));
 });
 

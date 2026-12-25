@@ -149,11 +149,12 @@ const overflows = ({ name }) => name.scrollWidth > name.clientWidth;
 /**
  * On phones, make the names that do not fit smaller, and let those that still do
  * not fit wrap (`data-fit`, see style.css). Only names whose text or space changed
- * are measured, or all of them with `all` (new width or font).
+ * are measured, or all of them with `all` (new width or font). Each view has
+ * `teams`: `{ home, away }` with names made by `teamName`.
  */
-export function fitTeamNames(rows, { all = false } = {}) {
+export function fitTeamNames(views, { all = false } = {}) {
   if (!window.matchMedia("(max-width: 600px)").matches) return; // same as in style.css
-  const teams = [...rows].flatMap((row) => Object.values(row.teams)).filter((team) => all || !team.fitted);
+  const teams = [...views].flatMap((view) => Object.values(view.teams)).filter((team) => all || !team.fitted);
   for (const team of teams) {
     team.fitted = true;
     setAttr(team.name, "data-fit", null);
@@ -163,12 +164,16 @@ export function fitTeamNames(rows, { all = false } = {}) {
   for (const { name } of long.filter(overflows)) setAttr(name, "data-fit", "wrap");
 }
 
-function teamCell(side) {
-  const crest = h("span", { class: "m-crest" });
-  // Both forms are in the page; style.css shows the short one on phones.
+/** A team name for `fitTeamNames`. Both forms are in the page; style.css shows the short one on phones. */
+export function teamName(className) {
   const full = h("span", { class: "m-full" });
   const short = h("span", { class: "m-short" });
-  const name = h("span", { class: "m-name" }, full, short);
+  return { name: h("span", { class: className }, full, short), full, short, fitted: false };
+}
+
+function teamCell(side) {
+  const crest = h("span", { class: "m-crest" });
+  const team = teamName("m-name");
   const cards = h("span", { class: "m-cards" });
-  return { crest, name, full, short, cards, crestKey: null, redCards: 0, label: null, fitted: false, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
+  return { ...team, crest, cards, crestKey: null, redCards: 0, label: null, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, team.name, cards) };
 }

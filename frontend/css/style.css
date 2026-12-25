@@ -414,14 +414,19 @@ button, input, select { font: inherit; color: inherit; }
   .m-team .crest { width: var(--crest-size-phone); height: var(--crest-size-phone); }
   .m-team .crest-badge { font-size: var(--crest-font-phone); }
   .score { min-width: 42px; padding: 0 3px; }
+
+  /* "Letzte Tore": the same short names, fitted in the same way. */
+  .goal { grid-template-columns: 50px minmax(0, 1fr) minmax(36px, max-content) minmax(0, 1fr) 26px; }
+  .g-team { grid-row: 1 / span 2; }
+  .g-name { text-overflow: clip; }
 }
 @media (max-width: 389px) {
   .m-name { font-size: var(--font-size-small); letter-spacing: -0.2px; }
 }
 /* Set by fitTeamNames in rows.js: names that do not fit get smaller, then wrap. */
 @media (max-width: 600px) {
-  .m-name[data-fit] { font-size: var(--font-size-tiny); }
-  .m-name[data-fit="wrap"] { white-space: normal; overflow-wrap: break-word; line-height: 1.15; }
+  .m-name[data-fit], .g-name[data-fit] { font-size: var(--font-size-tiny); }
+  .m-name[data-fit="wrap"], .g-name[data-fit="wrap"] { white-space: normal; overflow-wrap: break-word; line-height: 1.15; }
   .m-name[data-fit="wrap"] + .m-cards { flex-direction: column; gap: 0; line-height: 1; }
 }
 
