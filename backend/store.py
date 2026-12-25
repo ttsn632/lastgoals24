@@ -63,7 +63,8 @@ class MatchStore:
                 Leagues given once are remembered.
         """
         current = {match.id: match for match in snapshot}
-        diff = diff_snapshots(self.matches, current, detected_at)
+        previous = self.matches
+        diff = diff_snapshots(previous, current, detected_at)
         self.matches = current
         self.updated_at = detected_at
         changed_leagues = self._update_leagues(leagues or {})
@@ -81,6 +82,11 @@ class MatchStore:
             stream=self.stream_id,
             version=self.version,
             matches=tuple(diff.changed),
+            unchanged_timelines=frozenset(
+                match.id
+                for match in diff.changed
+                if match.id in previous and previous[match.id].timeline == match.timeline
+            ),
             removed=tuple(diff.removed),
             events=tuple(events),
             layout=layout if layout_changed else None,

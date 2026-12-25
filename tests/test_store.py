@@ -5,7 +5,16 @@ from __future__ import annotations
 from datetime import timedelta
 
 from backend.leagues import TOP_LEAGUES_BY_KEY, LeagueRegistry
-from backend.models import EventType, Goal, LeagueBlock, MatchStatus, Score, Side
+from backend.models import (
+    EventType,
+    Goal,
+    LeagueBlock,
+    MatchStatus,
+    Score,
+    Side,
+    TimelineEvent,
+    TimelineKind,
+)
 from backend.store import MatchStore
 from tests.conftest import NOW, make_match
 
@@ -17,6 +26,26 @@ def test_first_apply_creates_version_one_without_events() -> None:
     assert batch.version == 1
     assert batch.events == ()
     assert list(store.recent_goals) == []
+
+
+def test_batch_json_has_a_timeline_only_when_the_events_changed() -> None:
+    store = MatchStore()
+    card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20)
+
+    def sent(**changes: object) -> dict[str, object]:
+        batch = store.apply([make_match(**changes)], NOW)
+        assert batch is not None
+        [match] = batch.model_dump(mode="json")["matches"]
+        return match  # type: ignore[no-any-return]
+
+    entry = {"kind": "yellow_card", "side": "home", "minute": 20}
+    assert sent(minute=20, timeline=(card,))["timeline"] == [entry]  # new match
+    unchanged = sent(minute=21, timeline=(card,))
+    assert unchanged["minute"] == 21
+    assert "timeline" not in unchanged
+    assert store.matches["m1"].timeline == (card,)
+    assert sent(minute=21, timeline=(card, card))["timeline"] == [entry, entry]
+    assert sent(minute=21)["timeline"] == []  # events withdrawn
 
 
 def test_unchanged_snapshot_returns_none() -> None:

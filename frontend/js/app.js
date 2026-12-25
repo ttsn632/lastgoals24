@@ -774,6 +774,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) document.title = "Lastgoals24 – Live-Ergebnisse mit den letzten Toren";
 });
 
+$("footer-year").textContent = String(new Date().getFullYear());
 initTabs();
 initSound();
 initTheme();

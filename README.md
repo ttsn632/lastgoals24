@@ -112,7 +112,7 @@ Ablauf:
 1. Der **Poller** holt alle 15 Sekunden (02:00-08:00 alle 60 Sekunden) den aktuellen Stand vom Provider.
 2. Die **Diff-Engine** (`backend/diff_engine.py`) vergleicht den alten mit dem neuen Stand und erkennt neue Tore, zurückgenommene Tore, rote Karten, Anpfiff, Halbzeit, Wiederanpfiff und Abpfiff.
 3. Der **MatchStore** speichert den Stand, die letzten Tore und den Abpfiff-Zeitpunkt jedes Spiels. **Ordering** (`backend/ordering.py`) berechnet daraus die Reihenfolge der Tabelle.
-4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
+4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Den Spielverlauf (`timeline`) eines Spiels enthält eine Nachricht nur, wenn sich dessen Ereignisse geändert haben; sonst fehlt das Feld und der Browser behält den bekannten Verlauf. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
 5. Das Frontend ruft nie die externe API auf. Es kennt nur das eigene Backend.
 
 ### Endpunkte

@@ -71,6 +71,19 @@ test("applyBatch adds goals newest first, dedupes and marks cancellations", () =
   assert.equal(state.recentGoals.find((g) => g.id === "g1").cancelled, true);
 });
 
+test("a batch match without timeline keeps the known one, a sent timeline replaces it", () => {
+  const state = stateFromSnapshot({ ...snapshot(), matches: [match("a", "bl1", "first_half", { minute: 12, timeline: [{ kind: "goal" }] })] });
+  const send = (extra) => {
+    applyBatch(state, { stream: "s1", version: state.version + 1, matches: [match("a", "bl1", "first_half", extra)], removed: [], events: [] });
+    return state.matches.get("a");
+  };
+  const later = send({ minute: 13 });
+  assert.equal(later.minute, 13);
+  assert.deepEqual(later.timeline, [{ kind: "goal" }]);
+  assert.deepEqual(send({ timeline: [{ kind: "goal" }, { kind: "var" }] }).timeline, [{ kind: "goal" }, { kind: "var" }]);
+  assert.deepEqual(send({ timeline: [] }).timeline, []);
+});
+
 test("the display limit applies after the league filter, VAR reaches the whole buffer", () => {
   const state = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 2, recent_goals: [goal("old", { league: "pl" })] });
   const events = Array.from({ length: 30 }, (_, i) => goal(`x${i}`));

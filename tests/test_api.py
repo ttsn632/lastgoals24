@@ -7,6 +7,7 @@ import json
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -173,11 +174,9 @@ async def test_cors_allows_configured_frontend_origin() -> None:
     assert "last-event-id" in preflight.headers["access-control-allow-headers"].lower()
 
 
-@pytest.fixture
-def live_server() -> Iterator[str]:
-    """Run the app in a real uvicorn server (SSE needs real streaming)."""
-    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
-    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
+@contextmanager
+def serve(application: FastAPI) -> Iterator[str]:
+    """Run an app in a real uvicorn server (SSE needs real streaming)."""
     config = uvicorn.Config(
         application, host="127.0.0.1", port=0, log_level="warning", lifespan="on"
     )
@@ -190,9 +189,19 @@ def live_server() -> Iterator[str]:
             raise RuntimeError("server did not start")
         time.sleep(0.02)
     port = server.servers[0].sockets[0].getsockname()[1]
-    yield f"http://127.0.0.1:{port}"
-    server.should_exit = True
-    thread.join(timeout=10)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+@pytest.fixture
+def live_server() -> Iterator[str]:
+    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
+    with serve(application) as url:
+        yield url
 
 
 def read_events(response: httpx.Response, count: int) -> list[dict[str, str]]:
@@ -217,6 +226,35 @@ def test_stream_sends_hello_then_changes(live_server: str) -> None:
     assert batch["version"] == 2
     assert changes["id"] == f"{batch['stream']}:2"
     assert [event["type"] for event in batch["events"]] == ["goal"]
+
+
+def test_stream_sends_a_timeline_only_when_events_changed() -> None:
+    card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20)
+
+    class Provider(MatchProvider):
+        minute = 0
+
+        async def fetch_matches(self) -> list[Match]:
+            """A new minute with every poll, a new card with every third."""
+            self.minute += 1
+            return [make_match(minute=self.minute, timeline=(card,) * (self.minute // 3))]
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, poll_interval_seconds=0.05, night_poll_interval_seconds=0.05
+    )
+    with (
+        serve(create_app(settings, Provider())) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+    ):
+        with http.stream("GET", "/api/stream") as response:
+            batches = [json.loads(e["data"]) for e in read_events(response, 7)[1:]]
+        [full] = http.get("/api/matches").json()["matches"]
+    sent = {match["minute"]: match.get("timeline") for b in batches for match in b["matches"]}
+    assert len(sent) == 6
+    for minute, timeline in sent.items():
+        assert (timeline is None) == (minute % 3 != 0)
+        assert timeline is None or len(timeline) == minute // 3
+    assert len(full["timeline"]) == full["minute"] // 3 > 0
 
 
 def test_stream_replays_missed_batches_after_reconnect(live_server: str) -> None:

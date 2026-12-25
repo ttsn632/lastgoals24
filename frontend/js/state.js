@@ -39,7 +39,10 @@ export function classifyBatch(state, batch) {
 /** Apply a batch in place. Returns the goal events that are new to this client. */
 export function applyBatch(state, batch) {
   for (const league of batch.leagues ?? []) state.leagues.set(league.key, league);
-  for (const match of batch.matches) state.matches.set(match.id, match);
+  for (const match of batch.matches) {
+    // A match without `timeline` has the same events as before.
+    state.matches.set(match.id, match.timeline ? match : { ...match, timeline: state.matches.get(match.id)?.timeline });
+  }
   for (const id of batch.removed) state.matches.delete(id);
   if (batch.layout) state.layout = batch.layout;
   state.version = batch.version;

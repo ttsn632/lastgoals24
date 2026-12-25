@@ -43,9 +43,9 @@ const page = await startApp((path) => {
 const { $ } = page;
 
 let version = 1;
-const send = (events = []) => {
+const send = (events = [], timeline = undefined) => {
   version += 1;
-  page.send({ stream: "s", version, matches: [{ ...match("live", "bl1", "first_half"), minute: 12 + version }], removed: [], events });
+  page.send({ stream: "s", version, matches: [{ ...match("live", "bl1", "first_half"), minute: 12 + version, timeline }], removed: [], events });
 };
 const goal = (id) => ({
   id, type: "goal", match_id: "live", league: "bl1", side: "home", home: "A", away: "B", minute: 5,
@@ -87,6 +87,20 @@ test("closing the match detail returns the focus to its score", async () => {
   await $("md-close").fire("click");
   assert.equal(document.activeElement, scoreButton("live"));
   assert.deepEqual(page.requests, ["/api/matches"]);
+});
+
+test("the open match detail follows new minutes and new events", async () => {
+  await scoreButton("live").fire("click");
+  send([], [{ kind: "yellow_card", side: "away", minute: 14, player: "Neu" }]);
+  assert.match($("md-body").textContent, /Neu/);
+  send();
+  assert.match($("md-body").textContent, new RegExp(`${12 + version}'`));
+  assert.match($("md-body").textContent, /Neu/);
+  await $("md-close").fire("click");
+});
+
+test("the footer shows the current year", () => {
+  assert.equal($("footer-year").textContent, String(new Date().getFullYear()));
 });
 
 test("opening a finished match without events loads them", async () => {
