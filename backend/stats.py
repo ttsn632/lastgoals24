@@ -36,8 +36,11 @@ MAX_REFERRERS_PER_DAY = 200
 MAX_VISITORS_PER_DAY = 1_000_000
 """Upper bound for the hashes kept in memory; further visitors are not counted."""
 
-_BOT = re.compile(r"bot|crawler|spider|preview|curl|python", re.IGNORECASE)
-_MOBILE = re.compile(r"mobi|android|iphone|ipad", re.IGNORECASE)
+_BOT = re.compile(
+    r"bot|crawler|spider|preview|externalhit|headless|curl|wget|python|go-http-client|okhttp|zgrab"
+    r"|^whatsapp/",
+    re.IGNORECASE,
+)
 _DOMAIN = re.compile(r"(?:[a-z0-9_-]{1,63}\.)+[a-z][a-z0-9-]{1,62}")
 
 _SCHEMA = """
@@ -45,8 +48,6 @@ CREATE TABLE IF NOT EXISTS daily (
     day TEXT PRIMARY KEY,
     visitors INTEGER NOT NULL DEFAULT 0,
     page_views INTEGER NOT NULL DEFAULT 0,
-    mobile INTEGER NOT NULL DEFAULT 0,
-    desktop INTEGER NOT NULL DEFAULT 0,
     live_peak INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS referrers (
@@ -59,13 +60,11 @@ CREATE TABLE IF NOT EXISTS referrers (
 
 
 class DayStats(BaseModel):
-    """Totals of one day. Devices and referrers count visitors, not page views."""
+    """Totals of one day. Referrers count visitors, not page views."""
 
     day: date
     visitors: int = 0
     page_views: int = 0
-    mobile: int = 0
-    desktop: int = 0
     live_peak: int = 0
     """Most SSE connections open at the same time."""
     referrers: dict[str, int] = {}
@@ -152,31 +151,28 @@ class VisitorStats:
         is_new = visitor not in self._seen and len(self._seen) < MAX_VISITORS_PER_DAY
         if not is_new and not page_view:
             return
-        if is_new:
-            self._seen.add(visitor)
-        mobile = is_new and _MOBILE.search(user_agent) is not None
         try:
             with self._open() as db:
                 db.execute(
-                    "INSERT INTO daily (day, visitors, page_views, mobile, desktop)"
-                    " VALUES (?, ?, 1, ?, ?) ON CONFLICT (day) DO UPDATE SET"
+                    "INSERT INTO daily (day, visitors, page_views)"
+                    " VALUES (?, ?, 1) ON CONFLICT (day) DO UPDATE SET"
                     " visitors = visitors + excluded.visitors,"
-                    " page_views = page_views + 1,"
-                    " mobile = mobile + excluded.mobile,"
-                    " desktop = desktop + excluded.desktop",
-                    (day.isoformat(), is_new, mobile, is_new and not mobile),
+                    " page_views = page_views + 1",
+                    (day.isoformat(), is_new),
                 )
                 if is_new:
                     _add_referrer(db, day, referrer_domain(referrer, own_host))
         except (sqlite3.Error, OSError) as error:
             logger.warning("Visit not counted: %s", error)
+            return
+        if is_new:
+            self._seen.add(visitor)
 
     def record_live(self, viewers: int) -> None:
         """Remember the day's highest number of simultaneous viewers."""
         day = self._today()
         if viewers <= self._live_peak:
             return
-        self._live_peak = viewers
         try:
             with self._open() as db:
                 db.execute(
@@ -186,6 +182,8 @@ class VisitorStats:
                 )
         except (sqlite3.Error, OSError) as error:
             logger.warning("Live peak not saved: %s", error)
+            return
+        self._live_peak = viewers
 
     def last_days(self, count: int = 30) -> list[DayStats]:
         """Totals of the last `count` days, newest first; days without visits are zero."""
@@ -195,19 +193,16 @@ class VisitorStats:
         db = self._open()
         with closing(
             db.execute(
-                "SELECT day, visitors, page_views, mobile, desktop, live_peak"
-                " FROM daily WHERE day >= ?",
+                "SELECT day, visitors, page_views, live_peak FROM daily WHERE day >= ?",
                 (first,),
             )
         ) as rows:
-            for raw_day, visitors, page_views, mobile, desktop, live_peak in rows:
+            for raw_day, visitors, page_views, live_peak in rows:
                 if (day := date.fromisoformat(raw_day)) in days:
                     days[day] = DayStats(
                         day=day,
                         visitors=visitors,
                         page_views=page_views,
-                        mobile=mobile,
-                        desktop=desktop,
                         live_peak=live_peak,
                     )
         with closing(

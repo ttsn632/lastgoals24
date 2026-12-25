@@ -84,7 +84,7 @@ def test_totals_survive_a_restart_and_contain_no_personal_data(stats_db: Path) -
     after.record_live(2)
     after.record_visit(ip="198.51.100.1", user_agent=DESKTOP)
     today = after.last_days()[0]
-    assert (today.visitors, today.page_views, today.mobile, today.desktop) == (2, 2, 1, 1)
+    assert (today.visitors, today.page_views) == (2, 2)
     assert today.live_peak == 5
     assert today.referrers == {DIRECT: 1, "google.com": 1}
 
@@ -114,6 +114,21 @@ def test_number_of_stored_referrers_is_limited(
     assert stats.last_days()[0].referrers == {OTHER: 3, "spam0.com": 1, "spam1.com": 1}
 
 
+def test_failed_writes_are_made_up_for_later(stats_db: Path) -> None:
+    stats = VisitorStats(stats_db, "Europe/Berlin", Clock())
+    stats_db.parent.write_text("not a folder")
+    stats.record_visit(ip="203.0.113.7", user_agent=DESKTOP)
+    stats.record_live(3)
+
+    stats_db.parent.unlink()
+    for _ in range(2):
+        stats.record_visit(ip="203.0.113.7", user_agent=DESKTOP, referrer="https://www.google.com/")
+    stats.record_live(3)
+    today = stats.last_days()[0]
+    assert (today.visitors, today.page_views, today.live_peak) == (1, 2, 3)
+    assert today.referrers == {"google.com": 1}
+
+
 async def test_unwritable_database_does_not_break_the_page(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -132,9 +147,17 @@ async def test_unwritable_database_does_not_break_the_page(
         ("Google-Link-Preview", True),
         ("curl/8.7.1", True),
         ("Python-urllib/3.12", True),
+        ("WhatsApp/2.24.1 A", True),
+        ("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", True),
+        ("Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/140.0.0.0 Safari/537.36", True),
+        ("Wget/1.24.5", True),
+        ("Go-http-client/2.0", True),
+        ("okhttp/4.12.0", True),
+        ("Mozilla/5.0 zgrab/0.x", True),
         ("", True),
         (DESKTOP, False),
         (PHONE, False),
+        (f"{PHONE} WhatsApp/2.24.1", False),
     ],
 )
 def test_bot_detection(user_agent: str, bot: bool) -> None:
@@ -181,7 +204,6 @@ async def test_page_load_counts_once_and_sets_no_cookie() -> None:
         await http.get("/api/matches")
     today = await read_stats(app)
     assert (today["visitors"], today["page_views"]) == (2, 3)
-    assert (today["mobile"], today["desktop"]) == (1, 1)
     assert today["referrers"] == {DIRECT: 1, "kicker.de": 1}
 
 

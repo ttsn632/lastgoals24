@@ -138,8 +138,8 @@ Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues
 Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Cookies, ohne Kennung im Browser, ohne Drittanbieter.
 
 - **Eindeutige Besucher pro Tag** erkennt es an einem Hash aus täglich neuem Zufalls-Salt, IP-Adresse und User-Agent. Salt und Hashes liegen nur im Arbeitsspeicher und werden mit dem Tageswechsel (in `TIMEZONE`) verworfen. Nach einem Neustart zählt ein Besucher desselben Tages deshalb noch einmal.
-- **Gespeichert** werden nur Tageszahlen in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`): Besucher, Seitenaufrufe, Gerät (mobil/desktop), Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). IP-Adresse, User-Agent und Hash werden nie gespeichert.
-- **Gezählt** wird jeder Aufruf von `/`. `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots (User-Agent leer oder mit `bot`, `crawler`, `spider`, `preview`, `curl`, `python`) zählen nicht.
+- **Gespeichert** werden nur Tageszahlen in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`): Besucher, Seitenaufrufe, Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). IP-Adresse, User-Agent und Hash werden nie gespeichert.
+- **Gezählt** wird jeder Aufruf von `/`. `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
 - **Hinter einem Proxy** kommt die Besucher-IP aus `CF-Connecting-IP`, sonst aus `X-Forwarded-For`.
 
 Abruf der letzten 30 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
@@ -153,14 +153,14 @@ curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
   "live_viewers": 3,
   "days": [
     {
-      "day": "2026-12-25", "visitors": 42, "page_views": 97, "mobile": 30, "desktop": 12,
+      "day": "2026-12-25", "visitors": 42, "page_views": 97,
       "live_peak": 9, "referrers": {"direkt": 35, "google.com": 7}
     }
   ]
 }
 ```
 
-`mobile`, `desktop` und `referrers` zählen Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages.
+`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages.
 
 ## Ordnerstruktur
 
