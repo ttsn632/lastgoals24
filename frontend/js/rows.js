@@ -5,6 +5,7 @@ import { countryCode, leagueCode } from "./codes.js";
 import { h, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, formatKickoff, formatKickoffLong, initials, phaseOf, readableTextColor, statusLabel, teamColor } from "./format.js";
 import { crestIcon } from "./icons.js";
+import { shortTeamNames } from "./names.js";
 
 const SIDES = ["home", "away"];
 
@@ -77,9 +78,10 @@ export class MatchRow {
     setText(this.kickoff, status ? kickoff : "");
     setAttr(this.timeCell, "title", `Anstoß: ${formatKickoffLong(match.kickoff)}`);
 
+    const short = shortTeamNames(match.home.name, match.away.name);
     let moving = false;
     for (const side of SIDES) {
-      this.showTeam(side, match[side], match.red_cards[side], scored[side]);
+      this.showTeam(side, match[side], short[side], match.red_cards[side], scored[side]);
       const from = shown?.match.score[side];
       const roll = scored[side] && from !== undefined && match.score[side] > from;
       const digit = this.digits[side];
@@ -108,7 +110,7 @@ export class MatchRow {
     setAttr(this.block, "aria-label", name);
   }
 
-  showTeam(side, team, redCards, scored) {
+  showTeam(side, team, shortName, redCards, scored) {
     const view = this.teams[side];
     const crest = `${team.name}|${team.logo ?? ""}|${team.color ?? ""}`;
     if (view.crestKey !== crest) {
@@ -116,7 +118,8 @@ export class MatchRow {
       view.crest.replaceChildren(teamCrest(team));
       setAttr(view.name, "title", team.name);
     }
-    setText(view.name, team.name);
+    setText(view.full, team.name);
+    setText(view.short, shortName);
     setClass(view.name, `m-name${scored ? " scorer" : ""}`);
     if (view.redCards !== redCards) {
       view.redCards = redCards;
@@ -137,7 +140,10 @@ export class MatchRow {
 
 function teamCell(side) {
   const crest = h("span", { class: "m-crest" });
-  const name = h("span", { class: "m-name" });
+  // Both forms are in the page; style.css shows the short one on phones.
+  const full = h("span", { class: "m-full" });
+  const short = h("span", { class: "m-short" });
+  const name = h("span", { class: "m-name" }, full, short);
   const cards = h("span", { class: "m-cards" });
-  return { crest, name, cards, crestKey: null, redCards: 0, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
+  return { crest, name, full, short, cards, crestKey: null, redCards: 0, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
 }
