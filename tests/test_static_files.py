@@ -33,7 +33,11 @@ def client(app: FastAPI) -> httpx.AsyncClient:
 
 
 async def loaded_urls(http: httpx.AsyncClient) -> set[str]:
-    """Every script and stylesheet URL a browser requests, following the imports."""
+    """Every script and stylesheet URL a browser requests, following the imports.
+
+    Includes the account area, which app.js imports only when it is switched on and
+    which adds its stylesheet itself, with the version of its own URL.
+    """
     html = (await http.get("/")).text
     urls = set(re.findall(r'(?:href|src)="(/[^"]+\.(?:js|css)[^"]*)"', html))
     todo = [url for url in urls if ".js" in url]
@@ -42,7 +46,9 @@ async def loaded_urls(http: httpx.AsyncClient) -> set[str]:
         response = await http.get(url)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/javascript")
-        for name in re.findall(r'from "\./([^"]+)"', response.text):
+        for name in re.findall(r'new URL\("\.\.(/css/[^"]+)"', response.text):
+            urls.add(f"{name}?{url.partition('?')[2]}")
+        for name in re.findall(r'(?:from |import\()"\./([^"]+)"', response.text):
             if (imported := f"/js/{name}") not in urls:
                 urls.add(imported)
                 todo.append(imported)

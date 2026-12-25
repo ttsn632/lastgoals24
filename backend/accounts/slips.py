@@ -1,0 +1,330 @@
+"""Bet slips: what users send, what is stored and what they see.
+
+`SlipBook` is the one way to a user's slips. Every method takes the user's id, and both
+the HTTP API and the assistant's tools go through it.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from datetime import datetime
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
+
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+
+from backend.accounts.database import Database, Row
+from backend.accounts.evaluate import (
+    Bet,
+    Market,
+    TipStatus,
+    evaluate_slip,
+    evaluate_tip,
+    is_valid_bet,
+    possible_payout,
+)
+from backend.accounts.fixtures import Fixtures
+from backend.models import Match, MatchStatus, Score
+
+MAX_TIPS = 20
+MAX_SLIPS = 1000
+MAX_CENTS = 100_000_000
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+TeamName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Cents = Annotated[int, Field(ge=0, le=MAX_CENTS)]
+
+
+class TipInput(BaseModel):
+    """One tip as the user confirmed it."""
+
+    home: TeamName
+    away: TeamName
+    kickoff: AwareDatetime | None = None
+    market: Market
+    selection: str | None = None
+    line: float | None = None
+    text: ShortText = ""
+    """The bet as printed; needed for `other`, which is not evaluated."""
+    odds: float | None = Field(default=None, ge=1, le=10_000)
+    fixture_id: Annotated[str, Field(max_length=40)] | None = None
+
+    @model_validator(mode="after")
+    def _fits(self) -> TipInput:
+        if self.market is Market.OTHER:
+            if self.selection is not None or self.line is not None or not self.text:
+                raise ValueError("other bets carry only their text")
+        elif not is_valid_bet(Bet(self.market, self.selection, self.line)):
+            raise ValueError("market, selection and line do not fit together")
+        return self
+
+
+class SlipInput(BaseModel):
+    """A slip as the user confirmed it: a single or an accumulator bet."""
+
+    name: ShortText = ""
+    bookmaker: ShortText = ""
+    stake_cents: Cents
+    payout_cents: Cents
+    """Possible payout including the stake, as printed on the slip."""
+    tips: Annotated[list[TipInput], Field(min_length=1, max_length=MAX_TIPS)]
+
+
+class TipChange(BaseModel):
+    """Changes to a stored tip: another fixture, or a result set by hand."""
+
+    fixture_id: Annotated[str, Field(max_length=40)] | None = None
+    kickoff: AwareDatetime | None = None
+    """Kickoff of that fixture, so that the server finds it."""
+    result: Literal["won", "lost", "void", "auto"] | None = None
+    """`auto` goes back to the automatic evaluation."""
+
+
+class FixtureView(BaseModel):
+    """The match a tip is on."""
+
+    id: str
+    home: str
+    away: str
+    league: str
+    kickoff: datetime
+    status: MatchStatus
+    minute: int | None
+    added_time: int | None
+    score: Score
+
+    @classmethod
+    def of(cls, match: Match) -> FixtureView:
+        return cls(
+            id=match.id,
+            home=match.home.name,
+            away=match.away.name,
+            league=match.league,
+            kickoff=match.kickoff,
+            status=match.status,
+            minute=match.minute,
+            added_time=match.added_time,
+            score=match.score,
+        )
+
+
+class TipView(BaseModel):
+    """A tip with its current status."""
+
+    id: int
+    home: str
+    away: str
+    kickoff: datetime | None
+    label: str
+    odds: float | None
+    status: TipStatus
+    note: str
+    manual: bool
+    """The user set the result."""
+    fixture: FixtureView | None
+
+
+class SlipView(BaseModel):
+    """A slip with its current status."""
+
+    id: int
+    name: str
+    bookmaker: str
+    created_at: datetime
+    stake_cents: int
+    payout_cents: int
+    """What it pays if it wins, void tips taken out."""
+    status: TipStatus
+    summary: str
+    tips: list[TipView]
+
+    @property
+    def date(self) -> datetime:
+        """When the slip is decided: the last kickoff, else when it was added."""
+        return max((tip.kickoff for tip in self.tips if tip.kickoff), default=self.created_at)
+
+
+class MonthSummary(BaseModel):
+    """Result of a calendar month. Money counts for decided slips only."""
+
+    month: str
+    won: int
+    lost: int
+    void: int
+    open: int
+    stake_cents: int
+    payout_cents: int
+    net_cents: int
+
+
+SlipFilter = Literal["open", "won", "lost", "void", "all"]
+
+
+class SlipBook:
+    """Reads and writes the slips of one user at a time."""
+
+    def __init__(
+        self,
+        database: Database,
+        fixtures: Fixtures,
+        timezone: str,
+        clock: Callable[[], datetime],
+    ) -> None:
+        self._database = database
+        self._fixtures = fixtures
+        self._zone = ZoneInfo(timezone)
+        self._clock = clock
+
+    async def add(self, user_id: int, slip: SlipInput) -> SlipView:
+        """File a slip; tips without a chosen fixture are assigned if one clearly fits."""
+        matches: list[Match | None] = []
+        for tip in slip.tips:
+            match = None
+            if tip.fixture_id:
+                match = await self._fixtures.by_id(tip.fixture_id, tip.kickoff)
+            matches.append(match or await self._fixtures.assign(tip.home, tip.away, tip.kickoff))
+        tips = [
+            {
+                **tip.model_dump(exclude={"fixture_id"}),
+                "market": tip.market.value,
+                "fixture_id": match.id if match else None,
+            }
+            for tip, match in zip(slip.tips, matches, strict=True)
+        ]
+        row = slip.model_dump(exclude={"tips"}) | {"name": slip.name or _default_name(slip.tips)}
+        slip_id = self._database.add_slip(user_id, row, tips, self._clock())
+        await self._fixtures.follow([match for match in matches if match])
+        view = self.get(user_id, slip_id)
+        assert view is not None  # just added
+        return view
+
+    def list(self, user_id: int, status: SlipFilter = "all") -> list[SlipView]:
+        """The user's slips, newest first. "open" means not decided yet, running included."""
+        rows = self._database.slips(user_id)
+        states = self._fixtures.states(
+            tip["fixture_id"] for row in rows for tip in row["tips"] if tip["fixture_id"]
+        )
+        views = [_slip_view(row, states) for row in rows]
+        if status == "all":
+            return views
+        if status == "open":
+            return [view for view in views if not view.status.settled]
+        return [view for view in views if view.status == status]
+
+    def get(self, user_id: int, slip_id: int) -> SlipView | None:
+        return next((view for view in self.list(user_id) if view.id == slip_id), None)
+
+    def is_full(self, user_id: int) -> bool:
+        return self._database.slip_count(user_id) >= MAX_SLIPS
+
+    def delete(self, user_id: int, slip_id: int) -> bool:
+        return self._database.delete_slip(user_id, slip_id)
+
+    async def change_tip(self, user_id: int, tip_id: int, change: TipChange) -> bool:
+        """Apply a change to a tip. False if the tip or the fixture is unknown."""
+        found = True
+        if change.fixture_id is not None:
+            match = await self._fixtures.by_id(change.fixture_id, change.kickoff)
+            if match is None:
+                return False
+            found = self._database.set_tip_fixture(user_id, tip_id, match.id)
+            if found:
+                await self._fixtures.follow([match])
+        if change.result is not None:
+            result = None if change.result == "auto" else change.result
+            found = self._database.set_tip_result(user_id, tip_id, result) and found
+        return found
+
+    def month_summary(self, user_id: int, month: str | None = None) -> MonthSummary:
+        """Totals of a month ("2026-12"; default: the current one) in the site's time zone."""
+        month = month or self._month(self._clock())
+        slips = [slip for slip in self.list(user_id) if self._month(slip.date) == month]
+        count = Counter(slip.status for slip in slips)
+        settled = [slip for slip in slips if slip.status.settled]
+        stake = sum(slip.stake_cents for slip in settled)
+        payout = sum(slip.payout_cents for slip in settled if slip.status is not TipStatus.LOST)
+        return MonthSummary(
+            month=month,
+            won=count[TipStatus.WON],
+            lost=count[TipStatus.LOST],
+            void=count[TipStatus.VOID],
+            open=len(slips) - len(settled),
+            stake_cents=stake,
+            payout_cents=payout,
+            net_cents=payout - stake,
+        )
+
+    def _month(self, moment: datetime) -> str:
+        return moment.astimezone(self._zone).strftime("%Y-%m")
+
+
+def bet_label(bet: Bet, text: str = "") -> str:
+    """Short German name of a bet, e.g. "Über 2,5"."""
+    if bet.market is Market.OVER_UNDER:
+        word = "Über" if bet.selection == "over" else "Unter"
+        return f"{word} {bet.line}".replace(".", ",")
+    if bet.market is Market.BOTH_SCORE:
+        return "Beide treffen" if bet.selection == "yes" else "Nicht beide treffen"
+    return bet.selection or text
+
+
+def _default_name(tips: Sequence[TipInput]) -> str:
+    if len(tips) == 1:
+        return f"Einzel · {tips[0].home} – {tips[0].away}"
+    return f"Kombi · {len(tips)} Tipps"
+
+
+def _slip_view(row: Row, states: dict[str, Match]) -> SlipView:
+    tips = [_tip_view(tip, states.get(tip["fixture_id"])) for tip in row["tips"]]
+    return SlipView(
+        id=row["id"],
+        name=row["name"],
+        bookmaker=row["bookmaker"],
+        created_at=row["created_at"],
+        stake_cents=row["stake_cents"],
+        payout_cents=possible_payout(
+            row["stake_cents"], row["payout_cents"], [(tip.status, tip.odds) for tip in tips]
+        ),
+        status=evaluate_slip([tip.status for tip in tips]),
+        summary=_summary(tips),
+        tips=tips,
+    )
+
+
+def _tip_view(row: Row, match: Match | None) -> TipView:
+    bet = Bet(Market(row["market"]), row["selection"], row["line"])
+    manual = TipStatus(row["result"]) if row["result"] else None
+    result = evaluate_tip(bet, match, manual)
+    return TipView(
+        id=row["id"],
+        home=match.home.name if match else row["home"],
+        away=match.away.name if match else row["away"],
+        kickoff=match.kickoff if match else row["kickoff"],
+        label=bet_label(bet, row["text"]),
+        odds=row["odds"],
+        status=result.status,
+        note=result.note,
+        manual=manual is not None,
+        fixture=FixtureView.of(match) if match else None,
+    )
+
+
+_SUMMARY = (
+    (TipStatus.WON, "sitzt", "sitzen"),
+    (TipStatus.LOST, "verloren", "verloren"),
+    (TipStatus.GOOD, "läuft gut", "laufen gut"),
+    (TipStatus.SHAKY, "wackelt", "wackeln"),
+    (TipStatus.OPEN, "noch offen", "noch offen"),
+    (TipStatus.VOID, "storniert", "storniert"),
+)
+
+
+def _summary(tips: Iterable[TipView]) -> str:
+    """E.g. "1 sitzt · 1 wackelt · 1 noch offen"."""
+    count = Counter(tip.status for tip in tips)
+    return " · ".join(
+        f"{count[status]} {one if count[status] == 1 else many}"
+        for status, one, many in _SUMMARY
+        if count[status]
+    )

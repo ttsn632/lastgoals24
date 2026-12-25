@@ -48,7 +48,7 @@ Ohne uv geht es mit einer normalen virtuellen Umgebung:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata
+pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata anthropic pillow pi-heif
 python -m backend --reload
 ```
 
@@ -79,6 +79,32 @@ Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animat
 3. Server neu starten. `GET /api/health` zeigt dann `"provider": "api_football"`.
 
 Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
+
+## Version 2: Meine Scheine und KI-Assistent
+
+Mit `ENABLE_ACCOUNTS=true` bekommt die Seite einen Bereich „Meine Scheine“. Ohne den Schalter (Standard) bleibt sie unverändert: keine Konten-Datenbank, kein Cookie, keine zusätzlichen Module im Speicher oder im Browser.
+
+```bash
+ENABLE_ACCOUNTS=true ENABLE_DEV_ENDPOINTS=true uv run python -m backend --reload
+```
+
+Ohne `SMTP_HOST` steht der Anmelde-Link im Server-Log. Im Mock-Modus beginnen die Spiel-IDs bei jedem Start neu, gespeicherte Scheine passen danach also nicht mehr zu den simulierten Spielen.
+
+- **Konto:** Anmeldung per Link in einer E-Mail (20 Minuten gültig, einmal benutzbar), kein Passwort. Bei der ersten Anmeldung muss man „Ich bin 18+“ bestätigen. Die Sitzung liegt in einem Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), gespeichert sind nur Hashes von Link und Sitzung. Limits: 3 Mails je Adresse in 15 Minuten, 10 je IP und Stunde. „Konto löschen“ entfernt sofort alle Daten.
+- **Schein erfassen:** Foto oder Screenshot (JPEG, PNG oder HEIC, höchstens 8 MB) oder von Hand. Der Server verkleinert das Bild im Arbeitsspeicher, entfernt Metadaten und lässt es von Claude auslesen. Es landet nie auf der Festplatte. Das Ergebnis wird erst gespeichert, wenn der Nutzer es geprüft hat. Systemwetten und mehrere Einzelwetten auf einem Schein werden nicht unterstützt.
+- **Zuordnung:** Tipps werden über Teamnamen (normalisiert, unscharf) und Anstoß einem Spiel zugeordnet, im Zweifel lieber gar nicht. Dann wählt der Nutzer das Spiel selbst. Andere Tage kommen aus `/fixtures?date=` und werden sechs Stunden gemerkt (nur 7 Tage zurück bis 30 Tage voraus).
+- **Auswertung:** 1X2, Doppelte Chance, Über/Unter x,5 und „Beide treffen“, jeweils nach 90 Minuten ohne Verlängerung (`backend/accounts/evaluate.py`, reine Funktionen). Andere Wetten bleiben als Text stehen, ihr Ergebnis trägt der Nutzer selbst ein. Ein stornierter Tipp senkt den möglichen Gewinn um seine Quote.
+- **Live:** Ändert sich im SSE-Strom ein Spiel eines eigenen Scheins, lädt der Browser `/api/slips` neu. Wechselt ein Tipp den Status, macht es „Ding“.
+- **Assistent:** Claude mit vier Werkzeugen (`list_slips`, `get_slip`, `month_summary`, `live_match`), die der Server immer nur mit den Daten des angemeldeten Nutzers beantwortet. Er gibt keine Wett-Tipps oder Prognosen.
+
+Vor dem Einschalten im Betrieb:
+
+1. `PUBLIC_BASE_URL`, `SMTP_*` und `ANTHROPIC_API_KEY` setzen (alle Einstellungen stehen in `.env.example`).
+2. `CLIENT_IP_HEADER` setzen, hinter Cloudflare `CF-Connecting-IP`. Sonst teilen sich alle Besucher ein gemeinsames Limit für Anmelde-Mails. Der Server darf dann nur über den Proxy erreichbar sein, weil sich der Header sonst fälschen lässt.
+3. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegt die SQLite-Datei.
+4. Datenschutzerklärung in `frontend/index.html` prüfen, zum Beispiel den Mail-Anbieter ergänzen, und mit Anthropic und dem Mail-Anbieter die Auftragsverarbeitung klären.
+
+Der Bereich funktioniert nur, wenn das Backend auch das Frontend ausliefert (leeres `lg24-api-base`). Mit Konten braucht der Server rund 65 MB mehr Arbeitsspeicher.
 
 ## Architektur
 
@@ -130,7 +156,18 @@ Ablauf:
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
 | GET | `/api/stats` | Besucherzahlen, nur mit `STATS_TOKEN` (sonst 404) |
 | POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
+| GET | `/api/account` | V2: angemeldeter Nutzer (`email`, sonst `null`) und Tageskontingente |
+| POST | `/api/account/login-link`, `/login`, `/logout` | V2: Anmelde-Mail, Anmelden (409: erst 18+ bestätigen), Abmelden |
+| DELETE | `/api/account` | V2: Konto mit allen Daten löschen |
+| POST | `/api/slips/scan` | V2: Foto auslesen (Bild als Request-Body), speichert nichts |
+| GET, POST | `/api/slips` | V2: eigene Scheine mit aktuellem Stand, Schein speichern |
+| DELETE | `/api/slips/{id}` | V2: Schein löschen |
+| PATCH | `/api/tips/{id}` | V2: Spiel zuordnen oder Ergebnis eintragen |
+| GET | `/api/fixtures?day=&q=` | V2: Spiele eines Tages zum Zuordnen |
+| GET, POST, DELETE | `/api/chat` | V2: Chatverlauf, Frage stellen, Verlauf löschen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
+
+Die mit „V2“ markierten Endpunkte gibt es nur mit `ENABLE_ACCOUNTS=true`.
 
 Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
 
@@ -181,6 +218,17 @@ lastgoals24/
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
 │   ├── schedule.py        # Tag-/Nacht-Intervall
+│   ├── accounts/          # Version 2, nur mit ENABLE_ACCOUNTS geladen
+│   │   ├── routes.py      # Endpunkte, verbindet die Teile
+│   │   ├── database.py    # SQLite
+│   │   ├── auth.py        # Anmelde-Links, Sitzungen, Limits
+│   │   ├── mail.py        # Versand per SMTP
+│   │   ├── slips.py       # Scheine und Monatssumme
+│   │   ├── evaluate.py    # reine Funktionen: Status von Tipp und Schein
+│   │   ├── matching.py    # reine Funktionen: Tipp -> Spiel über Teamnamen
+│   │   ├── fixtures.py    # Spiele anderer Tage, Ergebnisse nachhalten
+│   │   ├── images.py      # Fotos verkleinern, Metadaten entfernen
+│   │   └── ai.py          # Claude: Foto lesen, Assistent mit Werkzeugen
 │   └── providers/
 │       ├── base.py        # Provider-Schnittstelle
 │       ├── mock.py        # Mock-Daten-Generator
@@ -192,6 +240,7 @@ lastgoals24/
 │   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
 │   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js
+│                          # V2: account.js (Einstieg), account-ui.js, slips.js, chat.js, slip-format.js, dazu css/account.css
 ├── tests/                 # pytest (+ tests/js für node --test)
 ├── Dockerfile
 ├── .env.example
@@ -236,6 +285,13 @@ docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000
   -e API_FOOTBALL_KEY=dein-key -e CORS_ORIGINS=https://lastgoals24.com lastgoals24
 ```
 
+Mit Konten (Version 2) die Einstellungen aus einer Datei lesen und die Datenbank in ein Volume legen:
+
+```bash
+docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
+  --env-file .env -v lastgoals24-data:/app/data lastgoals24
+```
+
 Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy:
 
 ```text
@@ -260,4 +316,4 @@ Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend se
 
 ## Noch nicht enthalten
 
-Werbung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten.
+Werbung, das eigentliche Hosting und kostenpflichtiger API-Zugang.

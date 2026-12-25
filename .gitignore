@@ -11,7 +11,7 @@ __pycache__/
 .env.*
 !.env.example
 
-# Visitor statistics (SQLite)
+# Visitor statistics, accounts and bet slips (SQLite, see STATS_DB_PATH and DATABASE_PATH)
 /data/
 
 # Editors and OS

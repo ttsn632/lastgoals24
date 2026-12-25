@@ -367,7 +367,7 @@ function alertGoals(goals) {
   if (fresh.length === 0) return;
   for (const goal of fresh) {
     ui.freshIds.add(goal.id);
-    if (prefs.get("toasts", true) && !ui.sheetOpen) showToast(goal);
+    if (prefs.get("toasts", true) && !ui.sheetOpen) goalToast(goal);
   }
   if (soundPrefs.on) sound.play(soundPrefs.kind); // skipped silently until audio is unlocked
   if (MOBILE.matches && !ui.sheetOpen) {
@@ -383,19 +383,24 @@ function alertGoals(goals) {
   if (document.hidden) document.title = `⚽ TOR! ${fresh[fresh.length - 1].home} – ${fresh[fresh.length - 1].away}`;
 }
 
-function showToast(goal) {
+function goalToast(goal) {
   const league = leagueOf(goal.league);
   const scorer = goal.player ? ` · ${goal.player}` : "";
+  showToast("TOR", `${league.name} · ${formatMinute(goal.minute, goal.added_time)}${scorer}`, `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}`);
+}
+
+/** A small message at the edge of the page: badge, details, and the news itself. */
+function showToast(badge, head, line) {
   const toast = h(
     "div",
     { class: "toast", role: "status" },
     h(
       "div",
       { class: "toast-head" },
-      h("span", { class: "toast-badge", text: "TOR" }),
-      h("span", { text: `${league.name} · ${formatMinute(goal.minute, goal.added_time)}${scorer}` }),
+      h("span", { class: "toast-badge", text: badge }),
+      h("span", { text: head }),
     ),
-    h("div", { class: "toast-line", text: `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}` }),
+    h("div", { class: "toast-line", text: line }),
   );
   const box = $("toasts");
   box.prepend(toast);
@@ -421,9 +426,27 @@ const sync = new LiveSync({
     alertGoals(goals);
     for (const event of batch.events) if (event.type === "red_card") ui.freshIds.add(event.id); // no sound, no toast
     renderAll();
+    accounts?.onMatches(batch.matches.map((match) => match.id));
   },
   onConn: setConn,
 });
+
+// --- Version 2: "Meine Scheine" and assistant ---------------------------------------
+
+let accounts = null; // the running account area, see account.js
+
+/** Load the account area. Only when the server has it (ENABLE_ACCOUNTS) and serves this page. */
+async function startAccounts() {
+  const { initAccounts } = await import("./account.js");
+  accounts = initAccounts({
+    recentGoals: () => state.recentGoals,
+    /** News about an own tip: always a ding, the toast only if toasts are on. */
+    notify(badge, head, line) {
+      if (soundPrefs.on) sound.play("ding");
+      if (prefs.get("toasts", true)) showToast(badge, head, line);
+    },
+  });
+}
 
 /** Merge the full state into the page. */
 function onSnapshot(snapshot) {
@@ -432,10 +455,14 @@ function onSnapshot(snapshot) {
   const missed = state ? goalsMissed(state, snapshot) : [];
   const first = state === null;
   state = stateFromSnapshot(snapshot);
-  if (first) initLeagues();
+  if (first) {
+    initLeagues();
+    if (snapshot.accounts && !API_BASE) startAccounts();
+  }
   updateVisibleLeagues();
   alertGoals(missed);
   renderAll();
+  accounts?.onMatches();
 }
 
 function setConn(conn) {
@@ -663,9 +690,12 @@ const MODALS = ["impressum", "datenschutz"];
 
 /** Impressum and Datenschutz: footer links and direct links (#impressum, #datenschutz) open the modal. */
 function initModals() {
-  const openFromHash = () => {
+  let pageHash = ""; // what was in the address before the modal
+  const openFromHash = (e) => {
     const id = location.hash.slice(1);
     if (!MODALS.includes(id)) return;
+    const before = e?.oldURL ? new URL(e.oldURL).hash : "";
+    if (!MODALS.includes(before.slice(1))) pageHash = before;
     for (const other of MODALS) if (other !== id && $(other).open) $(other).close();
     if (!$(id).open) $(id).showModal();
   };
@@ -675,11 +705,11 @@ function initModals() {
       if (e.target === dialog) dialog.close(); // click on the backdrop
     });
     dialog.addEventListener("close", () => {
-      if (location.hash === `#${id}`) history.replaceState(null, "", location.pathname + location.search);
+      if (location.hash === `#${id}`) history.replaceState(null, "", location.pathname + location.search + pageHash);
     });
   }
   window.addEventListener("hashchange", openFromHash);
-  openFromHash();
+  openFromHash(null);
 }
 
 document.addEventListener("visibilitychange", () => {

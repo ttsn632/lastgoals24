@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -629,3 +629,33 @@ def test_yellow_cards_are_only_in_the_timeline_not_in_the_row() -> None:
     match = first(parse_fixtures_response(data))
     assert match.red_cards == Score(home=0, away=1)
     assert any(e.kind is TimelineKind.YELLOW_CARD for e in match.timeline)
+
+
+def test_score_after_90_minutes_is_kept_apart_from_extra_time() -> None:
+    data = bundesliga_only()
+    assert first(parse_fixtures_response(data)).fulltime_score is None  # still running
+    fixture = data["response"][0]
+    fixture["fixture"]["status"]["short"] = "AET"
+    fixture["goals"] = {"home": 2, "away": 1}
+    fixture["score"]["fulltime"] = {"home": 1, "away": 1}
+    match = first(parse_fixtures_response(data))
+    assert (match.score, match.fulltime_score) == (Score(home=2, away=1), Score(home=1, away=1))
+
+
+async def test_other_days_and_single_matches_for_bet_slips() -> None:
+    asked: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        return httpx.Response(200, json=payload())
+
+    client = httpx.AsyncClient(base_url="https://api.test", transport=httpx.MockTransport(handler))
+    provider = ApiFootballProvider(
+        api_key="test-key", base_url="https://api.test", timezone="Europe/Berlin", client=client
+    )
+    day = await provider.fetch_day(date(2026, 12, 27))
+    single = await provider.fetch_by_ids(["af-1001", "mock-3", "af-x"])
+    await provider.aclose()
+    assert {match.id for match in day} == {"af-1001", "af-2002"}
+    assert single
+    assert asked == [{"date": "2026-12-27", "timezone": "Europe/Berlin"}, {"ids": "1001"}]

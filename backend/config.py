@@ -78,6 +78,32 @@ class Settings(BaseSettings):
     stats_token: SecretStr | None = None
     """Secret for `GET /api/stats`. Without one the endpoint does not exist (404)."""
 
+    enable_accounts: bool = False
+    """Version 2: accounts, own bet slips and the assistant chat (`backend/accounts`).
+    While off, none of that code is loaded and its endpoints do not exist."""
+    database_path: Path = PROJECT_ROOT / "data" / "app.sqlite"
+    public_base_url: str = "http://localhost:8000"
+    """Address of the site, for the links in login mails."""
+    session_days: int = Field(default=60, ge=1)
+    client_ip_header: str = ""
+    """Header a trusted proxy sets to the visitor's address, e.g. "CF-Connecting-IP".
+    Empty = address of the connection. Only used to rate-limit login mails."""
+    smtp_host: str = ""
+    """Mail server for login links. Empty = links are only written to the server log."""
+    smtp_port: int = 587
+    """465 = TLS from the start, any other port = STARTTLS."""
+    smtp_user: str = ""
+    smtp_pass: SecretStr = SecretStr("")
+    smtp_from: str = ""
+    anthropic_api_key: SecretStr = SecretStr("")
+    """Reads slip photos and answers the chat. Empty = both are switched off."""
+    anthropic_model_vision: str = "claude-sonnet-5-5"
+    anthropic_model_chat: str = "claude-haiku-5-5"
+    chat_daily_limit: int = Field(default=30, ge=0)
+    """Chat messages per user and day."""
+    scan_daily_limit: int = Field(default=15, ge=0)
+    """Slip photos per user and day."""
+
     def resolved_provider(self) -> ProviderName:
         """Return the concrete provider to use, resolving `auto`.
 

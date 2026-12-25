@@ -29,7 +29,7 @@ from __future__ import annotations
 import logging
 import time as time_module
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -152,6 +152,16 @@ class ApiFootballProvider(MatchProvider):
                 self._day_fixtures[match_id] = _with_events_of(known, loaded)
                 return self._day_fixtures[match_id]
         return None
+
+    async def fetch_day(self, day: date) -> list[Match]:
+        """One request; the caller caches (see `backend.accounts.fixtures`)."""
+        return await self._get_fixtures({"date": day.isoformat(), "timezone": self._timezone})
+
+    async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
+        """One request per 20 matches."""
+        return await self._get_by_ids(
+            [i for i in match_ids if i.startswith("af-") and i[3:].isdigit()]
+        )
 
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()
@@ -288,6 +298,7 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
     home_id = item["teams"]["home"]["id"]
     events = item.get("events") or []
     halftime = (item.get("score") or {}).get("halftime") or {}
+    fulltime = (item.get("score") or {}).get("fulltime") or {}
     goals = item.get("goals") or {}
     score = Score(home=goals.get("home") or 0, away=goals.get("away") or 0)
     return Match(
@@ -303,6 +314,11 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         halftime_score=(
             Score(home=halftime["home"], away=halftime["away"])
             if halftime.get("home") is not None
+            else None
+        ),
+        fulltime_score=(
+            Score(home=fulltime["home"], away=fulltime["away"])
+            if fulltime.get("home") is not None and fulltime.get("away") is not None
             else None
         ),
         red_cards=_red_cards(events, home_id),

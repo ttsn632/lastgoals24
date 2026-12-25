@@ -66,6 +66,16 @@ export function speakerIcon(on) {
   });
 }
 
+const CAMERA = [["path", { d: "M4 8h3l2-3h6l2 3h3v11H4z" }], ["circle", { cx: 12, cy: 13, r: 3.5 }]];
+const CHAT = [["path", { d: "M4 5h16v11H9l-5 4z" }]];
+const SEND = [["path", { d: "M4 12l16-8-6 16-2-7z" }]];
+
+/** Line icons of the account area; the colour is the text colour. */
+const lineIcon = (paths) => svg("0 0 24 24", "icon", paths, { fill: "none", stroke: "currentColor", "stroke-width": "2" });
+export const cameraIcon = () => lineIcon(CAMERA);
+export const chatIcon = () => lineIcon(CHAT);
+export const sendIcon = () => lineIcon(SEND);
+
 const failedLogos = new Set();
 
 /**

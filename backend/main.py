@@ -15,13 +15,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
@@ -34,6 +34,9 @@ from backend.providers.api_football import LOGO_HOSTS
 from backend.static_files import VersionedStaticFiles
 from backend.stats import StatsResponse, VisitorStats, client_ip
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
+
+if TYPE_CHECKING:
+    from backend.accounts.routes import Accounts
 
 logger = logging.getLogger("lastgoals24")
 
@@ -75,6 +78,8 @@ class MatchesResponse(BaseModel):
     """How many entries the "Letzte Tore" box shows, after the league filter."""
     goal_buffer_size: int
     """How many goals (and as many red cards) server and client keep."""
+    accounts: bool = Field(default=False, exclude_if=lambda on: not on)
+    """Only present (true) with `ENABLE_ACCOUNTS`: the page then loads "Meine Scheine"."""
 
 
 class HealthResponse(BaseModel):
@@ -106,6 +111,8 @@ class AppState:
     provider: MatchProvider
     poller: Poller
     stats: VisitorStats
+    accounts: Accounts | None = None
+    """Version 2, None unless `ENABLE_ACCOUNTS` is set."""
 
 
 def create_app(
@@ -136,6 +143,13 @@ def create_app(
         stats=VisitorStats(settings.stats_db_path, settings.timezone),
     )
 
+    accounts: Accounts | None = None
+    if settings.enable_accounts:
+        # Imported here, so that the live scores alone need none of it (memory).
+        from backend.accounts.routes import Accounts, utc_now
+
+        accounts = state.accounts = Accounts(settings, provider, store, utc_now)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("Lastgoals24 starting with provider %s", provider.name)
@@ -150,6 +164,8 @@ def create_app(
             task = asyncio.create_task(
                 _sleep_then(state.poller.next_interval(), state.poller.run_forever)
             )
+        if accounts is not None:
+            accounts.start()
         try:
             yield
         finally:
@@ -157,6 +173,8 @@ def create_app(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            if accounts is not None:
+                await accounts.aclose()
             await provider.aclose()
             state.stats.close()
 
@@ -212,6 +230,7 @@ def create_app(
             recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
+            accounts=accounts is not None,
         )
 
     @app.get("/api/matches/{match_id}/timeline")
@@ -305,6 +324,9 @@ def create_app(
                 raise HTTPException(status_code=409, detail="No match is in play right now")
             await state.poller.poll_once()
             return DevGoalResponse(match=store.matches.get(match.id, match), version=store.version)
+
+    if accounts is not None:
+        app.include_router(accounts.router)
 
     @app.api_route(
         "/api/{path:path}",
