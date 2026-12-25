@@ -178,12 +178,29 @@ const TIMELINE_LABEL = {
   penalty_goal: "Tor (Elfmeter)",
   own_goal: "Eigentor",
   missed_penalty: "Elfmeter verschossen",
+  shootout_scored: "Elfmeter verwandelt",
+  shootout_missed: "Elfmeter verschossen",
   yellow_card: "Gelbe Karte",
   second_yellow: "Gelb-Rote Karte",
   red_card: "Rote Karte",
   substitution: "Wechsel",
   var: "VAR",
 };
+
+/**
+ * Split a timeline into the match events and the rounds of a penalty shootout:
+ * { events, shootout: [{ home, away }] }. A kick not taken (yet) is undefined.
+ */
+export function splitShootout(timeline) {
+  const isKick = (event) => event.kind === "shootout_scored" || event.kind === "shootout_missed";
+  const kicks = timeline.filter(isKick);
+  const home = kicks.filter((kick) => kick.side === "home");
+  const away = kicks.filter((kick) => kick.side === "away");
+  return {
+    events: timeline.filter((event) => !isKick(event)),
+    shootout: Array.from({ length: Math.max(home.length, away.length) }, (_, i) => ({ home: home[i], away: away[i] })),
+  };
+}
 
 /**
  * What the match detail shows for one timeline entry:

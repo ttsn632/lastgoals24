@@ -284,9 +284,9 @@ button.m-score:hover { box-shadow: 0 0 0 2px var(--league-bar-bg), 0 0 0 3px var
 
 /* Timeline icons: flat shapes, no images. */
 .tl-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font-size: 13px; line-height: 1; }
-.tl-goal::before, .tl-penalty_goal::before, .tl-own_goal::before { content: "⚽"; }
+.tl-goal::before, .tl-penalty_goal::before, .tl-own_goal::before, .tl-shootout_scored::before { content: "⚽"; }
 .tl-own_goal { filter: grayscale(1); }
-.tl-missed_penalty::before { content: "✕"; color: var(--red-card); font-weight: 800; }
+.tl-missed_penalty::before, .tl-shootout_missed::before { content: "✕"; color: var(--red-card); font-weight: 800; }
 .tl-yellow_card::before, .tl-red_card::before, .tl-second_yellow::before { content: ""; width: 9px; height: 12px; border-radius: 2px; }
 .tl-yellow_card::before { background: var(--yellow-card); }
 .tl-red_card::before { background: var(--red-card); }

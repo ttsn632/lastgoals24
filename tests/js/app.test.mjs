@@ -19,14 +19,22 @@ const timeline = new Promise((resolve) => {
 const page = await startApp((path) => {
   if (path === "/api/matches/done/timeline") return timeline;
   if (path === "/api/matches/bare/timeline") return [];
+  if (path === "/api/matches/cup/timeline") {
+    return [
+      { kind: "goal", side: "home", minute: 50, player: "Tor" },
+      { kind: "shootout_scored", side: "home", minute: 120, added_time: 1, player: "Heim1" },
+      { kind: "shootout_missed", side: "away", minute: 120, added_time: 2, player: "Gast1" },
+      { kind: "shootout_scored", side: "home", minute: 120, added_time: 3, player: "Heim2" },
+    ];
+  }
   assert.equal(path, "/api/matches");
   return {
     stream: "s", version: 1, provider: "mock", generated_at: new Date().toISOString(),
     leagues: [league("bl1", true), league("af290", false)],
-    matches: [match("live", "bl1", "first_half"), match("iran", "af290", "first_half"), match("done", "bl1", "finished", { home: 1, away: 0 }), match("bare", "bl1", "finished")],
+    matches: [match("live", "bl1", "first_half"), match("iran", "af290", "first_half"), match("done", "bl1", "finished", { home: 1, away: 0 }), match("bare", "bl1", "finished"), match("cup", "bl1", "finished", { home: 1, away: 1 })],
     layout: {
       active: [{ league: "bl1", matches: ["live"] }, { league: "af290", matches: ["iran"] }],
-      finished: [{ league: "bl1", matches: ["done", "bare"] }],
+      finished: [{ league: "bl1", matches: ["done", "bare", "cup"] }],
       archived: [],
     },
     recent_goals: [], recent_goals_limit: 10, goal_buffer_size: 200,
@@ -91,6 +99,16 @@ test("opening a finished match without events loads them", async () => {
   await scoreButton("bare").fire("click");
   await settle();
   assert.match($("md-body").textContent, /Keine Ereignisdaten verfügbar/);
+  await $("md-close").fire("click");
+});
+
+test("a penalty shootout has its own section, home left and away right", async () => {
+  await scoreButton("cup").fire("click");
+  await settle();
+  const rows = $("md-body").querySelectorAll("li").map((row) => (row.children.length === 3 ? row.children.map((cell) => cell.textContent) : row.textContent));
+  assert.deepEqual(rows, ["2. Halbzeit", ["Tor", "50'", ""], "Elfmeterschießen", ["Heim1", "1.", "Gast1"], ["Heim2", "2.", ""]]);
+  const icons = $("md-body").querySelectorAll('[role="img"]').map((icon) => icon.getAttribute("aria-label"));
+  assert.deepEqual(icons, ["Tor", "Elfmeter verwandelt", "Elfmeter verschossen", "Elfmeter verwandelt"]);
   await $("md-close").fire("click");
 });
 

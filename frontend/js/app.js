@@ -6,7 +6,7 @@
 //   3. Apply buffered and live `changes` batches in version order. On a gap,
 //      a server restart or a `resync` message, reload the full state.
 
-import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, statusLabel, phaseOf, teamColor } from "./format.js";
+import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, splitShootout, statusLabel, phaseOf, teamColor } from "./format.js";
 import { crestIcon, flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
 import { GoalSound, soundSettings } from "./sound.js";
 import { applyBatch, classifyBatch, sectionsForTab, shownGoals, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
@@ -342,10 +342,11 @@ function renderDetail() {
 }
 
 function renderTimeline(match) {
-  const events = match.timeline ?? [];
-  if (events.length === 0) {
+  const timeline = match.timeline ?? [];
+  if (timeline.length === 0) {
     return h("p", { class: "md-empty", text: ui.loadingTimeline === match.id ? "Lade Ereignisse…" : emptyTimelineText(match) });
   }
+  const { events, shootout } = splitShootout(timeline);
   const rows = [];
   let secondHalf = false;
   for (const event of events) {
@@ -353,25 +354,31 @@ function renderTimeline(match) {
       secondHalf = true;
       rows.push(h("li", { class: "md-break", text: "2. Halbzeit" }));
     }
-    const info = describeTimelineEvent(event);
-    const cell = h(
-      "div",
-      { class: `md-event${event.cancelled ? " cancelled" : ""}` },
-      h("span", { class: `tl-icon tl-${info.icon}`, title: info.label, "aria-label": info.label, role: "img" }),
-      h("span", { class: "tl-text" }, h("span", { class: "tl-title", text: info.title }), info.lines.map((line) => h("span", { class: "tl-line", text: line }))),
-    );
-    const home = event.side === "home";
-    rows.push(
-      h(
-        "li",
-        { class: `md-row ${home ? "is-home" : "is-away"}` },
-        h("div", { class: "md-side md-side-home" }, home ? cell : null),
-        h("span", { class: "md-minute", text: formatMinute(event.minute, event.added_time) }),
-        h("div", { class: "md-side md-side-away" }, home ? null : cell),
-      ),
-    );
+    rows.push(renderTimelineRow({ [event.side]: event }, formatMinute(event.minute, event.added_time)));
   }
+  if (shootout.length) rows.push(h("li", { class: "md-break", text: "Elfmeterschießen" }));
+  shootout.forEach((round, index) => rows.push(renderTimelineRow(round, `${index + 1}.`)));
   return h("ol", { class: "md-timeline", "aria-label": "Spielverlauf" }, rows);
+}
+
+function renderTimelineRow({ home, away }, middle) {
+  return h(
+    "li",
+    { class: "md-row" },
+    h("div", { class: "md-side md-side-home" }, home && renderTimelineEvent(home)),
+    h("span", { class: "md-minute", text: middle }),
+    h("div", { class: "md-side md-side-away" }, away && renderTimelineEvent(away)),
+  );
+}
+
+function renderTimelineEvent(event) {
+  const info = describeTimelineEvent(event);
+  return h(
+    "div",
+    { class: `md-event${event.cancelled ? " cancelled" : ""}` },
+    h("span", { class: `tl-icon tl-${info.icon}`, title: info.label, "aria-label": info.label, role: "img" }),
+    h("span", { class: "tl-text" }, h("span", { class: "tl-title", text: info.title }), info.lines.map((line) => h("span", { class: "tl-line", text: line }))),
+  );
 }
 
 function initDetail() {

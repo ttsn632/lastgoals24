@@ -11,14 +11,16 @@ import httpx
 import pytest
 
 from backend.config import ProviderName, Settings
+from backend.diff_engine import diff_match
 from backend.leagues import DYNAMIC_PALETTE, TOP_LEAGUES_BY_KEY, LeagueRegistry
-from backend.models import GoalKind, Match, MatchStatus, Score, Side, TimelineKind
+from backend.models import EventType, GoalKind, Match, MatchStatus, Score, Side, TimelineKind
 from backend.providers import ApiFootballProvider, MockProvider, ProviderError, create_provider
 from backend.providers.api_football import (
     is_allowed_logo_url,
     map_timeline,
     parse_fixtures_response,
 )
+from tests.conftest import NOW
 
 FIXTURE = Path(__file__).parent / "fixtures" / "api_football_live.json"
 
@@ -142,6 +144,7 @@ def test_goal_taken_back_by_var_is_gone_and_struck_through(detail: str) -> None:
     data = payload()
     fixture = data["response"][0]
     home = fixture["teams"]["home"]["id"]
+    fixture["goals"] = {"home": 1, "away": 0}
     fixture["events"] = [
         _event(20, home, "A", "Goal", "Normal Goal"),
         _event(21, home, "A", "Var", detail),
@@ -160,6 +163,7 @@ def test_var_cancellation_without_player_takes_the_latest_earlier_goal() -> None
     data = payload()
     fixture = data["response"][0]
     home = fixture["teams"]["home"]["id"]
+    fixture["goals"] = {"home": 1, "away": 0}
     fixture["events"] = [
         _event(20, home, "A", "Goal", "Normal Goal"),
         _event(22, home, "Var", "Var", "Goal cancelled"),
@@ -186,6 +190,7 @@ def test_named_var_cancellation_never_takes_back_another_scorers_goal(
     data = payload()
     fixture = data["response"][0]
     home = fixture["teams"]["home"]["id"]
+    fixture["goals"] = {"home": 0, "away": 0}
     fixture["events"] = [
         _event(10, home, scorer, "Goal", "Normal Goal"),
         _event(40, home, var_player, "Var", detail),
@@ -195,6 +200,83 @@ def test_named_var_cancellation_never_takes_back_another_scorers_goal(
     assert [(e.kind, e.cancelled) for e in match.timeline] == [
         (TimelineKind.GOAL, taken_back),
         (TimelineKind.VAR, False),
+    ]
+
+
+@pytest.mark.parametrize("detail", ["Goal cancelled", "Goal Disallowed - offside"])
+@pytest.mark.parametrize(("scorer", "var_player"), [("A", "A"), ("A", "Var"), ("", "B")])
+def test_var_never_takes_back_a_goal_the_score_still_counts(
+    detail: str, scorer: str, var_player: str
+) -> None:
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    fixture["goals"] = {"home": 1, "away": 0}
+    fixture["events"] = [
+        _event(10, HOME, scorer, "Goal", "Normal Goal"),
+        _event(40, HOME, var_player, "Var", detail),
+    ]
+    before = first(parse_fixtures_response(data))
+    assert [goal.minute for goal in before.goals] == [10]
+    assert [e.cancelled for e in before.timeline] == [False, False]
+
+    fixture["goals"] = {"home": 2, "away": 0}
+    fixture["events"].append(_event(60, HOME, "C", "Goal", "Normal Goal"))
+    after = first(parse_fixtures_response(data))
+    [goal] = diff_match(before, after, NOW)
+    assert (goal.type, goal.minute, goal.player) == (EventType.GOAL, 60, "C")
+
+
+def test_var_events_take_back_the_closest_goals_first() -> None:
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    fixture["goals"] = {"home": 1, "away": 0}
+    fixture["events"] = [
+        _event(10, HOME, "A", "Goal", "Normal Goal"),
+        _event(40, HOME, "A", "Var", "Goal Disallowed - offside"),  # that goal is not listed
+        _event(50, HOME, "B", "Goal", "Normal Goal"),
+        _event(51, HOME, "B", "Var", "Goal cancelled"),
+    ]
+    match = first(parse_fixtures_response(data))
+    assert [goal.scorer for goal in match.goals] == ["A"]
+    assert [e.player for e in match.timeline if e.cancelled] == ["B"]
+
+
+def test_shootout_kicks_are_no_goals_and_have_their_own_kinds() -> None:
+    def kick(number: int, team: int, detail: str) -> dict[str, Any]:
+        event = raw_event(120, team, "Goal", detail, f"K{number}", extra=number)
+        return event | {"comments": "Penalty Shootout"}
+
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    fixture["fixture"]["status"] = {"short": "P", "elapsed": 120, "extra": None}
+    fixture["goals"] = {"home": 1, "away": 1}
+    fixture["events"] = [
+        raw_event(30, HOME, "Goal", "Penalty", "A"),
+        raw_event(60, AWAY, "Goal", "Normal Goal", "B"),
+        raw_event(110, AWAY, "Goal", "Missed Penalty", "C"),
+        raw_event(115, HOME, "Var", "Goal Disallowed - offside", "A"),
+    ]
+    before = first(parse_fixtures_response(data))
+    fixture["events"] += [
+        kick(1, HOME, "Penalty"),
+        kick(2, AWAY, "Missed Penalty"),
+        kick(3, HOME, "Missed Penalty"),
+        kick(4, AWAY, "Penalty"),
+    ]
+    match = first(parse_fixtures_response(data))
+    assert [goal.scorer for goal in match.goals] == ["A", "B"]
+    assert match.goals == before.goals
+    assert diff_match(before, match, NOW) == []
+    assert not any(e.cancelled for e in match.timeline)
+    assert [(e.kind, e.side, e.player) for e in match.timeline] == [
+        (TimelineKind.PENALTY_GOAL, Side.HOME, "A"),
+        (TimelineKind.GOAL, Side.AWAY, "B"),
+        (TimelineKind.MISSED_PENALTY, Side.AWAY, "C"),
+        (TimelineKind.VAR, Side.HOME, "A"),
+        (TimelineKind.SHOOTOUT_SCORED, Side.HOME, "K1"),
+        (TimelineKind.SHOOTOUT_MISSED, Side.AWAY, "K2"),
+        (TimelineKind.SHOOTOUT_MISSED, Side.HOME, "K3"),
+        (TimelineKind.SHOOTOUT_SCORED, Side.AWAY, "K4"),
     ]
 
 
@@ -436,6 +518,7 @@ def test_timeline_maps_cards_substitutions_assists_and_own_goals() -> None:
             raw_event(85, AWAY, "Var", "Penalty confirmed"),
         ],
         HOME,
+        Score(home=9, away=9),
     )
     rows = [
         (e.kind, e.side, e.minute, e.added_time, e.player, e.assist, e.player_off, e.detail)
@@ -465,6 +548,7 @@ def test_timeline_leaves_missing_names_out_and_skips_unknown_types() -> None:
             {"team": {"id": AWAY}, "type": "subst", "detail": "Substitution 1"},
         ],
         HOME,
+        Score(home=9, away=9),
     )
     assert [(e.kind, e.minute, e.player, e.assist, e.player_off) for e in timeline] == [
         (TimelineKind.SUBSTITUTION, 0, None, None, None),
@@ -481,6 +565,7 @@ def test_timeline_is_sorted_by_minute_and_stoppage_time() -> None:
             raw_event(10, AWAY, "Card", "Yellow Card", "C"),
         ],
         HOME,
+        Score(home=9, away=9),
     )
     assert [e.player for e in timeline] == ["C", "A", "B"]
 

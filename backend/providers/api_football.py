@@ -278,6 +278,7 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
     events = item.get("events") or []
     halftime = (item.get("score") or {}).get("halftime") or {}
     goals = item.get("goals") or {}
+    score = Score(home=goals.get("home") or 0, away=goals.get("away") or 0)
     return Match(
         id=f"af-{fixture['id']}",
         league=league.key,
@@ -287,15 +288,15 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         added_time=added if status.phase is Phase.LIVE else None,
         home=_team(item["teams"]["home"], include_logos),
         away=_team(item["teams"]["away"], include_logos),
-        score=Score(home=goals.get("home") or 0, away=goals.get("away") or 0),
+        score=score,
         halftime_score=(
             Score(home=halftime["home"], away=halftime["away"])
             if halftime.get("home") is not None
             else None
         ),
         red_cards=_red_cards(events, home_id),
-        goals=_goals(events, home_id),
-        timeline=map_timeline(events, home_id),
+        goals=_goals(events, home_id, score),
+        timeline=map_timeline(events, home_id, score),
     )
 
 
@@ -333,36 +334,68 @@ def _side(event: dict[str, Any], home_id: int) -> Side:
     return Side.HOME if (event.get("team") or {}).get("id") == home_id else Side.AWAY
 
 
-def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
-    """Goals from the event list; a VAR event that takes a goal back removes that goal."""
+def _event_type(event: dict[str, Any]) -> str:
+    return (event.get("type") or "").strip().lower()
+
+
+def _event_detail(event: dict[str, Any]) -> str:
+    return (event.get("detail") or "").strip().lower()
+
+
+def _event_time(event: dict[str, Any]) -> tuple[int, int | None]:
+    """(minute, stoppage time) of an event; minute 0 when unknown."""
+    time_info = event.get("time") or {}
+    minute, added = time_info.get("elapsed"), time_info.get("extra")
+    return (
+        minute if isinstance(minute, int) else 0,
+        added if isinstance(added, int) and added > 0 else None,
+    )
+
+
+def _is_shootout_kick(event: dict[str, Any]) -> bool:
+    """True for a kick of a penalty shootout, scored or missed. It is never a match goal."""
+    comments = (event.get("comments") or "").lower()
+    return _event_type(event) == "goal" and "penalty shootout" in comments
+
+
+def _is_goal(event: dict[str, Any]) -> bool:
+    """True for a goal in play (penalties and own goals too), even if VAR takes it back later."""
+    return (
+        _event_type(event) == "goal"
+        and "missed" not in _event_detail(event)
+        and not _is_shootout_kick(event)
+    )
+
+
+def _goal_side(event: dict[str, Any], home_id: int) -> Side:
+    """The team a goal counts for."""
+    side = _side(event, home_id)
+    if "own goal" in _event_detail(event):
+        # TODO: confirm with real data whether API-Football reports the
+        # own goal under the conceding team; we credit the other side.
+        return Side.AWAY if side is Side.HOME else Side.HOME
+    return side
+
+
+def _goals(events: list[dict[str, Any]], home_id: int, score: Score) -> tuple[Goal, ...]:
+    """Goals from the event list, without those taken back by VAR (see `_cancelled_goals`)."""
+    cancelled = _cancelled_goals(events, home_id, score)
     goals: list[Goal] = []
-    for event in events:
-        event_type = (event.get("type") or "").lower()
-        detail = (event.get("detail") or "").lower()
-        side = _side(event, home_id)
-        if event_type == "var" and _takes_goal_back(detail):
-            index = _cancelled_goal_index(
-                [(g.side, g.minute, g.added_time, g.scorer) for g in goals], side, event
-            )
-            if index is not None:
-                del goals[index]
+    for index, event in enumerate(events):
+        if not _is_goal(event) or index in cancelled:
             continue
-        if event_type != "goal" or "missed" in detail:
-            continue
+        detail = _event_detail(event)
         kind = GoalKind.NORMAL
         if "own goal" in detail:
             kind = GoalKind.OWN_GOAL
-            # TODO: confirm with real data whether API-Football reports the
-            # own goal under the conceding team; we credit the other side.
-            side = Side.AWAY if side is Side.HOME else Side.HOME
         elif "penalty" in detail:
             kind = GoalKind.PENALTY
-        time_info = event.get("time") or {}
+        minute, added = _event_time(event)
         goals.append(
             Goal(
-                side=side,
-                minute=time_info.get("elapsed") or 0,
-                added_time=time_info.get("extra"),
+                side=_goal_side(event, home_id),
+                minute=minute,
+                added_time=added,
                 scorer=_name(event.get("player")),
                 kind=kind,
             )
@@ -370,36 +403,65 @@ def _goals(events: list[dict[str, Any]], home_id: int) -> tuple[Goal, ...]:
     return tuple(goals)
 
 
-def _takes_goal_back(detail: str) -> bool:
-    """True for the (lower-case) VAR details "goal cancelled" and "goal disallowed - ..."."""
-    return "goal cancelled" in detail or "goal disallowed" in detail
+def _takes_goal_back(event: dict[str, Any]) -> bool:
+    """True for the VAR details "Goal cancelled" and "Goal Disallowed - ..."."""
+    detail = _event_detail(event)
+    return _event_type(event) == "var" and (
+        "goal cancelled" in detail or "goal disallowed" in detail
+    )
 
 
-GoalRef = tuple[Side, int, int | None, str | None]
-"""(side, minute, added time, scorer) of a goal that VAR may take back."""
+def _cancelled_goals(events: list[dict[str, Any]], home_id: int, score: Score) -> frozenset[int]:
+    """Indices in `events` of the goals that VAR took back.
 
-
-def _cancelled_goal_index(
-    goals: list[GoalRef], side: Side, var_event: dict[str, Any]
-) -> int | None:
-    """Index of the goal a VAR event takes back (see `_takes_goal_back`).
-
-    If the event names a player, only goals of `side` by that player qualify, else
-    those without a scorer. If it names nobody, every goal of `side` qualifies.
-    Among them, the latest goal not after the event wins, then the latest one.
+    A side only loses as many goals as it has listed beyond its score: the
+    disallowed goal may be missing from the list, and then every listed goal
+    counts. VAR events are matched to the goals they may mean (see
+    `_goals_meant_by`), closest in time first, goals before the event preferred.
     """
-    time_info = var_event.get("time") or {}
-    var_time = (time_info.get("elapsed") or 0, time_info.get("extra") or 0)
+    cancelled: set[int] = set()
+    for side in Side:
+        goals = [i for i, e in enumerate(events) if _is_goal(e) and _goal_side(e, home_id) is side]
+        excess = len(goals) - score.get(side)
+        pairs = sorted(
+            (_time_distance(events[goal], var_event), goal, var)
+            for var, var_event in enumerate(events)
+            if _takes_goal_back(var_event) and _side(var_event, home_id) is side
+            for goal in _goals_meant_by(var_event, goals, events)
+        )
+        matched: set[int] = set()
+        for _, goal, var in pairs:
+            if len(matched) >= excess:
+                break
+            if goal not in cancelled and var not in matched:
+                cancelled.add(goal)
+                matched.add(var)
+    return frozenset(cancelled)
+
+
+def _goals_meant_by(
+    var_event: dict[str, Any], goals: list[int], events: list[dict[str, Any]]
+) -> list[int]:
+    """The goals a VAR event may take back.
+
+    If it names a player: the goals by that player, else those without a scorer.
+    If it names nobody: all.
+    """
     player = _var_player(var_event)
-    of_side = [i for i in range(len(goals) - 1, -1, -1) if goals[i][0] is side]
     if player is None:
-        candidates = of_side
-    else:
-        candidates = [i for i in of_side if goals[i][3] == player] or [
-            i for i in of_side if goals[i][3] is None
-        ]
-    earlier = [i for i in candidates if (goals[i][1], goals[i][2] or 0) <= var_time]
-    return next(iter(earlier or candidates), None)
+        return goals
+    scorers = {goal: _name(events[goal].get("player")) for goal in goals}
+    return [goal for goal in goals if scorers[goal] == player] or [
+        goal for goal in goals if scorers[goal] is None
+    ]
+
+
+def _time_distance(goal: dict[str, Any], var_event: dict[str, Any]) -> tuple[bool, int]:
+    """Sort key: (goal is later than the VAR event, minutes between them)."""
+    goal_minute, goal_added = _event_time(goal)
+    var_minute, var_added = _event_time(var_event)
+    goal_time, var_time = (goal_minute, goal_added or 0), (var_minute, var_added or 0)
+    return goal_time > var_time, abs(sum(var_time) - sum(goal_time))
 
 
 def _name(raw: object) -> str | None:
@@ -416,59 +478,56 @@ def _var_player(var_event: dict[str, Any]) -> str | None:
     return player if player and player.lower() != "var" else None
 
 
-def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEvent, ...]:
+def map_timeline(
+    events: list[dict[str, Any]], home_id: int, score: Score
+) -> tuple[TimelineEvent, ...]:
     """All events of a fixture as a chronological timeline.
 
     Mapping of API-Football `type` / `detail`:
 
     * Goal / Normal Goal, Penalty, Own Goal, Missed Penalty. Own goals are
       credited to the other team, like the score (see `_goals`).
+    * Goal with the comment "Penalty Shootout": a scored or missed shootout kick.
     * Card / Yellow Card, Second Yellow card, Red Card.
     * subst: `player` is the player coming off, `assist` the one coming on
       (API-Football's convention; verify with real responses).
-    * Var: kept with its detail; "Goal cancelled" and "Goal Disallowed" also mark
-      the goal they take back as cancelled.
+    * Var: kept with its detail; goals it takes back are marked as cancelled
+      (see `_cancelled_goals`).
 
     Unknown types are skipped. Missing names stay None.
     """
+    cancelled = _cancelled_goals(events, home_id, score)
     timeline: list[TimelineEvent] = []
-    for event in events:
-        event_type = (event.get("type") or "").strip().lower()
-        detail_raw = (event.get("detail") or "").strip()
-        detail = detail_raw.lower()
+    for index, event in enumerate(events):
+        event_type = _event_type(event)
+        detail = _event_detail(event)
         side = _side(event, home_id)
-        time_info = event.get("time") or {}
-        minute = time_info.get("elapsed")
-        minute = minute if isinstance(minute, int) else 0
-        added = time_info.get("extra")
-        added = added if isinstance(added, int) and added > 0 else None
+        minute, added = _event_time(event)
         player = _name(event.get("player"))
         assist = _name(event.get("assist"))
         entry: TimelineEvent | None = None
         if event_type == "goal":
-            if "missed" in detail:
-                entry = TimelineEvent(
-                    kind=TimelineKind.MISSED_PENALTY,
-                    side=side,
-                    minute=minute,
-                    added_time=added,
-                    player=player,
-                )
+            missed = "missed" in detail
+            if _is_shootout_kick(event):
+                kind = TimelineKind.SHOOTOUT_MISSED if missed else TimelineKind.SHOOTOUT_SCORED
+            elif missed:
+                kind = TimelineKind.MISSED_PENALTY
+            elif "own goal" in detail:
+                kind = TimelineKind.OWN_GOAL
+                side = _goal_side(event, home_id)
+            elif "penalty" in detail:
+                kind = TimelineKind.PENALTY_GOAL
             else:
                 kind = TimelineKind.GOAL
-                if "own goal" in detail:
-                    kind = TimelineKind.OWN_GOAL
-                    side = Side.AWAY if side is Side.HOME else Side.HOME
-                elif "penalty" in detail:
-                    kind = TimelineKind.PENALTY_GOAL
-                entry = TimelineEvent(
-                    kind=kind,
-                    side=side,
-                    minute=minute,
-                    added_time=added,
-                    player=player,
-                    assist=assist if kind is TimelineKind.GOAL else None,
-                )
+            entry = TimelineEvent(
+                kind=kind,
+                side=side,
+                minute=minute,
+                added_time=added,
+                player=player,
+                assist=assist if kind is TimelineKind.GOAL else None,
+                cancelled=index in cancelled,
+            )
         elif event_type == "card":
             if "second yellow" in detail:
                 kind = TimelineKind.SECOND_YELLOW
@@ -491,37 +550,19 @@ def map_timeline(events: list[dict[str, Any]], home_id: int) -> tuple[TimelineEv
                 player_off=player,
             )
         elif event_type == "var":
-            if _takes_goal_back(detail):
-                _cancel_goal(timeline, side, event)
             entry = TimelineEvent(
                 kind=TimelineKind.VAR,
                 side=side,
                 minute=minute,
                 added_time=added,
                 player=_var_player(event),
-                detail=detail_raw or None,
+                detail=(event.get("detail") or "").strip() or None,
             )
         if entry is not None:
             timeline.append(entry)
     # Chronological; the provider's order breaks ties (stable sort).
     timeline.sort(key=lambda e: (e.minute, e.added_time or 0))
     return tuple(timeline)
-
-
-_GOAL_KINDS = frozenset({TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL})
-
-
-def _cancel_goal(timeline: list[TimelineEvent], side: Side, var_event: dict[str, Any]) -> None:
-    """Mark the goal a VAR event takes back (same rules as `_goals`)."""
-    open_goals = [i for i, e in enumerate(timeline) if e.kind in _GOAL_KINDS and not e.cancelled]
-    refs: list[GoalRef] = [
-        (timeline[i].side, timeline[i].minute, timeline[i].added_time, timeline[i].player)
-        for i in open_goals
-    ]
-    index = _cancelled_goal_index(refs, side, var_event)
-    if index is not None:
-        target = open_goals[index]
-        timeline[target] = timeline[target].model_copy(update={"cancelled": True})
 
 
 def _red_cards(events: list[dict[str, Any]], home_id: int) -> Score:
