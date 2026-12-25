@@ -1,4 +1,4 @@
-"""In-memory state: the current snapshot, a version counter and the last goals.
+"""In-memory state: the current snapshot, a version counter, the last goals and red cards.
 
 Only one poller writes to the store, and everything runs on one asyncio event
 loop, so no locking is needed. To scale to several server processes, this is
@@ -19,7 +19,8 @@ from backend.ordering import FINISHED_VISIBLE_FOR, build_layout
 
 GOAL_BUFFER_SIZE = 200
 """Goals kept across all leagues. Much larger than what the "Letzte Tore" box shows,
-because browsers filter by league before they cut the list to `RECENT_GOALS_LIMIT`."""
+because browsers filter by league before they cut the list to `RECENT_GOALS_LIMIT`.
+As many red cards are kept next to them."""
 
 
 class MatchStore:
@@ -37,6 +38,8 @@ class MatchStore:
         self.matches: dict[str, Match] = {}
         self.recent_goals: deque[MatchEvent] = deque(maxlen=goal_buffer_size)
         """Newest goal last. Goals taken back stay in, flagged `cancelled`."""
+        self.recent_red_cards: deque[MatchEvent] = deque(maxlen=goal_buffer_size)
+        """Newest red card last. Cards taken back stay in, flagged `cancelled`."""
         self.finished_at: dict[str, datetime] = {}
         """Match id -> when the diff engine saw the final whistle."""
         self.finished_visible_for = finished_visible_for
@@ -69,7 +72,7 @@ class MatchStore:
         self.updated_at = detected_at
         changed_leagues = self._update_leagues(leagues or {})
 
-        events = [self._track_goal(event) for event in diff.events]
+        events = [self._track_red_card(self._track_goal(event)) for event in diff.events]
         self._track_final_whistles(events)
         layout = self.current_layout(detected_at)
         layout_changed = layout != self.layout
@@ -151,6 +154,20 @@ class MatchStore:
         goal = self.recent_goals[index]
         self.recent_goals[index] = goal.model_copy(update={"cancelled": True})
         return event.model_copy(update={"cancels": goal.id})
+
+    def _track_red_card(self, event: MatchEvent) -> MatchEvent:
+        """Keep `recent_red_cards` up to date; a card taken back marks that team's newest one."""
+        cards = self.recent_red_cards
+        if event.type is EventType.RED_CARD:
+            cards.append(event)
+        if event.type is not EventType.RED_CARD_CANCELLED:
+            return event
+        for index in range(len(cards) - 1, -1, -1):
+            card = cards[index]
+            if (card.match_id, card.side, card.cancelled) == (event.match_id, event.side, False):
+                cards[index] = card.model_copy(update={"cancelled": True})
+                return event.model_copy(update={"cancels": card.id})
+        return event
 
 
 def _cancelled_index(

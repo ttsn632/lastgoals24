@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatMinute, initials, matchesFilter, normalize, phaseOf, readableTextColor, statusLabel, teamColor, varDecision } from "../../frontend/js/format.js";
 import { soundSettings } from "../../frontend/js/sound.js";
-import { applyBatch, classifyBatch, filterBlocks, sectionsForTab, shownGoals, stateFromSnapshot, tabCounts, visibleLeagueKeys } from "../../frontend/js/state.js";
+import { countryCode, leagueCode } from "../../frontend/js/codes.js";
+import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, visibleLeagueKeys } from "../../frontend/js/state.js";
 
 const team = (name) => ({ name, code: null });
 const match = (id, league, status, extra = {}) => ({
@@ -34,7 +35,7 @@ function snapshot() {
   };
 }
 
-const goal = (id, extra = {}) => ({ id, type: "goal", match_id: "a", league: "bl1", side: "home", score: { home: 1, away: 0 }, ...extra });
+const goal = (id, extra = {}) => ({ id, type: "goal", match_id: "a", league: "bl1", side: "home", score: { home: 1, away: 0 }, detected_at: "2026-12-25T15:00:00Z", ...extra });
 
 test("minute and status labels", () => {
   assert.equal(formatMinute(45, 2), "45+2'");
@@ -88,10 +89,10 @@ test("the display limit applies after the league filter, VAR reaches the whole b
   const state = stateFromSnapshot({ ...snapshot(), recent_goals_limit: 2, recent_goals: [goal("old", { league: "pl" })] });
   const events = Array.from({ length: 30 }, (_, i) => goal(`x${i}`));
   applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events });
-  assert.deepEqual(shownGoals(state).map((g) => g.id), ["x29", "x28"]);
-  assert.deepEqual(shownGoals(state, new Set(["pl"])).map((g) => g.id), ["old"]);
+  assert.deepEqual(shownEvents(state).map((g) => g.id), ["x29", "x28"]);
+  assert.deepEqual(shownEvents(state, new Set(["pl"])).map((g) => g.id), ["old"]);
   applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [{ type: "goal_cancelled", cancels: "old" }] });
-  assert.equal(shownGoals(state, new Set(["pl"]))[0].cancelled, true);
+  assert.equal(shownEvents(state, new Set(["pl"]))[0].cancelled, true);
 });
 
 test("the goal buffer has the server's size", () => {
@@ -120,20 +121,77 @@ test("unlinked cancellation marks the goal with the same minute and scorer", () 
   assert.deepEqual(state.recentGoals.map((g) => [g.id, !!g.cancelled]), [["b", false], ["a", true]]);
 });
 
-test("filtering merges blocks of the same league that become neighbours", () => {
+test("tabs show one plain list: finished at the bottom of 'all', archived only in 'finished'", () => {
   const state = stateFromSnapshot(snapshot());
-  const blocks = filterBlocks(state.layout.active, state.matches, (m) => m.league === "bl1" || m.id === "a");
-  assert.deepEqual(blocks.map((b) => [b.league, b.matches.map((m) => m.id)]), [["bl1", ["a", "c"]]]);
+  const ids = (tab) => matchesForTab(state, { tab }).map((m) => m.id);
+  assert.deepEqual(ids("all"), ["a", "b", "c", "d"]);
+  assert.deepEqual(ids("live"), ["a", "c"]);
+  assert.deepEqual(ids("upcoming"), ["b"]);
+  assert.deepEqual(ids("finished"), ["d", "e"]);
+  assert.deepEqual(tabCounts(state), { all: 4, live: 2, finished: 2, upcoming: 1 });
 });
 
-test("tabs: finished at the bottom of 'all', archived only in 'finished'", () => {
+test("the server is ahead after a restart or with a higher version", () => {
   const state = stateFromSnapshot(snapshot());
-  const all = sectionsForTab(state, { tab: "all" });
-  assert.deepEqual(all.map((s) => s.key), ["active", "finished"]);
-  assert.equal(all[1].title, "Beendet");
-  const finished = sectionsForTab(state, { tab: "finished" });
-  assert.deepEqual(finished[0].blocks.flatMap((b) => b.matches.map((m) => m.id)), ["d", "e"]);
-  assert.deepEqual(tabCounts(state), { all: 4, live: 2, finished: 2, upcoming: 1 });
+  assert.equal(isBehind(state, { stream: "s1", version: 3 }), false);
+  assert.equal(isBehind(state, { stream: "s1", version: 2 }), false);
+  assert.equal(isBehind(state, { stream: "s1", version: 4 }), true);
+  assert.equal(isBehind(state, { stream: "s2", version: 1 }), true);
+});
+
+test("a reload reports the goals the page has not seen, oldest first", () => {
+  const state = stateFromSnapshot({ ...snapshot(), recent_goals: [goal("g1")] });
+  const later = { ...snapshot(), recent_goals: [goal("g4"), goal("g3", { cancelled: true }), goal("g2"), goal("g1")] };
+  assert.deepEqual(goalsMissed(state, later).map((g) => g.id), ["g2", "g4"]);
+});
+
+test("a goal is highlighted for a minute, unless VAR takes it back", () => {
+  const at = Date.parse("2026-12-25T15:00:00Z");
+  const recent_goals = [
+    goal("g3", { match_id: "c", cancelled: true }),
+    goal("g2", { side: "away", detected_at: new Date(at + 30_000).toISOString() }),
+    goal("g1"),
+  ];
+  const state = stateFromSnapshot({ ...snapshot(), recent_goals });
+  assert.deepEqual([...goalHighlights(state, at + 40_000)], [["a", { away: at + 90_000, home: at + 60_000 }]]);
+  assert.deepEqual([...goalHighlights(state, at + 60_000)], [["a", { away: at + 90_000 }]]);
+  assert.equal(goalHighlights(state, at + 90_000).size, 0);
+});
+
+test("red cards are listed among the goals by time and can be taken back", () => {
+  const red = (id, time) => ({ ...goal(id), type: "red_card", detected_at: `2026-12-25T15:0${time}:00Z` });
+  const state = stateFromSnapshot({ ...snapshot(), recent_goals: [goal("g1")], recent_red_cards: [red("r0", 0)] });
+  const fresh = applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [red("r1", 2), red("r1", 2)] });
+  assert.deepEqual(fresh, []); // no goal alert
+  applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [goal("g2", { detected_at: "2026-12-25T15:03:00Z" }), { type: "red_card_cancelled", cancels: "r1" }] });
+  assert.deepEqual(shownEvents(state).map((e) => [e.id, !!e.cancelled]), [["g2", false], ["r1", true], ["g1", false], ["r0", false]]);
+});
+
+test("league block: country and league codes", () => {
+  const code = (name, country, flag) => {
+    const league = { name, country, flag, top: false };
+    return `${countryCode(league)} ${leagueCode(league)}`;
+  };
+  assert.equal(countryCode({ flag: "de" }), "GER");
+  assert.equal(countryCode({ flag: "en" }), "ENG");
+  assert.equal(countryCode({ flag: "eu" }), "EUR");
+  assert.equal(leagueCode({ top: true, short: "BL1", name: "Bundesliga" }), "BL1");
+  assert.equal(code("Pro League", "Saudi-Arabia", "sa"), "KSA PL");
+  assert.equal(code("Persian Gulf Pro League", "Iran", "ir"), "IRN PGPL");
+  assert.equal(code("Premiership", "Scotland", "gb-sct"), "SCO PRE");
+  assert.equal(code("2. Liga", "Austria", "at"), "AUT L2");
+  assert.equal(code("Division 2", "Saudi-Arabia", "sa"), "KSA D2");
+  assert.equal(code("2nd Division - Group 1", "Denmark", "dk"), "DEN D2");
+  assert.equal(code("Liga II", "Romania", "ro"), "ROU L2");
+  assert.equal(code("Serie C - Girone A", "Italy", "it"), "ITA SC");
+  assert.equal(code("MLS", "USA", "us"), "USA MLS");
+  assert.equal(code("U19 Bundesliga", "Germany", "de"), "GER U19");
+  assert.equal(code("KNVB Beker", "Netherlands", "nl"), "NED CUP");
+  assert.equal(code("Copa do Brasil", "Brazil", "br"), "BRA CUP");
+  assert.equal(code("AFC Champions League", "World", ""), "INT ACL");
+  assert.equal(code("Friendlies Clubs", "World", null), "INT TEST");
+  assert.equal(code("???", "Atlantis", ""), "ATL LIGA");
+  assert.equal(code("Liga de Expansión MX", "Mexico", "mx"), "MEX LEM");
 });
 
 test("unlinked cancellation of a named goal not in the feed leaves other goals alone", () => {
@@ -205,8 +263,7 @@ test("'Nur Top-Ligen' hides every non-top league but keeps the top-league select
   const state = stateFromSnapshot(worldSnapshot());
   const keys = visibleLeagueKeys(state, { topOnly: true, hiddenTop: new Set(["pl"]) });
   assert.deepEqual([...keys], ["bl1"]);
-  const [section] = sectionsForTab(state, { leagues: keys });
-  assert.deepEqual(section.blocks.map((b) => b.league), ["bl1"]);
+  assert.deepEqual(matchesForTab(state, { leagues: keys }).map((m) => m.id), ["a"]);
 });
 
 test("a match of a league the client does not know is still shown unless top only", () => {

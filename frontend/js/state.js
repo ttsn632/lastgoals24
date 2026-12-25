@@ -2,13 +2,13 @@
 //
 // The server decides the order of the match list (see backend/ordering.py) and
 // sends it as `layout`: three sections (active, finished, archived), each a list
-// of league blocks with match ids. The client only filters it.
+// of league blocks with match ids. The client filters it and shows one plain list.
 //
 // Leagues: the fixed top leagues (`top: true`) plus every other competition the
 // data provider reports, created on the fly by the backend. New leagues arrive
 // in a batch's `leagues` before the matches that need them.
 
-import { matchesFilter, phaseOf } from "./format.js";
+import { matchesFilter } from "./format.js";
 
 /** Build a fresh client state from the GET /api/matches response. */
 export function stateFromSnapshot(snapshot) {
@@ -22,6 +22,7 @@ export function stateFromSnapshot(snapshot) {
     recentGoalsLimit: snapshot.recent_goals_limit,
     goalBufferSize: snapshot.goal_buffer_size,
     recentGoals: [...snapshot.recent_goals],
+    recentRedCards: [...(snapshot.recent_red_cards ?? [])],
   };
 }
 
@@ -34,6 +35,39 @@ export function classifyBatch(state, batch) {
   if (batch.version <= state.version) return "ignore";
   if (batch.version === state.version + 1) return "apply";
   return "reload";
+}
+
+/** Does the server (its greeting or a batch) know more than this state? */
+export function isBehind(state, { stream, version }) {
+  return stream !== state.stream || version > state.version;
+}
+
+/**
+ * Goals a full reload brings that this client has not seen yet, oldest first.
+ * They were missed while the page was asleep or arrived together with the reload.
+ */
+export function goalsMissed(state, snapshot) {
+  const known = new Set(state.recentGoals.map((g) => g.id));
+  return snapshot.recent_goals.filter((g) => !g.cancelled && !known.has(g.id)).reverse();
+}
+
+export const GOAL_HIGHLIGHT_MS = 60_000;
+
+/**
+ * Which matches had a goal within the last minute: match id -> { home, away },
+ * each the time the highlight ends (absent when that side did not score).
+ * A goal taken back by VAR does not count.
+ */
+export function goalHighlights(state, now) {
+  const highlights = new Map();
+  for (const goal of state.recentGoals) {
+    const until = Date.parse(goal.detected_at) + GOAL_HIGHLIGHT_MS;
+    if (goal.cancelled || !(until > now)) continue;
+    const sides = highlights.get(goal.match_id) ?? {};
+    sides[goal.side] = Math.max(sides[goal.side] ?? 0, until);
+    highlights.set(goal.match_id, sides);
+  }
+  return highlights;
 }
 
 /** Apply a batch in place. Returns the goal events that are new to this client. */
@@ -58,15 +92,26 @@ export function applyBatch(state, batch) {
         ? state.recentGoals.find((g) => g.id === event.cancels)
         : cancelledGoal(state.recentGoals, event);
       if (target) target.cancelled = true;
+    } else if (event.type === "red_card") {
+      if (!state.recentRedCards.some((c) => c.id === event.id)) state.recentRedCards.unshift(event);
+    } else if (event.type === "red_card_cancelled") {
+      const target = state.recentRedCards.find((c) => c.id === event.cancels);
+      if (target) target.cancelled = true;
     }
   }
+  state.recentRedCards.length = Math.min(state.recentRedCards.length, state.goalBufferSize);
   state.recentGoals.length = Math.min(state.recentGoals.length, state.goalBufferSize);
   return freshGoals;
 }
 
-/** Goals for the "Letzte Tore" box: newest first, league filter first, then the display limit. */
-export function shownGoals(state, leagues = null) {
-  return state.recentGoals.filter((g) => !leagues || leagues.has(g.league)).slice(0, state.recentGoalsLimit);
+/**
+ * Entries for the "Letzte Tore" box, newest first: goals and red cards. The league
+ * filter comes first, then the display limit. Of the same poll, goals come first.
+ */
+export function shownEvents(state, leagues = null) {
+  const events = [...state.recentGoals, ...state.recentRedCards].filter((e) => !leagues || leagues.has(e.league));
+  // Array.sort is stable, so goals keep the server's order among themselves.
+  return events.sort((a, b) => Date.parse(b.detected_at) - Date.parse(a.detected_at)).slice(0, state.recentGoalsLimit);
 }
 
 /**
@@ -91,55 +136,25 @@ function cancelledGoal(recentGoals, event) {
 }
 
 /**
- * Filter league blocks: keep matches passing `keep`, drop empty blocks and merge
- * blocks of the same league that became neighbours through filtering.
- */
-export function filterBlocks(blocks, matches, keep) {
-  const result = [];
-  for (const block of blocks) {
-    const kept = block.matches.map((id) => matches.get(id)).filter((m) => m && keep(m));
-    if (kept.length === 0) continue;
-    const last = result[result.length - 1];
-    if (last && last.league === block.league) last.matches.push(...kept);
-    else result.push({ league: block.league, matches: kept });
-  }
-  return result;
-}
-
-/**
- * Sections to render for a tab. Each section: { key, title, blocks }.
- * - all: live + upcoming on top, recently finished ("Beendet") at the bottom
- * - live / upcoming: only those from the top section
+ * Matches to list for a tab, top to bottom, as one list without any groups.
+ * - all: live + upcoming, then the recently finished ones
+ * - live / upcoming: only those
  * - finished: everything finished, including matches already gone from "all"
  */
-export function sectionsForTab(state, { tab = "all", query = "", leagues = null } = {}) {
-  const { layout, matches } = state;
-  const base = (m) => matchesFilter(m, { query, leagues });
-  const sections = [];
-  const add = (key, title, blocks, keep) => {
-    const filtered = filterBlocks(blocks, matches, keep);
-    if (filtered.length) sections.push({ key, title, blocks: filtered });
-  };
-  if (tab === "all") {
-    add("active", null, layout.active, base);
-    add("finished", "Beendet", layout.finished, base);
-  } else if (tab === "live" || tab === "upcoming") {
-    add("active", null, layout.active, (m) => base(m) && phaseOf(m) === tab);
-  } else {
-    add("finished", null, [...layout.finished, ...layout.archived], base);
-  }
-  return sections;
+export function matchesForTab(state, { tab = "all", query = "", leagues = null } = {}) {
+  const { active, finished, archived } = state.layout;
+  const blocks = { all: [...active, ...finished], finished: [...finished, ...archived] }[tab] ?? active;
+  const phaseTab = tab === "finished" ? "all" : tab; // the server decides what counts as finished
+  return blocks
+    .flatMap((block) => block.matches)
+    .map((id) => state.matches.get(id))
+    .filter((match) => match && matchesFilter(match, { tab: phaseTab, query, leagues }));
 }
 
 /** Number of matches each tab would show. */
 export function tabCounts(state, { query = "", leagues = null } = {}) {
-  const counts = {};
-  for (const tab of ["all", "live", "finished", "upcoming"]) {
-    counts[tab] = sectionsForTab(state, { tab, query, leagues })
-      .flatMap((s) => s.blocks)
-      .reduce((n, b) => n + b.matches.length, 0);
-  }
-  return counts;
+  const count = (tab) => matchesForTab(state, { tab, query, leagues }).length;
+  return { all: count("all"), live: count("live"), finished: count("finished"), upcoming: count("upcoming") };
 }
 
 // --- League filter --------------------------------------------------------------

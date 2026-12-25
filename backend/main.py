@@ -67,10 +67,12 @@ class MatchesResponse(BaseModel):
     """Display order: sections and league blocks of match ids."""
     recent_goals: list[MatchEvent]
     """The whole goal buffer, all leagues, newest first."""
+    recent_red_cards: list[MatchEvent]
+    """The last red cards, all leagues, newest first; listed among the goals."""
     recent_goals_limit: int
-    """How many goals the "Letzte Tore" box shows, after the league filter."""
+    """How many entries the "Letzte Tore" box shows, after the league filter."""
     goal_buffer_size: int
-    """How many goals server and client keep."""
+    """How many goals (and as many red cards) server and client keep."""
 
 
 class HealthResponse(BaseModel):
@@ -196,6 +198,7 @@ def create_app(
             matches=sort_matches(store.matches.values(), store.leagues),
             layout=store.layout,
             recent_goals=list(reversed(store.recent_goals)),
+            recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
         )
@@ -219,9 +222,11 @@ def create_app(
         """Server-Sent Events: one `changes` message per poll that changed anything.
 
         Message types: `hello` (current version, sent on connect), `changes`
-        (a `ChangeBatch`, SSE id = `<stream>:<version>`) and `resync` (the client
-        must reload `/api/matches`). Browsers reconnect automatically and send
-        `Last-Event-ID`; missed batches are then replayed.
+        (a `ChangeBatch`, SSE id = `<stream>:<version>`), `resync` (the client
+        must reload `/api/matches`) and `ping` when nothing else was sent for a
+        while. The ping is a real message because browsers hide SSE comments from
+        the page, which uses it to notice dead connections. Browsers reconnect
+        automatically and send `Last-Event-ID`; missed batches are then replayed.
         """
         subscription = broadcaster.subscribe()
         try:
@@ -237,7 +242,12 @@ def create_app(
                 for batch in replay:
                     yield _batch_event(batch)
             while True:
-                item = await subscription.next()
+                try:
+                    async with asyncio.timeout(settings.sse_ping_seconds):
+                        item = await subscription.next()
+                except TimeoutError:
+                    yield ServerSentEvent(event="ping", data={})
+                    continue
                 if item == RESYNC:
                     yield ServerSentEvent(event="resync", data={"stream": store.stream_id})
                     continue

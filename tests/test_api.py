@@ -228,6 +228,26 @@ def test_stream_sends_hello_then_changes(live_server: str) -> None:
     assert [event["type"] for event in batch["events"]] == ["goal"]
 
 
+def test_quiet_stream_sends_pings_between_changes() -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, sse_ping_seconds=0.05, enable_dev_endpoints=True
+    )
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW))
+    with (
+        serve(application) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+        http.stream("GET", "/api/stream") as response,
+    ):
+        lines = response.iter_lines()
+        events = read_events_from(lines, 3)
+        assert [event["event"] for event in events] == ["hello", "ping", "ping"]
+        # A ping has no id, so a reconnecting browser still names the last batch it got.
+        assert "id" not in events[1]
+        assert http.post("/api/dev/goal").status_code == 200
+        kinds = {event["event"] for event in read_events_from(lines, 20)}
+    assert kinds == {"ping", "changes"}
+
+
 def test_stream_sends_a_timeline_only_when_events_changed() -> None:
     card = TimelineEvent(kind=TimelineKind.YELLOW_CARD, side=Side.HOME, minute=20)
 

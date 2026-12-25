@@ -16,6 +16,7 @@ const timeline = new Promise((resolve) => {
   releaseTimeline = () => resolve([{ kind: "yellow_card", side: "home", minute: 20, player: "Gelb" }]);
 });
 
+let server = {}; // what a later GET /api/matches answers differently
 const page = await startApp((path) => {
   if (path === "/api/matches/done/timeline") return timeline;
   if (path === "/api/matches/bare/timeline") return [];
@@ -37,7 +38,8 @@ const page = await startApp((path) => {
       finished: [{ league: "bl1", matches: ["done", "bare", "cup"] }],
       archived: [],
     },
-    recent_goals: [], recent_goals_limit: 10, goal_buffer_size: 200,
+    recent_goals: [], recent_red_cards: [], recent_goals_limit: 10, goal_buffer_size: 200,
+    ...server,
   };
 });
 const { $ } = page;
@@ -71,12 +73,109 @@ test("the speaker button mutes goal sounds, shows it and remembers it", async ()
   assert.ok(page.tonesPlayed() > preview);
 });
 
-test("a focused score keeps the focus when the list is rebuilt", () => {
-  const before = scoreButton("live");
-  before.focus();
+const row = (id) => $("ticker").querySelector(`[data-id="${id}"]`);
+const rowIds = () => $("ticker").children.map((node) => node.getAttribute("data-id"));
+const text = (node, name) => node.querySelector(`.${name}`).textContent;
+
+test("the list is one run of match rows, the league stands in each row", () => {
+  assert.deepEqual(rowIds(), ["live", "iran", "done", "bare", "cup"]);
+  assert.ok($("ticker").children.every((node) => node.classList.contains("match")));
+  assert.equal(text(row("live"), "m-country"), "X");
+  assert.equal(text(row("done"), "m-minute"), "Ende");
+  assert.equal($("ticker-empty").hidden, true);
+});
+
+test("an update keeps every row and writes only what changed", () => {
+  const nodes = [...$("ticker").children];
+  const crest = row("live").querySelector(".crest");
+  const inserted = $("ticker").insertions;
+  scoreButton("live").focus();
   send();
-  assert.notEqual(scoreButton("live"), before);
+  assert.deepEqual($("ticker").children, nodes);
+  assert.equal($("ticker").insertions, inserted);
+  assert.equal(row("live").querySelector(".crest"), crest);
+  assert.equal(text(row("live"), "m-minute"), `${12 + version}'`);
   assert.equal(document.activeElement, scoreButton("live"));
+});
+
+test("a new order moves rows and keeps the focus, matches come and go", () => {
+  const [live, iran] = [row("live"), row("iran")];
+  const layout = (active) => ({ active: [{ league: "bl1", matches: active }], finished: [{ league: "bl1", matches: ["done", "bare", "cup"] }], archived: [] });
+  scoreButton("live").focus();
+  const change = (extra) => page.send({ stream: "s", version: (version += 1), matches: [], removed: [], events: [], ...extra });
+  change({ matches: [match("new", "bl1", "scheduled")], layout: layout(["iran", "new", "live"]) });
+  assert.deepEqual(rowIds(), ["iran", "new", "live", "done", "bare", "cup"]);
+  assert.equal(row("live"), live);
+  assert.equal(row("iran"), iran);
+  assert.equal(document.activeElement, scoreButton("live"));
+  change({ removed: ["new"], layout: layout(["live", "iran"]) });
+  assert.deepEqual(rowIds(), ["live", "iran", "done", "bare", "cup"]);
+  assert.equal(row("live"), live);
+});
+
+test("a goal rolls in, marks score and scorer for a minute, then the mark goes", () => {
+  const node = row("live");
+  const scored = (home, events) => page.send({ stream: "s", version: (version += 1), matches: [{ ...match("live", "bl1", "first_half"), score: { home, away: 0 } }], removed: [], events });
+  scored(1, [goal("roll")]);
+  assert.equal(row("live"), node);
+  assert.ok(node.classList.contains("goal-fresh"));
+  assert.ok(node.querySelector(".score").classList.contains("pop"));
+  assert.deepEqual(node.querySelectorAll(".digit").map((d) => [d.textContent, d.classList.contains("roll"), d.getAttribute("data-old")]), [["1", true, "0"], ["0", false, null]]);
+  assert.deepEqual(node.querySelectorAll(".scorer").map((n) => n.textContent), ["live Heim"]);
+
+  // The motion happens once; the colour stays with the next update.
+  for (const listener of node.querySelector(".score").listeners.animationend) listener({ animationName: "score-pop" });
+  scored(1, []);
+  assert.equal(node.querySelector(".roll"), null);
+  assert.ok(node.classList.contains("goal-fresh"));
+
+  const end = page.timers.filter((t) => t.delay > 50_000 && t.delay < 70_000).at(-1);
+  const { now } = Date;
+  Date.now = () => now() + 61_000;
+  try {
+    end.callback();
+  } finally {
+    Date.now = now;
+  }
+  assert.ok(!node.classList.contains("goal-fresh"));
+  assert.equal(node.querySelector(".scorer"), null);
+});
+
+test("a red card joins 'Letzte Tore' without a sound; known lines stay", () => {
+  const before = [...$("goals-list").children];
+  const tones = page.tonesPlayed();
+  send([{ ...goal("red"), type: "red_card", side: "away" }]);
+  const lines = $("goals-list").children;
+  assert.equal(page.tonesPlayed(), tones);
+  assert.equal(lines.length, before.length + 1);
+  const line = lines.find((node) => node.querySelector(".tl-red_card"));
+  assert.equal(line.querySelector(".g-by").textContent, "B");
+  assert.ok(before.every((node) => lines.includes(node)));
+});
+
+test("coming back to the tab merges the current state without a reload", async () => {
+  const nodes = [...$("ticker").children];
+  const { now } = Date;
+  Date.now = () => now() + 20_000;
+  server = { version: version + 5, generated_at: new Date(Date.now()).toISOString(), recent_goals: [{ ...goal("missed"), match_id: "iran", side: "away", detected_at: new Date(Date.now()).toISOString() }] };
+  version += 5;
+  const [requests, tones] = [page.requests.length, page.tonesPlayed()];
+  try {
+    document.hidden = true;
+    document.fire("visibilitychange");
+    document.hidden = false;
+    document.fire("visibilitychange");
+    window.fire("focus");
+    await settle();
+  } finally {
+    Date.now = now;
+  }
+  assert.equal(page.requests.length, requests + 1);
+  assert.deepEqual($("ticker").children, nodes);
+  assert.equal(text(row("live"), "m-minute"), "12'");
+  assert.ok(row("iran").classList.contains("goal-fresh"));
+  assert.ok(page.tonesPlayed() > tones);
+  page.requests.length = 1;
 });
 
 test("closing the match detail returns the focus to its score", async () => {

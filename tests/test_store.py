@@ -247,3 +247,19 @@ def test_league_logo_arriving_later_is_sent_again() -> None:
     assert [(league.key, league.logo) for league in batch.leagues] == [
         ("bl1", "https://media.api-sports.io/football/leagues/78.png")
     ]
+
+
+def test_red_cards_are_kept_and_a_cancellation_marks_the_newest() -> None:
+    store = MatchStore()
+    store.apply([make_match()], NOW)
+    store.apply([make_match(red_cards=Score(home=1))], NOW)
+    store.apply([make_match(red_cards=Score(home=2, away=1))], NOW)
+    assert not store.recent_goals
+    batch = store.apply([make_match(red_cards=Score(home=1, away=1))], NOW)
+    assert batch is not None
+    assert [(c.side, c.cancelled) for c in store.recent_red_cards] == [
+        (Side.HOME, False),
+        (Side.HOME, True),
+        (Side.AWAY, False),
+    ]
+    assert batch.events[0].cancels == store.recent_red_cards[1].id

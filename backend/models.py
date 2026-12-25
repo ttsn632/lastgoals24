@@ -218,6 +218,7 @@ class EventType(StrEnum):
     GOAL = "goal"
     GOAL_CANCELLED = "goal_cancelled"
     RED_CARD = "red_card"
+    RED_CARD_CANCELLED = "red_card_cancelled"
     KICKOFF = "kickoff"
     HALF_TIME = "half_time"
     SECOND_HALF = "second_half"
@@ -243,9 +244,9 @@ class MatchEvent(Frozen):
     goal_kind: GoalKind | None = None
     detected_at: datetime
     cancels: str | None = None
-    """For `goal_cancelled`: id of the goal event that was taken back, if known."""
+    """For `goal_cancelled` and `red_card_cancelled`: id of the event taken back, if known."""
     cancelled: bool = False
-    """For `goal`: set later by the store when the goal was taken back (VAR)."""
+    """For `goal` and `red_card`: set later by the store when it was taken back (VAR)."""
 
 
 class LeagueBlock(Frozen):

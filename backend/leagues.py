@@ -29,6 +29,8 @@ class League(BaseModel):
     key: str
     name: str
     short: str
+    """Code of a top league, shown in the league block of each match row ("BL1").
+    For dynamic leagues the frontend makes one from the name."""
     country: str
     """Country name shown next to the league; "Europa" for UEFA competitions.
     For dynamic leagues this is the provider's (English) country name."""
@@ -37,7 +39,7 @@ class League(BaseModel):
     fr, eu); for dynamic leagues the lower-case country code from the provider
     (e.g. "ir"), or "" when there is none (international competitions)."""
     color: str
-    """Header bar colour (hex) in the ticker and accent in the Last Goals box."""
+    """Colour (hex) of the league block at the left of each match row."""
     api_football_id: int | None = None
     sort_order: int = 0
     """Priority among the top leagues (1 = first). 0 for dynamic leagues."""
@@ -54,7 +56,7 @@ TOP_LEAGUES: tuple[League, ...] = (
         key="bl1",
         color="#c8102e",
         name="Bundesliga",
-        short="BL",
+        short="BL1",
         country="Deutschland",
         flag="de",
         api_football_id=78,

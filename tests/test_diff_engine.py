@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from backend.diff_engine import diff_match, diff_snapshots
 from backend.models import EventType, Goal, GoalKind, MatchStatus, Score, Side
 from tests.conftest import NOW, make_match
@@ -159,6 +161,16 @@ def test_red_card() -> None:
     assert event.type is EventType.RED_CARD
     assert event.side is Side.AWAY
     assert event.minute == 71
+
+
+def test_red_card_taken_back_and_given_again() -> None:
+    clear, sent_off = make_match(), make_match(red_cards=Score(home=1))
+    first = diff_match(clear, sent_off, NOW)[0]
+    [event] = diff_match(sent_off, clear, NOW)
+    assert (event.type, event.side) == (EventType.RED_CARD_CANCELLED, Side.HOME)
+    again = diff_match(clear, sent_off, NOW + timedelta(minutes=2))[0]
+    assert again.type is EventType.RED_CARD
+    assert again.id != first.id
 
 
 def test_second_red_card_has_its_own_id() -> None:

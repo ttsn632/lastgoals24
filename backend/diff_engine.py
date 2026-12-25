@@ -126,8 +126,24 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
             ),
         )
 
-    # 3. Red cards. Our match model only counts them, so there is no player name.
+    # 3. Red cards, given or taken back. Our match model only counts them, so there
+    #    is no player name.
+    detected = _milliseconds(detected_at)
     for side in Side:
+        for number in range(old.red_cards.get(side), new.red_cards.get(side), -1):
+            add(
+                _KICKOFF_KEY,
+                _event(
+                    EventType.RED_CARD_CANCELLED,
+                    new,
+                    detected_at,
+                    side=side,
+                    score=new.score,
+                    minute=new.minute,
+                    added_time=new.added_time,
+                    id_suffix=f"{side.value}:{number}@{detected}",
+                ),
+            )
         for number in range(old.red_cards.get(side) + 1, new.red_cards.get(side) + 1):
             add(
                 (new.minute or 0, new.added_time or 0),
@@ -139,7 +155,7 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
                     score=new.score,
                     minute=new.minute,
                     added_time=new.added_time,
-                    id_suffix=f"{side.value}:{number}",
+                    id_suffix=f"{side.value}:{number}@{detected}",
                 ),
             )
 
@@ -279,6 +295,11 @@ def _default_id_suffix(
 ) -> str:
     if event_type in (EventType.GOAL, EventType.GOAL_CANCELLED):
         side_part = side.value if side else "-"
-        detected = int(detected_at.timestamp() * 1000)
+        detected = _milliseconds(detected_at)
         return f"{side_part}:{score.home}-{score.away}:{minute or 0}+{added_time or 0}@{detected}"
     return "status"
+
+
+def _milliseconds(moment: datetime) -> int:
+    """Part of an id, so the same goal or card given again gets a new one."""
+    return int(moment.timestamp() * 1000)
