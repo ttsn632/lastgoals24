@@ -10,14 +10,16 @@ from io import BytesIO
 
 import pi_heif
 from PIL import Image, ImageOps
+from PIL.JpegImagePlugin import JpegImageFile
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_EDGE = 2000
 """Small print stays readable; larger images only cost more."""
 MAX_PIXELS = 25_000_000
-"""For PNG and HEIC, which are decoded at full size (25 MP = 75 MB)."""
+"""For images that are held in memory at full size while decoding (25 MP = 75 MB)."""
 MAX_JPEG_PIXELS = 220_000_000
-"""JPEG is decoded at a reduced size right away, so even 200 MP phones are fine."""
+"""For JPEGs with a single scan, as cameras write them. They are decoded at a reduced size
+right away, so even 200 MP phones are fine."""
 
 Image.MAX_IMAGE_PIXELS = MAX_JPEG_PIXELS  # Pillow's own guard would refuse those
 pi_heif.register_heif_opener()
@@ -35,8 +37,9 @@ def prepare_photo(data: bytes) -> bytes:
     """
     try:
         with Image.open(BytesIO(data), formats=("JPEG", "PNG", "HEIF")) as image:
-            is_jpeg = image.format in ("JPEG", "MPO")
-            if image.width * image.height > (MAX_JPEG_PIXELS if is_jpeg else MAX_PIXELS):
+            is_jpeg = isinstance(image, JpegImageFile)
+            limit = MAX_JPEG_PIXELS if is_jpeg and _has_single_scan(data) else MAX_PIXELS
+            if image.width * image.height > limit:
                 raise ImageError("Das Bild hat zu viele Pixel. Bitte nimm ein kleineres.")
             if is_jpeg:
                 image.draft("RGB", (MAX_EDGE, MAX_EDGE))
@@ -56,3 +59,17 @@ def prepare_photo(data: bytes) -> bytes:
             "Das Bild konnte nicht gelesen werden. Erlaubt sind JPEG, PNG und HEIC."
         ) from error
     return result.getvalue()
+
+
+def _has_single_scan(data: bytes) -> bool:
+    """True if a JPEG needs little memory to decode, whatever its size.
+
+    Progressive ones, and those with a scan per colour, are decoded in several passes, for
+    which the decoder keeps the whole image at full size.
+    """
+    with JpegImageFile(BytesIO(data)) as jpeg:
+        assert jpeg.fp is not None  # read up to the end of the first scan header
+        length = 6 + 2 * jpeg.layers
+        header = b"\xff\xda" + length.to_bytes(2) + bytes([jpeg.layers])
+        interleaved = data.startswith(header, max(0, jpeg.fp.tell() - length - 2))
+        return interleaved and "progressive" not in jpeg.info

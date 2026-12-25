@@ -286,7 +286,10 @@ class Database:
         return cursor.rowcount > 0
 
     def set_tip_fixture(self, user_id: int, tip_id: int, fixture_id: str) -> bool:
-        return self._update_tip(user_id, tip_id, "fixture_id", fixture_id)
+        with self._transaction():
+            found = self._update_tip(user_id, tip_id, "fixture_id", fixture_id)
+            self._drop_unused_fixtures()
+        return found
 
     def set_tip_result(self, user_id: int, tip_id: int, result: str | None) -> bool:
         return self._update_tip(user_id, tip_id, "result", result)

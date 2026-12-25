@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import struct
 from io import BytesIO
 from pathlib import Path
 
@@ -35,6 +36,36 @@ def test_large_photos_are_turned_upright_shrunk_and_stripped() -> None:
     assert image.size == (1500, MAX_EDGE)
     assert not image.getexif()
     assert b"SecretPhone" not in prepare_photo(data)
+
+
+def with_a_scan_per_colour(size: tuple[int, int]) -> bytes:
+    """A baseline JPEG that stores its three colours one after the other."""
+    grey = encode(Image.new("L", size, 200), "JPEG")
+    frame, scan = grey.index(b"\xff\xc0"), grey.index(b"\xff\xda")
+    after_frame = frame + 2 + int.from_bytes(grey[frame + 2 : frame + 4])
+    colours = b"".join(bytes([number, 0x11, 0]) for number in (1, 2, 3))
+    new_frame = b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, size[1], size[0], 3) + colours
+    pixels = grey[scan + 10 : -2]
+    scans = b"".join(
+        b"\xff\xda" + struct.pack(">HBBBBBB", 8, 1, number, 0, 0, 63, 0) + pixels
+        for number in (1, 2, 3)
+    )
+    return grey[:frame] + new_frame + grey[after_frame:scan] + scans + b"\xff\xd9"
+
+
+def test_only_jpegs_with_a_single_scan_may_have_many_pixels() -> None:
+    """All others are held in memory at full size while decoding."""
+    large = Image.new("L", (6000, 5000))
+    assert result(encode(large, "JPEG")).size == (MAX_EDGE, 1667)
+    colour = Image.new("RGB", (6000, 5000))
+    assert result(encode(colour, "JPEG")).size == (MAX_EDGE, 1667)
+    second = Image.new("RGB", (60, 50))
+    assert result(encode(colour, "MPO", save_all=True, append_images=[second])).width == MAX_EDGE
+    for data in (encode(large, "JPEG", progressive=True), with_a_scan_per_colour((6000, 5000))):
+        with pytest.raises(ImageError, match="zu viele Pixel"):
+            prepare_photo(data)
+    assert result(encode(Image.new("L", (600, 500)), "JPEG", progressive=True)).size == (600, 500)
+    assert result(with_a_scan_per_colour((600, 500))).size == (600, 500)
 
 
 def test_iphone_photos_become_jpeg() -> None:

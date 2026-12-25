@@ -205,8 +205,12 @@ class Fixtures:
         return self._database.fixtures(ids - live.keys()) | live
 
     async def follow(self, matches: Iterable[Match]) -> None:
-        """Start keeping the state of matches that were just assigned to tips."""
-        self._database.save_fixtures(matches)
+        """Start keeping the state of matches that were just assigned to tips.
+
+        `matches` may come from a cached day, so a state that is already known wins.
+        """
+        found = {match.id: match for match in matches}
+        self._database.save_fixtures((found | self.states(found)).values())
         await self.sync()
 
     async def sync(self) -> None:

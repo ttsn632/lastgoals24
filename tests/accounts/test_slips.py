@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -214,6 +214,42 @@ async def test_saving_confirmed_matches_needs_no_request(
         change = {"fixture_id": "d0", "kickoff": kickoffs[0].isoformat()}
         changed = await http.patch(f"/api/tips/{view['tips'][0]['id']}", json=change)
         assert changed.status_code == 204
+
+
+async def test_filing_a_slip_never_brings_back_an_older_state(site: Site) -> None:
+    """The day was cached while the match was running; its result is known since."""
+    site.clock.now = datetime(2026, 12, 25, 23, 10, tzinfo=UTC)  # 00:10 in Berlin
+    kickoff = datetime(2026, 12, 25, 21, 30, tzinfo=UTC)
+    site.provider.days[date(2026, 12, 25)] = [
+        game("m1", "Arsenal", "Chelsea", (1, 0), kickoff=kickoff)
+    ]
+    site.provider.results = [
+        game("m1", "Arsenal", "Chelsea", (1, 2), kickoff=kickoff, status=MatchStatus.FINISHED)
+    ]
+    body = slip(tip("Arsenal", "Chelsea", kickoff=kickoff.isoformat()))
+    async with site.user() as first, site.user("b@example.com") as second:
+        assert (await first.post("/api/slips", json=body)).json()["status"] == "lost"
+        site.clock.advance(hours=5)
+        assert (await second.post("/api/slips", json=body)).json()["status"] == "lost"
+        [view] = (await first.get("/api/slips")).json()
+        assert view["status"] == "lost"
+        assert view["tips"][0]["fixture"]["score"] == {"home": 1, "away": 2}
+
+
+async def test_a_match_no_tip_is_on_any_more_is_forgotten(site: Site) -> None:
+    """Its stored state is not kept up to date, so it must not win later on."""
+    await site.poll(
+        game("m1", "Arsenal", "Chelsea", (1, 0)), game("m2", "Liverpool", "Everton", (1, 0))
+    )
+    async with site.user() as http:
+        view = (await http.post("/api/slips", json=slip(tip("Arsenal", "Chelsea")))).json()
+        change = {"fixture_id": "m2", "kickoff": KICKOFF.isoformat()}
+        changed = await http.patch(f"/api/tips/{view['tips'][0]['id']}", json=change)
+        assert changed.status_code == 204
+        [view] = (await http.get("/api/slips")).json()
+        assert view["tips"][0]["fixture"]["id"] == "m2"
+        await site.poll()
+        assert set(site.accounts.fixtures.states(["m1", "m2"])) == {"m2"}
 
 
 async def test_looking_up_results_is_limited_too(site: Site) -> None:
