@@ -74,6 +74,27 @@ def test_score_rising_before_goal_details_does_not_reuse_an_old_goal() -> None:
     assert event.score == Score(home=2)
 
 
+def test_goal_details_ahead_of_the_score_are_used_by_position() -> None:
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    goal_c = Goal(side=Side.HOME, minute=33, scorer="C")
+    old = make_match(minute=33, score=Score(home=1), goals=(goal_a, goal_c))
+    new = make_match(minute=34, score=Score(home=2), goals=(goal_a, goal_c))
+    [event] = diff_match(old, new, NOW)
+    assert (event.minute, event.player) == (33, "C")
+    assert event.score == Score(home=2)
+
+
+def test_revised_earlier_goal_is_not_taken_as_the_new_goal() -> None:
+    old = make_match(minute=34, score=Score(home=1), goals=(Goal(side=Side.HOME, minute=20),))
+    new = make_match(
+        minute=35,
+        score=Score(home=2),
+        goals=(Goal(side=Side.HOME, minute=20, scorer="Mueller"),),
+    )
+    [event] = diff_match(old, new, NOW)
+    assert (event.minute, event.player) == (35, None)
+
+
 def test_several_goals_in_one_poll_are_ordered_with_running_score() -> None:
     old = make_match(minute=10)
     new = make_match(

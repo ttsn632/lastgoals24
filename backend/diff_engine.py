@@ -164,14 +164,15 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
 def _new_goals(old: Match, new: Match, side: Side) -> list[Goal]:
     """Return the goals `side` scored between `old` and `new`.
 
-    Uses the provider's goal details that are new compared with `old`; goals the
-    details do not cover yet become anonymous goals at the current match minute.
+    The provider's goal list of a side is chronological, so its i-th entry is the
+    side's i-th counted goal. Goals the list does not cover yet become anonymous
+    goals at the current match minute.
     """
-    count = new.score.get(side) - old.score.get(side)
-    if count <= 0:
+    before, after = old.score.get(side), new.score.get(side)
+    if after <= before:
         return []
-    detailed = _goals_missing_from(new.goals, old.goals, side)[-count:]
-    return detailed + _anonymous_goals(new, side, count - len(detailed))
+    detailed = [goal for goal in new.goals if goal.side is side][before:after]
+    return detailed + _anonymous_goals(new, side, after - before - len(detailed))
 
 
 def _removed_goals(old: Match, new: Match, side: Side) -> list[Goal]:
