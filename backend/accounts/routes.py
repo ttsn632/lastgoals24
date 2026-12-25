@@ -133,7 +133,7 @@ def utc_now() -> datetime:
 
 
 class Accounts:
-    """All parts of version 2, created once per app."""
+    """All parts of the API for the app, created once per server."""
 
     def __init__(
         self,
