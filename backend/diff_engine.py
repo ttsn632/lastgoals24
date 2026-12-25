@@ -164,22 +164,14 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
 def _new_goals(old: Match, new: Match, side: Side) -> list[Goal]:
     """Return the goals `side` scored between `old` and `new`.
 
-    Uses the provider's goal details when they line up with the score; otherwise
-    falls back to anonymous goals at the current match minute.
+    Uses the provider's goal details that are new compared with `old`; goals the
+    details do not cover yet become anonymous goals at the current match minute.
     """
-    before, after = old.score.get(side), new.score.get(side)
-    count = after - before
+    count = new.score.get(side) - old.score.get(side)
     if count <= 0:
         return []
-    detailed = [goal for goal in new.goals if goal.side is side]
-    if len(detailed) == after:
-        return detailed[before:after]
-    if len(detailed) >= count:
-        return detailed[-count:]
-    fallback_minute = new.minute or 0
-    return [
-        Goal(side=side, minute=fallback_minute, added_time=new.added_time) for _ in range(count)
-    ]
+    detailed = _goals_missing_from(new.goals, old.goals, side)[-count:]
+    return detailed + _anonymous_goals(new, side, count - len(detailed))
 
 
 def _removed_goals(old: Match, new: Match, side: Side) -> list[Goal]:
@@ -191,17 +183,27 @@ def _removed_goals(old: Match, new: Match, side: Side) -> list[Goal]:
     count = old.score.get(side) - new.score.get(side)
     if count <= 0:
         return []
-    remaining = [goal for goal in new.goals if goal.side is side]
-    removed: list[Goal] = []
-    for goal in (goal for goal in old.goals if goal.side is side):
+    removed = _goals_missing_from(old.goals, new.goals, side)
+    if len(removed) == count:
+        return removed
+    return _anonymous_goals(new, side, count)
+
+
+def _goals_missing_from(goals: tuple[Goal, ...], other: tuple[Goal, ...], side: Side) -> list[Goal]:
+    """Goals of `side` in `goals` that `other` does not have (multiset difference, in order)."""
+    remaining = [goal for goal in other if goal.side is side]
+    missing: list[Goal] = []
+    for goal in (goal for goal in goals if goal.side is side):
         if goal in remaining:
             remaining.remove(goal)
         else:
-            removed.append(goal)
-    if len(removed) == count:
-        return removed
+            missing.append(goal)
+    return missing
+
+
+def _anonymous_goals(match: Match, side: Side, count: int) -> list[Goal]:
     return [
-        Goal(side=side, minute=new.minute or 0, added_time=new.added_time) for _ in range(count)
+        Goal(side=side, minute=match.minute or 0, added_time=match.added_time) for _ in range(count)
     ]
 
 

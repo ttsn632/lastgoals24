@@ -64,6 +64,16 @@ def test_new_goal_without_details_uses_current_minute() -> None:
     assert event.player is None
 
 
+def test_score_rising_before_goal_details_does_not_reuse_an_old_goal() -> None:
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    old = make_match(minute=34, score=Score(home=1), goals=(goal_a,))
+    new = make_match(minute=35, score=Score(home=2), goals=(goal_a,))
+    [event] = diff_match(old, new, NOW)
+    assert event.type is EventType.GOAL
+    assert (event.minute, event.player) == (35, None)
+    assert event.score == Score(home=2)
+
+
 def test_several_goals_in_one_poll_are_ordered_with_running_score() -> None:
     old = make_match(minute=10)
     new = make_match(
