@@ -128,64 +128,62 @@ class MatchStore:
                 del self.finished_at[match_id]
 
     def _track_goal(self, event: MatchEvent) -> MatchEvent:
-        """Keep `recent_goals` up to date and link cancellations to their goal.
-
-        Among the open goals of that match and team, newest first, a cancellation
-        marks: 1) the goal with the same minute and scorer, 2) else the goal with
-        the same scorer, 3) else the newest goal without a scorer, 4) else, only
-        if the cancellation has no scorer itself, the newest open goal. If every
-        open goal is a different named goal, the feed is left alone.
-        """
+        """Keep `recent_goals` up to date and link cancellations to their goal."""
         if event.type is EventType.GOAL:
             self.recent_goals.append(event)
-            return event
-        if event.type is not EventType.GOAL_CANCELLED:
-            return event
-        open_goals = [
-            index
-            for index in range(len(self.recent_goals) - 1, -1, -1)
-            if self.recent_goals[index].match_id == event.match_id
-            and self.recent_goals[index].side is event.side
-            and not self.recent_goals[index].cancelled
-        ]
-        index = _cancelled_index(self.recent_goals, open_goals, event)
-        if index is None:
-            return event
-        goal = self.recent_goals[index]
-        self.recent_goals[index] = goal.model_copy(update={"cancelled": True})
-        return event.model_copy(update={"cancels": goal.id})
+        if event.type is EventType.GOAL_CANCELLED:
+            return _take_back(self.recent_goals, event)
+        return event
 
     def _track_red_card(self, event: MatchEvent) -> MatchEvent:
-        """Keep `recent_red_cards` up to date; a card taken back marks that team's newest one."""
-        cards = self.recent_red_cards
+        """Keep `recent_red_cards` up to date and link cancellations to their card."""
         if event.type is EventType.RED_CARD:
-            cards.append(event)
-        if event.type is not EventType.RED_CARD_CANCELLED:
-            return event
-        for index in range(len(cards) - 1, -1, -1):
-            card = cards[index]
-            if (card.match_id, card.side, card.cancelled) == (event.match_id, event.side, False):
-                cards[index] = card.model_copy(update={"cancelled": True})
-                return event.model_copy(update={"cancels": card.id})
+            self.recent_red_cards.append(event)
+        if event.type is EventType.RED_CARD_CANCELLED:
+            return _take_back(self.recent_red_cards, event)
         return event
 
 
+def _take_back(feed: deque[MatchEvent], event: MatchEvent) -> MatchEvent:
+    """Flag the goal or red card in `feed` that `event` cancels and link `event` to it.
+
+    Among the open entries of that match and team, newest first, a cancellation
+    marks: 1) the entry with the same minute and player, 2) else the entry with
+    the same player, 3) else the newest entry without a player, 4) else, only
+    if the cancellation has no player itself, the newest open entry. If every
+    open entry is of a different named player, the feed is left alone.
+    """
+    open_entries = [
+        index
+        for index in range(len(feed) - 1, -1, -1)
+        if feed[index].match_id == event.match_id
+        and feed[index].side is event.side
+        and not feed[index].cancelled
+    ]
+    index = _cancelled_index(feed, open_entries, event)
+    if index is None:
+        return event
+    entry = feed[index]
+    feed[index] = entry.model_copy(update={"cancelled": True})
+    return event.model_copy(update={"cancels": entry.id})
+
+
 def _cancelled_index(
-    goals: Sequence[MatchEvent], open_goals: list[int], cancellation: MatchEvent
+    feed: Sequence[MatchEvent], open_entries: list[int], cancellation: MatchEvent
 ) -> int | None:
-    """Index in `goals` of the goal `cancellation` takes back, tried in `open_goals` order."""
+    """Index in `feed` of the entry `cancellation` takes back, tried in `open_entries` order."""
     player = cancellation.player
     rules: list[Callable[[MatchEvent], bool]] = [
-        lambda goal: (
-            (goal.minute, goal.added_time, goal.player)
+        lambda entry: (
+            (entry.minute, entry.added_time, entry.player)
             == (cancellation.minute, cancellation.added_time, player)
         ),
-        lambda goal: player is not None and goal.player == player,
-        lambda goal: goal.player is None,
-        lambda goal: player is None,
+        lambda entry: player is not None and entry.player == player,
+        lambda entry: entry.player is None,
+        lambda entry: player is None,
     ]
     for rule in rules:
-        for index in open_goals:
-            if rule(goals[index]):
+        for index in open_entries:
+            if rule(feed[index]):
                 return index
     return None

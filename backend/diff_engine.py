@@ -34,6 +34,9 @@ _FULL_TIME_KEY = (10_000, 0)
 
 _SENDING_OFF = (TimelineKind.RED_CARD, TimelineKind.SECOND_YELLOW)
 
+type _Card = tuple[int | None, int | None, str | None]
+"""Minute, stoppage time and player of a red card."""
+
 
 @dataclass(frozen=True)
 class DiffResult:
@@ -133,8 +136,10 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
     #    are old news and not reported.
     detected = _milliseconds(detected_at)
     for side in Side:
-        for number in range(old.red_cards.get(side), new.red_cards.get(side), -1):
-            minute, added_time, player = _red_card(old, side, number, clock=new)
+        removed = _red_cards_missing_from(old, new, side, clock=new)
+        for number, (minute, added_time, player) in enumerate(
+            removed, start=new.red_cards.get(side) + 1
+        ):
             add(
                 _KICKOFF_KEY,
                 _event(
@@ -151,8 +156,10 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
             )
         if old.events_missing:
             continue
-        for number in range(old.red_cards.get(side) + 1, new.red_cards.get(side) + 1):
-            minute, added_time, player = _red_card(new, side, number, clock=new)
+        added = _red_cards_missing_from(new, old, side, clock=new)
+        for number, (minute, added_time, player) in enumerate(
+            added, start=old.red_cards.get(side) + 1
+        ):
             add(
                 (minute or 0, added_time or 0),
                 _event(
@@ -233,19 +240,39 @@ def _anonymous_goals(match: Match, side: Side, count: int) -> list[Goal]:
     ]
 
 
-def _red_card(
-    match: Match, side: Side, number: int, *, clock: Match
-) -> tuple[int | None, int | None, str | None]:
-    """Minute, stoppage time and player of the `number`-th red card of `side`.
+def _red_cards_missing_from(match: Match, other: Match, side: Side, *, clock: Match) -> list[_Card]:
+    """The red cards by which `side` has more in `match` than in `other`.
 
-    Taken from the timeline of `match`; a card it does not list has no player and
-    gets the current match minute of `clock`, which is None when that is not running.
+    Cards are told apart by time and player, not by their place in the timeline.
+    One that only had its time or its player corrected counts as the same card.
+    Cards the timeline does not list have no player and get the current match
+    minute of `clock`, which is None when that is not running.
     """
-    cards = [card for card in match.timeline if card.side is side and card.kind in _SENDING_OFF]
-    if number > len(cards):
-        return clock.minute, clock.added_time, None
-    card = cards[number - 1]
-    return card.minute, card.added_time, card.player
+    count = match.red_cards.get(side) - other.red_cards.get(side)
+    if count <= 0:
+        return []
+    missing, unmatched = _red_cards(match, side), []
+    for card in _red_cards(other, side):
+        if card in missing:
+            missing.remove(card)
+        else:
+            unmatched.append(card)
+    missing.sort(key=lambda card: any(_is_corrected(card, before) for before in unmatched))
+    anonymous: _Card = (clock.minute, clock.added_time, None)
+    return missing[:count] + [anonymous] * (count - len(missing))
+
+
+def _red_cards(match: Match, side: Side) -> list[_Card]:
+    return [
+        (entry.minute, entry.added_time, entry.player)
+        for entry in match.timeline
+        if entry.side is side and entry.kind in _SENDING_OFF
+    ]
+
+
+def _is_corrected(card: _Card, before: _Card) -> bool:
+    """True if two different cards share the time or the player."""
+    return card[:2] == before[:2] or (card[2] is not None and card[2] == before[2])
 
 
 def _status_events(old: Match, new: Match) -> list[tuple[EventType, tuple[int, int]]]:

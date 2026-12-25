@@ -9,6 +9,7 @@ from backend.models import (
     EventType,
     Goal,
     LeagueBlock,
+    Match,
     MatchStatus,
     Score,
     Side,
@@ -263,3 +264,60 @@ def test_red_cards_are_kept_and_a_cancellation_marks_the_newest() -> None:
         (Side.AWAY, False),
     ]
     assert batch.events[0].cancels == store.recent_red_cards[1].id
+
+
+def with_red_cards(*cards: tuple[int, str | None]) -> Match:
+    """A running match whose away team got these red cards (minute, player)."""
+    return make_match(
+        minute=70,
+        red_cards=Score(away=len(cards)),
+        timeline=tuple(
+            TimelineEvent(kind=TimelineKind.RED_CARD, side=Side.AWAY, minute=minute, player=player)
+            for minute, player in cards
+        ),
+    )
+
+
+def red_card_feed(*snapshots: Match) -> list[tuple[int | None, str | None, bool]]:
+    """(minute, player, cancelled) of the red cards after these polls, oldest first."""
+    store = MatchStore()
+    for poll, snapshot in enumerate(snapshots):
+        store.apply([snapshot], NOW + timedelta(seconds=15 * poll))
+    ids = [card.id for card in store.recent_red_cards]
+    assert len(set(ids)) == len(ids)
+    return [(card.minute, card.player, card.cancelled) for card in store.recent_red_cards]
+
+
+def test_earlier_red_card_listed_late_is_reported_itself() -> None:
+    feed = red_card_feed(
+        with_red_cards(), with_red_cards((60, "B")), with_red_cards((55, "A"), (60, "B"))
+    )
+    assert feed == [(60, "B", False), (55, "A", False)]
+
+
+def test_the_red_card_taken_back_is_marked_not_the_newest() -> None:
+    both = with_red_cards((55, "A"), (60, "B"))
+    only_b = with_red_cards((60, "B"))
+    seen_together = red_card_feed(with_red_cards(), both, only_b)
+    assert seen_together == [(55, "A", True), (60, "B", False)]
+    a_seen_last = red_card_feed(with_red_cards(), only_b, both, with_red_cards((55, "A")))
+    assert a_seen_last == [(60, "B", True), (55, "A", False)]
+
+
+def test_corrected_red_card_is_not_taken_for_the_new_one() -> None:
+    for known, corrected in (((60, None), (60, "B")), ((60, "B"), (54, "B"))):
+        feed = red_card_feed(
+            with_red_cards(),
+            with_red_cards(known),
+            with_red_cards(*sorted([(55, "A"), corrected])),
+        )
+        assert feed == [(*known, False), (55, "A", False)]
+
+
+def test_red_card_taken_back_that_was_never_reported_marks_no_other() -> None:
+    feed = red_card_feed(
+        with_red_cards((55, "A")),
+        with_red_cards((55, "A"), (60, "B")),
+        with_red_cards((60, "B")),
+    )
+    assert feed == [(60, "B", False)]
