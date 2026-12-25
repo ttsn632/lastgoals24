@@ -28,10 +28,14 @@ export function tipClock(tip) {
   return label ?? (formatMinute(fixture.minute, fixture.added_time) || "live");
 }
 
+/** When a tip's match starts: the time of the assigned match, else what was read or typed; null if unknown. */
+export const tipKickoff = ({ fixture, kickoff }) => fixture?.kickoff ?? kickoff;
+
 /** Kickoff of a tip, or only the day if the slip has no time; "" if neither is known. */
-export function tipWhen({ kickoff, kickoff_date }) {
+export function tipWhen(tip) {
+  const kickoff = tipKickoff(tip);
   if (kickoff) return formatWhen(kickoff);
-  return kickoff_date ? formatDay(new Date(`${kickoff_date}T12:00`)) : "";
+  return tip.kickoff_date ? formatDay(new Date(`${tip.kickoff_date}T12:00`)) : "";
 }
 
 /** "Sa 26.12." */
@@ -127,7 +131,7 @@ export function slipBody(draft) {
     tips: draft.tips.map((tip) => ({
       home: tip.home.trim(),
       away: tip.away.trim(),
-      kickoff: tip.kickoff,
+      kickoff: tipKickoff(tip),
       kickoff_date: tip.kickoff_date,
       market: tip.market,
       selection: tip.selection,

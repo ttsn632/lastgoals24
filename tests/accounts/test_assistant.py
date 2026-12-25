@@ -99,12 +99,23 @@ async def test_a_printed_date_is_searched_before_the_days_around_it(site: Site) 
     async with site.user() as http:
         found = await scan_one(http, site, date="2026-12-29", time=None)
         assert found["fixture"]["id"] == "same"
-        assert found["kickoff"] == "2026-12-29T17:30:00Z"
+        assert (found["kickoff"], found["kickoff_date"]) == (None, "2026-12-29")
+        assert found["fixture"]["kickoff"] == "2026-12-29T17:30:00Z"
         assert site.provider.requests == [printed]
         found = await scan_one(http, site, date="2026-12-31", time=None)
         assert found["fixture"]["id"] == "next"
         found = await scan_one(http, site, date="0001-01-01", time=None)
         assert found["fixture"] is None
+
+
+async def test_the_draft_keeps_the_time_of_the_slip_apart_from_the_match(site: Site) -> None:
+    await site.poll(game("m1", "Arsenal", "Chelsea"))
+    async with site.user() as http:
+        for time, kickoff in (("16:00", "2026-12-25T16:00:00+01:00"), (None, None)):
+            day = "2026-12-25" if time else None
+            found = await scan_one(http, site, date=day, time=time)
+            assert (found["kickoff"], found["kickoff_date"]) == (kickoff, None)
+            assert found["fixture"]["kickoff"] == "2026-12-25T14:30:00Z"
 
 
 async def test_a_date_without_a_match_is_kept_and_searched_again_on_save(site: Site) -> None:

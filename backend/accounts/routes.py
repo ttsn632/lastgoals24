@@ -74,6 +74,7 @@ class DraftTip(BaseModel):
     home: str
     away: str
     kickoff: datetime | None
+    """As printed; the time of the assigned match is in `fixture`."""
     kickoff_date: date | None
     """The day, if a slip prints no time. Counts only while `kickoff` is not known."""
     market: Market
@@ -214,7 +215,7 @@ class Accounts:
         return DraftTip(
             home=home,
             away=away,
-            kickoff=match.kickoff if match else kickoff,
+            kickoff=kickoff,
             kickoff_date=kickoff_date,
             market=bet.market,
             selection=bet.selection,

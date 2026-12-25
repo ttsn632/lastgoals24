@@ -71,7 +71,7 @@ test("a draft says what is missing and becomes a request", () => {
   draft.tips[0].odds = 1.5;
   draft.tips[0].fixture = fixture("m1");
   assert.deepEqual(missingIn(draft), []);
-  assert.deepEqual(slipBody(draft).tips, [{ home: "A", away: "B", kickoff: null, kickoff_date: null, market: "1x2", selection: "1", line: null, text: "", odds: 1.5, fixture_id: "m1" }]);
+  assert.deepEqual(slipBody(draft).tips, [{ home: "A", away: "B", kickoff: "2026-12-26T15:00:00Z", kickoff_date: null, market: "1x2", selection: "1", line: null, text: "", odds: 1.5, fixture_id: "m1" }]);
 });
 
 test("bets have short names", () => {
