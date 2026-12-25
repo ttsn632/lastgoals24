@@ -16,10 +16,10 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_EDGE = 2000
 """Small print stays readable; larger images only cost more."""
 MAX_PIXELS = 25_000_000
-"""For images that are held in memory at full size while decoding (25 MP = 75 MB)."""
+"""At most this many are held in memory while decoding (25 MP = 75 MB)."""
 MAX_JPEG_PIXELS = 220_000_000
-"""For JPEGs with a single scan, as cameras write them. They are decoded at a reduced size
-right away, so even 200 MP phones are fine."""
+"""For JPEGs with a single scan, as cameras write them. The longer edge decides how much
+smaller they are decoded (up to 8 times), so even 200 MP phones stay below `MAX_PIXELS`."""
 
 Image.MAX_IMAGE_PIXELS = MAX_JPEG_PIXELS  # Pillow's own guard would refuse those
 pi_heif.register_heif_opener()
@@ -37,12 +37,16 @@ def prepare_photo(data: bytes) -> bytes:
     """
     try:
         with Image.open(BytesIO(data), formats=("JPEG", "PNG", "HEIF")) as image:
-            is_jpeg = isinstance(image, JpegImageFile)
-            limit = MAX_JPEG_PIXELS if is_jpeg and _has_single_scan(data) else MAX_PIXELS
-            if image.width * image.height > limit:
+            if (
+                isinstance(image, JpegImageFile)
+                and image.width * image.height <= MAX_JPEG_PIXELS
+                and _has_single_scan(data)
+            ):
+                scale = MAX_EDGE / max(image.size)
+                wanted = (max(1, int(image.width * scale)), max(1, int(image.height * scale)))
+                image.draft("RGB", wanted)  # from here on, `image.size` is the decoded size
+            if image.width * image.height > MAX_PIXELS:
                 raise ImageError("Das Bild hat zu viele Pixel. Bitte nimm ein kleineres.")
-            if is_jpeg:
-                image.draft("RGB", (MAX_EDGE, MAX_EDGE))
             photo: Image.Image = image
             photo.thumbnail((MAX_EDGE, MAX_EDGE))
             photo = ImageOps.exif_transpose(photo)

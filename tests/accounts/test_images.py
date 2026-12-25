@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from PIL.JpegImagePlugin import JpegImageFile
 
 from backend.accounts.images import MAX_EDGE, ImageError, prepare_photo
 
@@ -66,6 +67,24 @@ def test_only_jpegs_with_a_single_scan_may_have_many_pixels() -> None:
             prepare_photo(data)
     assert result(encode(Image.new("L", (600, 500)), "JPEG", progressive=True)).size == (600, 500)
     assert result(with_a_scan_per_colour((600, 500))).size == (600, 500)
+
+
+@pytest.mark.parametrize("size", [(9000, 3100), (3100, 9000), (30000, 900)])
+def test_long_photos_are_decoded_at_a_reduced_size_too(
+    size: tuple[int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = encode(Image.new("L", size), "JPEG")
+    decoded = []
+    load = JpegImageFile.load
+
+    def spy(image: JpegImageFile) -> object:
+        decoded.append(image.size)
+        return load(image)
+
+    monkeypatch.setattr(JpegImageFile, "load", spy)
+    assert max(result(data).size) == MAX_EDGE
+    assert decoded
+    assert max(max(edges) for edges in decoded) <= max(size) / 4
 
 
 def test_iphone_photos_become_jpeg() -> None:
