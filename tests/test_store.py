@@ -114,3 +114,34 @@ def test_reinstated_goal_gets_a_new_id() -> None:
     first, second = store.recent_goals
     assert (first.cancelled, second.cancelled) == (True, False)
     assert second.id == reinstated.id != first.id
+
+
+def test_var_cancel_of_goal_no_longer_in_feed_leaves_valid_goals_alone() -> None:
+    store = MatchStore(recent_goals_limit=1)
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    goal_b = Goal(side=Side.HOME, minute=21, scorer="B")
+    store.apply([make_match(minute=19)], NOW)
+    store.apply([make_match(minute=20, score=Score(home=1), goals=(goal_a,))], NOW)
+    store.apply([make_match(minute=21, score=Score(home=2), goals=(goal_a, goal_b))], NOW)
+    [kept] = store.recent_goals
+    assert kept.player == "B"
+    batch = store.apply([make_match(minute=22, score=Score(home=1), goals=(goal_b,))], NOW)
+    assert batch is not None
+    [cancel] = batch.events
+    assert cancel.type is EventType.GOAL_CANCELLED
+    assert (cancel.minute, cancel.player) == (20, "A")
+    assert cancel.cancels is None
+    assert [goal.cancelled for goal in store.recent_goals] == [False]
+
+
+def test_var_cancel_seen_before_its_goal_leaves_valid_goals_alone() -> None:
+    store = MatchStore()
+    goal_a = Goal(side=Side.HOME, minute=20, scorer="A")
+    goal_b = Goal(side=Side.HOME, minute=21, scorer="B")
+    store.apply([make_match(minute=20, score=Score(home=1), goals=(goal_a,))], NOW)
+    store.apply([make_match(minute=21, score=Score(home=2), goals=(goal_a, goal_b))], NOW)
+    batch = store.apply([make_match(minute=22, score=Score(home=1), goals=(goal_b,))], NOW)
+    assert batch is not None
+    [cancel] = batch.events
+    assert cancel.cancels is None
+    assert [goal.cancelled for goal in store.recent_goals] == [False]

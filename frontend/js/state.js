@@ -55,11 +55,14 @@ export function applyBatch(state, batch) {
   return freshGoals;
 }
 
-/** Same rule as the server: newest open goal of that team, same minute and scorer preferred. */
+/**
+ * Same rule as the server: the open goal of that team with the same minute and scorer;
+ * only a cancellation without a scorer falls back to the newest open goal of that team.
+ */
 function cancelledGoal(recentGoals, event) {
   const open = recentGoals.filter((g) => g.match_id === event.match_id && g.side === event.side && !g.cancelled);
   const sameGoal = (g) => g.minute === event.minute && g.added_time === event.added_time && g.player === event.player;
-  return open.find(sameGoal) ?? open[0];
+  return open.find(sameGoal) ?? (event.player == null ? open[0] : undefined);
 }
 
 /**

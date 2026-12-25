@@ -86,7 +86,9 @@ class MatchStore:
         """Keep `recent_goals` up to date and link cancellations to their goal.
 
         A cancellation marks the newest open goal of that team with the same
-        minute and scorer, or the newest open goal of that team if none matches.
+        minute and scorer. Only a cancellation without a scorer (the diff engine
+        could not tell which goal it was) falls back to the newest open goal of
+        that team; a named goal that is not in the feed leaves the feed alone.
         """
         if event.type is EventType.GOAL:
             self.recent_goals.append(event)
@@ -102,9 +104,12 @@ class MatchStore:
         ]
         if not candidates:
             return event
+        fallback = candidates[0] if event.player is None else None
         index = next(
-            (i for i in candidates if _same_goal(self.recent_goals[i], event)), candidates[0]
+            (i for i in candidates if _same_goal(self.recent_goals[i], event)), fallback
         )
+        if index is None:
+            return event
         goal = self.recent_goals[index]
         self.recent_goals[index] = goal.model_copy(update={"cancelled": True})
         return event.model_copy(update={"cancels": goal.id})

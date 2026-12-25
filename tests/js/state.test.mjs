@@ -105,3 +105,13 @@ test("tabs: finished at the bottom of 'all', archived only in 'finished'", () =>
   assert.deepEqual(finished[0].blocks.flatMap((b) => b.matches.map((m) => m.id)), ["d", "e"]);
   assert.deepEqual(tabCounts(state), { all: 4, live: 2, finished: 2, upcoming: 1 });
 });
+
+test("unlinked cancellation of a named goal not in the feed leaves other goals alone", () => {
+  const state = stateFromSnapshot(snapshot());
+  const b = goal("b", { minute: 21, added_time: null, player: "B", score: { home: 2, away: 0 } });
+  applyBatch(state, { stream: "s1", version: 4, matches: [], removed: [], events: [b] });
+  applyBatch(state, { stream: "s1", version: 5, matches: [], removed: [], events: [
+    { type: "goal_cancelled", cancels: null, match_id: "a", side: "home", minute: 20, added_time: null, player: "A" },
+  ] });
+  assert.equal(state.recentGoals.find((g) => g.id === "b").cancelled, undefined);
+});
