@@ -1,0 +1,206 @@
+"""Data models shared by providers, the diff engine, the store and the API.
+
+All models are immutable (`frozen=True`). A provider always returns a fresh
+snapshot, and the diff engine compares two snapshots with plain `==`.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Frozen(BaseModel):
+    """Base class: immutable and hashable models."""
+
+    model_config = ConfigDict(frozen=True)
+
+
+class Side(StrEnum):
+    """Which team of a match something belongs to."""
+
+    HOME = "home"
+    AWAY = "away"
+
+
+class Phase(StrEnum):
+    """Coarse match phase, used by the filter tabs in the frontend."""
+
+    UPCOMING = "upcoming"
+    LIVE = "live"
+    FINISHED = "finished"
+
+
+class MatchStatus(StrEnum):
+    """Provider-independent match status."""
+
+    SCHEDULED = "scheduled"
+    FIRST_HALF = "first_half"
+    HALF_TIME = "half_time"
+    SECOND_HALF = "second_half"
+    EXTRA_TIME_BREAK = "extra_time_break"
+    EXTRA_TIME = "extra_time"
+    PENALTIES = "penalties"
+    LIVE = "live"
+    """In play, but the provider does not say which period."""
+    INTERRUPTED = "interrupted"
+    FINISHED = "finished"
+    POSTPONED = "postponed"
+    CANCELLED = "cancelled"
+
+    @property
+    def phase(self) -> Phase:
+        """Map the detailed status to upcoming / live / finished."""
+        if self in (MatchStatus.SCHEDULED, MatchStatus.POSTPONED):
+            return Phase.UPCOMING
+        if self in (MatchStatus.FINISHED, MatchStatus.CANCELLED):
+            return Phase.FINISHED
+        return Phase.LIVE
+
+
+class GoalKind(StrEnum):
+    """How a goal was scored."""
+
+    NORMAL = "normal"
+    PENALTY = "penalty"
+    OWN_GOAL = "own_goal"
+
+
+class Score(Frozen):
+    """A pair of numbers for home and away (goals or red cards)."""
+
+    home: int = 0
+    away: int = 0
+
+    def get(self, side: Side) -> int:
+        """Return the value for one side."""
+        return self.home if side is Side.HOME else self.away
+
+    def with_side(self, side: Side, value: int) -> Score:
+        """Return a copy with one side replaced."""
+        if side is Side.HOME:
+            return Score(home=value, away=self.away)
+        return Score(home=self.home, away=value)
+
+
+class Team(Frozen):
+    """A team: name plus optional crest URL and club colour.
+
+    Crests are never stored or proxied by us: `logo` is the provider's own image
+    URL, which the browser loads directly (hotlink), and only while
+    `SHOW_TEAM_LOGOS` is on.
+    """
+
+    name: str
+    code: str | None = None
+    """Short code such as "FCB", if the provider has one."""
+    logo: str | None = None
+    """Crest image URL from the data provider (https, allowed hosts only)."""
+    color: str | None = None
+    """Club colour as hex (e.g. "#dc052d"), for the initials badge fallback."""
+
+
+class Goal(Frozen):
+    """One goal as reported by the provider, credited to the team that benefits."""
+
+    side: Side
+    minute: int
+    added_time: int | None = None
+    scorer: str | None = None
+    kind: GoalKind = GoalKind.NORMAL
+
+
+class Match(Frozen):
+    """Full state of one match at one point in time."""
+
+    id: str
+    league: str
+    """League key, see `backend.leagues`."""
+    kickoff: datetime
+    status: MatchStatus
+    minute: int | None = None
+    added_time: int | None = None
+    """Stoppage time, e.g. `2` for 45+2'."""
+    home: Team
+    away: Team
+    score: Score = Score()
+    halftime_score: Score | None = None
+    red_cards: Score = Score()
+    goals: tuple[Goal, ...] = ()
+    """Goal details in chronological order, if the provider has them."""
+
+    @property
+    def phase(self) -> Phase:
+        """Coarse phase derived from `status`."""
+        return self.status.phase
+
+
+class EventType(StrEnum):
+    """Kinds of changes the diff engine detects."""
+
+    GOAL = "goal"
+    GOAL_CANCELLED = "goal_cancelled"
+    RED_CARD = "red_card"
+    KICKOFF = "kickoff"
+    HALF_TIME = "half_time"
+    SECOND_HALF = "second_half"
+    FULL_TIME = "full_time"
+
+
+class MatchEvent(Frozen):
+    """Something noteworthy that happened in a match between two snapshots."""
+
+    id: str
+    """Deterministic id, so clients can drop duplicates."""
+    type: EventType
+    match_id: str
+    league: str
+    home: str
+    away: str
+    side: Side | None = None
+    minute: int | None = None
+    added_time: int | None = None
+    score: Score
+    """Score right after this event."""
+    player: str | None = None
+    goal_kind: GoalKind | None = None
+    detected_at: datetime
+    cancels: str | None = None
+    """For `goal_cancelled`: id of the goal event that was taken back, if known."""
+    cancelled: bool = False
+    """For `goal`: set later by the store when the goal was taken back (VAR)."""
+
+
+class LeagueBlock(Frozen):
+    """A run of consecutive matches of one league, shown under one header."""
+
+    league: str
+    matches: tuple[str, ...]
+    """Match ids in display order."""
+
+
+class Layout(Frozen):
+    """The three sections of the match list, each as league blocks."""
+
+    active: tuple[LeagueBlock, ...] = ()
+    """Live and upcoming matches (top of the list)."""
+    finished: tuple[LeagueBlock, ...] = ()
+    """Finished less than `visible_for` ago (bottom section "Beendet")."""
+    archived: tuple[LeagueBlock, ...] = ()
+    """Finished longer ago or at an unknown time (only in the "Beendet" tab)."""
+
+
+class ChangeBatch(Frozen):
+    """Everything that changed in one poll. Sent to browsers as one SSE message."""
+
+    stream: str
+    """Random id of this server process; changes when the server restarts."""
+    version: int
+    matches: tuple[Match, ...] = ()
+    """Matches that are new or changed (full objects, they are small)."""
+    removed: tuple[str, ...] = ()
+    events: tuple[MatchEvent, ...] = ()
+    layout: Layout | None = None
+    """New display order, only present when it changed."""

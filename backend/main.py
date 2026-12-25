@@ -1,0 +1,297 @@
+"""FastAPI application: REST snapshot, SSE change stream and the static frontend.
+
+Start locally with:
+
+    uv run python -m backend --reload
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from backend.broadcaster import RESYNC, Broadcaster
+from backend.config import Settings, get_settings
+from backend.leagues import LEAGUES, League
+from backend.models import ChangeBatch, Layout, Match, MatchEvent
+from backend.ordering import sort_matches
+from backend.poller import Poller
+from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
+from backend.providers.api_football import LOGO_HOSTS
+from backend.store import MatchStore
+
+logger = logging.getLogger("lastgoals24")
+
+SSE_RETRY_MS = 3000
+
+
+def content_security_policy(*, allow_team_logos: bool) -> str:
+    """The page's CSP. Crest images may come from API-Football's image host only."""
+    img_src = "'self' data:"
+    if allow_team_logos:
+        img_src += "".join(f" https://{host}" for host in sorted(LOGO_HOSTS))
+    return (
+        f"default-src 'self'; script-src 'self'; style-src 'self'; img-src {img_src}; "
+        "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'; object-src 'none'"
+    )
+
+
+API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
+
+
+class MatchesResponse(BaseModel):
+    """Full state for a fresh page load."""
+
+    stream: str
+    version: int
+    generated_at: datetime
+    provider: str
+    leagues: list[League]
+    matches: list[Match]
+    layout: Layout
+    """Display order: sections and league blocks of match ids."""
+    recent_goals: list[MatchEvent]
+    """Newest first."""
+    recent_goals_limit: int
+    """How many goals the "Letzte Tore" box keeps."""
+
+
+class HealthResponse(BaseModel):
+    """Liveness and poller status."""
+
+    status: str
+    provider: str
+    version: int
+    matches: int
+    clients: int
+    last_success: datetime | None
+    last_error: str | None
+
+
+class DevGoalResponse(BaseModel):
+    """Result of `POST /api/dev/goal`."""
+
+    match: Match
+    version: int
+
+
+@dataclass
+class AppState:
+    """Everything the request handlers need, created once per app."""
+
+    settings: Settings
+    store: MatchStore
+    broadcaster: Broadcaster
+    provider: MatchProvider
+    poller: Poller
+
+
+def create_app(
+    settings: Settings | None = None,
+    provider: MatchProvider | None = None,
+    *,
+    start_poller: bool = True,
+) -> FastAPI:
+    """Build the FastAPI app.
+
+    Args:
+        settings: Configuration; read from the environment when omitted.
+        provider: Data source; chosen from the settings when omitted.
+        start_poller: Tests pass False and call `poller.poll_once()` themselves.
+    """
+    settings = settings or get_settings()
+    provider = provider or create_provider(settings)
+    store = MatchStore(
+        recent_goals_limit=settings.recent_goals_limit,
+        finished_visible_for=timedelta(minutes=settings.finished_visible_minutes),
+    )
+    broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
+    state = AppState(
+        settings=settings,
+        store=store,
+        broadcaster=broadcaster,
+        provider=provider,
+        poller=Poller(provider, store, broadcaster, settings),
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        logger.info("Lastgoals24 starting with provider %s", provider.name)
+        task: asyncio.Task[None] | None = None
+        if start_poller:
+            # First poll before serving, so the first visitor sees data at once.
+            try:
+                await state.poller.poll_once()
+            except ProviderError as error:
+                state.poller.last_error = str(error)
+                logger.warning("Initial poll failed: %s", error)
+            task = asyncio.create_task(
+                _sleep_then(state.poller.next_interval(), state.poller.run_forever)
+            )
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            await provider.aclose()
+
+    app = FastAPI(title="Lastgoals24", version="0.1.0", lifespan=lifespan)
+    app.state.lastgoals = state
+
+    if settings.cors_origin_list():
+        # Only needed when the static frontend is hosted on another domain.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list(),
+            allow_methods=["GET"],
+            allow_headers=["Accept", "Last-Event-ID"],
+            max_age=600,
+        )
+
+    csp = content_security_policy(allow_team_logos=settings.show_team_logos)
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        if request.url.path not in API_DOCS_PATHS:  # Swagger UI loads from a CDN
+            response.headers.setdefault("Content-Security-Policy", csp)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    @app.get("/api/matches", response_model=MatchesResponse)
+    async def get_matches() -> MatchesResponse:
+        """Complete current state: all matches of the day plus the last goals."""
+        return MatchesResponse(
+            stream=store.stream_id,
+            version=store.version,
+            generated_at=datetime.now(UTC),
+            provider=provider.name,
+            leagues=list(LEAGUES),
+            matches=sort_matches(store.matches.values()),
+            layout=store.layout,
+            recent_goals=list(reversed(store.recent_goals)),
+            recent_goals_limit=settings.recent_goals_limit,
+        )
+
+    @app.get("/api/stream", response_class=EventSourceResponse)
+    async def stream(
+        last_event_id: Annotated[str | None, Header()] = None,
+    ) -> AsyncIterator[ServerSentEvent]:
+        """Server-Sent Events: one `changes` message per poll that changed anything.
+
+        Message types: `hello` (current version, sent on connect), `changes`
+        (a `ChangeBatch`, SSE id = `<stream>:<version>`) and `resync` (the client
+        must reload `/api/matches`). Browsers reconnect automatically and send
+        `Last-Event-ID`; missed batches are then replayed.
+        """
+        subscription = broadcaster.subscribe()
+        try:
+            last_sent = store.version
+            replay = _replay_for(last_event_id, store, broadcaster)
+            if replay is None:
+                yield ServerSentEvent(
+                    event="hello",
+                    retry=SSE_RETRY_MS,
+                    data={"stream": store.stream_id, "version": store.version},
+                )
+            else:
+                for batch in replay:
+                    yield _batch_event(batch)
+            while True:
+                item = await subscription.next()
+                if item == RESYNC:
+                    yield ServerSentEvent(event="resync", data={"stream": store.stream_id})
+                    continue
+                assert isinstance(item, ChangeBatch)
+                if item.version <= last_sent:
+                    continue  # already delivered by the replay
+                last_sent = item.version
+                yield _batch_event(item)
+        finally:
+            broadcaster.unsubscribe(subscription)
+
+    @app.get("/api/health", response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        """For uptime checks and debugging."""
+        return HealthResponse(
+            status="ok" if state.poller.last_error is None else "degraded",
+            provider=provider.name,
+            version=store.version,
+            matches=len(store.matches),
+            clients=broadcaster.subscriber_count,
+            last_success=state.poller.last_success,
+            last_error=state.poller.last_error,
+        )
+
+    if settings.enable_dev_endpoints and isinstance(provider, MockProvider):
+        mock = provider
+
+        @app.post("/api/dev/goal", response_model=DevGoalResponse)
+        async def dev_goal(match_id: str | None = None) -> DevGoalResponse:
+            """Mock mode only: score a goal in a running match right now."""
+            match = mock.force_goal(match_id)
+            if match is None:
+                raise HTTPException(status_code=409, detail="No match is in play right now")
+            await state.poller.poll_once()
+            return DevGoalResponse(match=store.matches.get(match.id, match), version=store.version)
+
+    @app.api_route(
+        "/api/{path:path}",
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
+    async def unknown_api(path: str) -> None:
+        """Unknown API paths are a JSON 404, not a static-file lookup."""
+        raise HTTPException(status_code=404, detail="Not found")
+
+    app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
+    return app
+
+
+def _batch_event(batch: ChangeBatch) -> ServerSentEvent:
+    return ServerSentEvent(
+        event="changes", id=f"{batch.stream}:{batch.version}", data=batch, retry=SSE_RETRY_MS
+    )
+
+
+def _replay_for(
+    last_event_id: str | None, store: MatchStore, broadcaster: Broadcaster
+) -> list[ChangeBatch] | None:
+    """Batches a reconnecting client missed, or None if it must start fresh."""
+    if not last_event_id:
+        return None
+    stream, _, raw_version = last_event_id.partition(":")
+    if stream != store.stream_id or not raw_version.isdigit():
+        return None
+    return broadcaster.replay_since(stream, int(raw_version))
+
+
+async def _sleep_then(delay: float, run: Callable[[], Awaitable[None]]) -> None:
+    await asyncio.sleep(delay)
+    await run()
+
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+app = create_app()

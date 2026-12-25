@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lastgoals24 – Live-Ergebnisse mit den letzten Toren</title>
+  <meta name="description" content="Schneller Fußball-Livescore für Bundesliga, 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League und Europa League – mit Last-Goals-Feed und Tor-Sound.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <!-- Backend URL. Empty = same server. For a separately hosted frontend,
+       e.g. content="https://api.lastgoals24.com" (and set CORS_ORIGINS there). -->
+  <meta name="lg24-api-base" content="">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme-init.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="logo" href="/" aria-label="Lastgoals24 Startseite">
+        <span class="logo-last">LAST</span><span class="logo-goals">GOALS</span><span class="logo-24">24</span>
+      </a>
+      <span class="live-count" id="live-count" title="Spiele, die gerade laufen">LIVE <b>0</b></span>
+      <span class="conn" id="conn" data-state="connecting" title="Verbindung zum Server">verbinde…</span>
+      <div class="topbar-tools">
+        <label class="tool">
+          <span>Tor-Sound</span>
+          <select id="sound-select" aria-label="Tor-Sound wählen">
+            <option value="ding">Ding</option>
+            <option value="crowd">Stadion-Jubel</option>
+            <option value="mute">Stumm</option>
+          </select>
+        </label>
+        <label class="tool tool-check">
+          <input type="checkbox" id="toast-toggle"> <span>Toasts</span>
+        </label>
+        <button type="button" class="tool-btn" id="theme-toggle" aria-label="Hell/Dunkel umschalten">☀</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="sound-banner" id="sound-banner" hidden>
+    <div class="wrap sound-banner-inner">
+      <span>Dein Browser spielt Töne erst nach einem Klick ab.</span>
+      <button type="button" id="sound-activate" class="sound-activate">🔊 Sound aktivieren</button>
+      <button type="button" id="sound-dismiss" class="link-btn">ohne Ton weiter</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <aside class="ad" aria-label="Anzeige">
+      <span class="ad-label">Anzeige</span>
+      <span class="ad-size ad-size-desktop">728 × 90</span>
+      <span class="ad-size ad-size-mobile">320 × 50</span>
+    </aside>
+  </div>
+
+  <main class="wrap layout" id="layout" data-dock="side">
+    <section class="board" aria-label="Spiele">
+      <nav class="tabs" role="tablist" aria-label="Spiele filtern">
+        <button type="button" role="tab" class="tab" data-filter="all" aria-selected="true">Alle Spiele <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="live" aria-selected="false">Live <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="finished" aria-selected="false">Beendet <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="upcoming" aria-selected="false">Bevorstehend <span class="tab-n"></span></button>
+      </nav>
+      <div class="filters">
+        <input type="search" id="search" class="search" placeholder="Team suchen…  ( / )" aria-label="Nach Teamname suchen" autocomplete="off">
+        <details class="league-filter" id="league-filter">
+          <summary>Ligen <span id="league-filter-count"></span></summary>
+          <div class="league-checks" id="league-checks"></div>
+        </details>
+      </div>
+      <div class="ticker" id="ticker" role="table" aria-label="Spielstände" aria-live="off">
+        <div class="ticker-empty">Lade Spiele…</div>
+      </div>
+    </section>
+
+    <div class="goals-backdrop" id="goals-backdrop" hidden></div>
+    <section class="goals" id="goals" aria-labelledby="goals-title">
+      <button type="button" class="sheet-handle" id="sheet-handle" aria-label="Letzte Tore schließen"></button>
+      <header class="goals-head">
+        <h2 id="goals-title">⚽ Letzte Tore</h2>
+        <button type="button" class="tool-btn goals-dock" id="goals-dock" title="Position wechseln">Seite</button>
+        <button type="button" class="tool-btn goals-close" id="goals-close" aria-label="Schließen">✕</button>
+      </header>
+      <ol class="goals-list" id="goals-list" aria-live="polite"></ol>
+      <p class="goals-empty" id="goals-empty">Noch keine Tore. Sobald irgendwo der Ball zappelt, steht es hier.</p>
+    </section>
+  </main>
+
+  <button type="button" class="goals-fab" id="goals-fab" aria-controls="goals">
+    ⚽ Letzte Tore <span class="fab-badge" id="fab-badge" hidden>0</span>
+  </button>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>© Lastgoals24</span>
+      <button type="button" class="link-btn" data-open="impressum">Impressum</button>
+      <button type="button" class="link-btn" data-open="datenschutz">Datenschutz</button>
+      <a href="https://github.com/ttsn632/lastgoals24" rel="noopener">Quellcode</a>
+      <span class="provider" id="provider"></span>
+    </div>
+  </footer>
+
+  <dialog class="modal" id="impressum" aria-labelledby="impressum-title">
+    <h2 id="impressum-title">Impressum</h2>
+    <p class="placeholder-note">Platzhalter – vor dem Livegang mit echten Angaben ersetzen.</p>
+    <p>Angaben gemäß § 5 DDG:</p>
+    <p>[Vorname Nachname]<br>[Straße Hausnummer]<br>[PLZ Ort]<br>[Land]</p>
+    <p>Kontakt: [E-Mail-Adresse]</p>
+    <p>Verantwortlich für den Inhalt: [Vorname Nachname, Anschrift wie oben]</p>
+    <form method="dialog"><button class="modal-close">Schließen</button></form>
+  </dialog>
+
+  <dialog class="modal" id="datenschutz" aria-labelledby="datenschutz-title">
+    <h2 id="datenschutz-title">Datenschutz</h2>
+    <p class="placeholder-note">Platzhalter – vor dem Livegang rechtlich prüfen und vervollständigen.</p>
+    <h3>Verantwortlicher</h3>
+    <p>[Name und Anschrift wie im Impressum]</p>
+    <h3>Was diese Seite speichert</h3>
+    <p>Lastgoals24 setzt keine Cookies. Außer den Vereinswappen (siehe unten) lädt die Seite keine Inhalte von fremden Servern. Deine Einstellungen (Tor-Sound, Ligen-Auswahl, Hell/Dunkel, Position der Tor-Box) liegen nur im lokalen Speicher (localStorage) deines Browsers und verlassen dein Gerät nicht.</p>
+    <h3>Vereinswappen</h3>
+    <p>Bei echten Spieldaten lädt dein Browser die Vereinswappen direkt vom Bildserver unseres Datenlieferanten API-Football (media.api-sports.io). Dabei erhält dieser Server deine IP-Adresse. [Anbieter, Zweck, Rechtsgrundlage ergänzen]</p>
+    <h3>Server-Logs</h3>
+    <p>[Angaben zum Hosting-Anbieter und zu dessen Server-Logfiles, z. B. IP-Adresse und Zeitpunkt des Abrufs, Speicherdauer, Rechtsgrundlage]</p>
+    <h3>Werbung</h3>
+    <p>[Falls später ein Werbenetzwerk eingebunden wird: Anbieter, Zweck, Einwilligung]</p>
+    <h3>Deine Rechte</h3>
+    <p>[Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Beschwerde bei einer Aufsichtsbehörde]</p>
+    <form method="dialog"><button class="modal-close">Schließen</button></form>
+  </dialog>
+
+  <noscript><p class="wrap">Lastgoals24 braucht JavaScript für die Live-Ergebnisse.</p></noscript>
+</body>
+</html>
