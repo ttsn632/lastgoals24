@@ -126,12 +126,20 @@ class ApiFootballProvider(MatchProvider):
         dropped = [match_id for match_id in self._live_ids if match_id not in live]
         if dropped:
             for match in await self._get_by_ids(dropped):
-                self._day_fixtures[match.id] = match
+                self._store(match)
                 if match.status is MatchStatus.FINISHED:
                     self._finished_at[match.id] = self._clock()
         self._live_ids = set(live)
-        self._day_fixtures.update(live)
+        for match in live.values():
+            self._store(match)
         return list(self._day_fixtures.values())
+
+    def _store(self, match: Match) -> None:
+        """Replace a match; an empty event list is missing data and keeps the known events."""
+        known = self._day_fixtures.get(match.id)
+        if known is not None and known.timeline and not match.timeline:
+            match = _with_events_of(match, known)
+        self._day_fixtures[match.id] = match
 
     async def load_events(self, match_id: str) -> Match | None:
         """Load the events of a match once per day via `ids=` and keep them."""
@@ -163,14 +171,17 @@ class ApiFootballProvider(MatchProvider):
             return
         matches = await self._get_fixtures({"date": today, "timezone": self._timezone})
         known = self._day_fixtures
-        # Matches of the day before leave the list, but not right after their final whistle.
+        # Matches of the day before leave the list, but not while they run or right after
+        # their final whistle.
         self._finished_at = {
             match_id: whistle
             for match_id, whistle in self._finished_at.items()
             if now - whistle < self._finished_visible_for
         }
         self._day_fixtures = {
-            match_id: known[match_id] for match_id in self._finished_at if match_id in known
+            match_id: match
+            for match_id, match in known.items()
+            if match_id in self._finished_at or match_id in self._live_ids
         } | {
             match.id: _with_events_of(match, known[match.id]) if match.id in known else match
             for match in matches

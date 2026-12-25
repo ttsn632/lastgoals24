@@ -1,0 +1,143 @@
+// One match row: a card with the league block at the left, the time, home team,
+// score and away team. A row is created once per match and then patched in place.
+
+import { countryCode, leagueCode } from "./codes.js";
+import { h, setAttr, setClass, setText } from "./dom.js";
+import { countryLabel, formatKickoff, formatKickoffLong, initials, phaseOf, readableTextColor, statusLabel, teamColor } from "./format.js";
+import { crestIcon } from "./icons.js";
+
+const SIDES = ["home", "away"];
+
+/** Club crest, or the team's initials in a circle in the club colour. */
+export function teamCrest(team) {
+  return crestIcon(team, () => {
+    const color = teamColor(team);
+    return h("span", {
+      class: "crest crest-badge",
+      "aria-hidden": "true",
+      "--club": color,
+      "--club-text": readableTextColor(color),
+      text: initials(team.name),
+    });
+  });
+}
+
+/** View of one match for `KeyedList`; see `update`. */
+export class MatchRow {
+  constructor() {
+    this.country = h("b", { class: "m-country" });
+    this.league = h("span", { class: "m-code" });
+    this.block = h("span", { class: "m-league", role: "cell" }, this.country, this.league);
+    this.time = h("span", { class: "m-minute" });
+    this.kickoff = h("span", { class: "m-kickoff" });
+    this.timeCell = h("span", { class: "m-time", role: "cell" }, this.time, this.kickoff);
+    this.teams = { home: teamCell("home"), away: teamCell("away") };
+    this.digits = { home: h("span", { class: "digit" }, h("span")), away: h("span", { class: "digit" }, h("span")) };
+    this.score = h("span", { class: "score" }, this.digits.home, h("span", { class: "sep", text: ":" }), this.digits.away);
+    this.halftime = h("span", { class: "m-ht" });
+    // The middle opens the match detail ("Spielstatistik").
+    this.button = h("button", { type: "button", class: "m-score" }, this.score, this.halftime);
+    this.node = h(
+      "div",
+      { class: "match", role: "row" },
+      this.block,
+      this.timeCell,
+      this.teams.home.cell,
+      h("span", { class: "m-middle", role: "cell" }, this.button),
+      this.teams.away.cell,
+    );
+    this.score.addEventListener("animationend", (e) => {
+      if (e.animationName === "score-pop") this.stopGoalMotion(); // the longest of the goal animations
+    });
+    this.shown = null;
+  }
+
+  /**
+   * Show `match`. `goal` tells which sides scored within the last minute
+   * (`{ home, away }`, see `goalHighlights`). Only what changed is written.
+   */
+  update({ match, league, goal = null }) {
+    const shown = this.shown;
+    const scored = { home: Boolean(goal?.home), away: Boolean(goal?.away) };
+    if (shown && shown.match === match && shown.league === league && shown.scored.home === scored.home && shown.scored.away === scored.away) return;
+    this.shown = { match, league, scored };
+
+    const phase = phaseOf(match);
+    const fresh = scored.home || scored.away;
+    setClass(this.node, `match is-${phase}${fresh ? " goal-fresh" : ""}`);
+    if (shown?.match.id !== match.id) {
+      setAttr(this.node, "data-id", match.id);
+      setAttr(this.button, "data-detail", match.id);
+    }
+    if (shown?.league !== league) this.showLeague(league);
+
+    const status = statusLabel(match);
+    const kickoff = formatKickoff(match.kickoff);
+    setText(this.time, status || kickoff);
+    setText(this.kickoff, status ? kickoff : "");
+    setAttr(this.timeCell, "title", `Anstoß: ${formatKickoffLong(match.kickoff)}`);
+
+    let moving = false;
+    for (const side of SIDES) {
+      this.showTeam(side, match[side], match.red_cards[side], scored[side]);
+      const from = shown?.match.score[side];
+      const roll = scored[side] && from !== undefined && match.score[side] > from;
+      const digit = this.digits[side];
+      if (roll) {
+        if (!moving) this.stopGoalMotion();
+        moving = true;
+        setAttr(digit, "data-old", digit.textContent);
+      }
+      setText(digit.children[0], phase === "upcoming" ? "-" : match.score[side]);
+      if (roll) digit.classList.add("roll");
+    }
+    if (moving) this.score.classList.add("pop");
+
+    const ht = match.halftime_score;
+    setText(this.halftime, ht ? `HZ ${ht.home}:${ht.away}` : "");
+    const result = phase === "upcoming" ? "" : `, ${match.score.home}:${match.score.away}`;
+    setAttr(this.button, "aria-label", `Spielstatistik: ${match.home.name} gegen ${match.away.name}${result}`);
+  }
+
+  showLeague(league) {
+    this.block.style.setProperty("--league", league.color);
+    setText(this.country, countryCode(league));
+    setText(this.league, leagueCode(league));
+    const name = `${league.name} (${countryLabel(league)})`;
+    setAttr(this.block, "title", name);
+    setAttr(this.block, "aria-label", name);
+  }
+
+  showTeam(side, team, redCards, scored) {
+    const view = this.teams[side];
+    const crest = `${team.name}|${team.logo ?? ""}|${team.color ?? ""}`;
+    if (view.crestKey !== crest) {
+      view.crestKey = crest;
+      view.crest.replaceChildren(teamCrest(team));
+      setAttr(view.name, "title", team.name);
+    }
+    setText(view.name, team.name);
+    setClass(view.name, `m-name${scored ? " scorer" : ""}`);
+    if (view.redCards !== redCards) {
+      view.redCards = redCards;
+      view.cards.replaceChildren(
+        ...(redCards > 0 ? [h("span", { class: "rc", title: `${redCards}× Rote Karte` })] : []),
+        ...(redCards > 1 ? [h("span", { class: "rc-n", text: `×${redCards}` })] : []),
+      );
+    }
+  }
+
+  /** Remove the animation classes; reading the layout lets the next goal start them again. */
+  stopGoalMotion() {
+    this.score.classList.remove("pop");
+    for (const side of SIDES) this.digits[side].classList.remove("roll");
+    void this.score.offsetWidth;
+  }
+}
+
+function teamCell(side) {
+  const crest = h("span", { class: "m-crest" });
+  const name = h("span", { class: "m-name" });
+  const cards = h("span", { class: "m-cards" });
+  return { crest, name, cards, crestKey: null, redCards: 0, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, name, cards) };
+}

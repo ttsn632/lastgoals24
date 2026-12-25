@@ -4,17 +4,23 @@
 //   1. Open the SSE stream (/api/stream) and buffer what arrives.
 //   2. Load the full state once (GET /api/matches).
 //   3. Apply buffered and live `changes` batches in version order. On a gap,
-//      a server restart or a `resync` message, reload the full state.
+//      a server restart, a `resync` message or when the visitor comes back,
+//      load the full state again (see sync.js).
+//   4. Patch the page: rows and goals are kept by id, only changed fields are
+//      written (see dom.js and rows.js).
 
-import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, goalKindLabel, formatKickoff, formatKickoffLong, formatMinute, initials, readableTextColor, splitShootout, statusLabel, phaseOf, teamColor } from "./format.js";
-import { crestIcon, flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
+import { countryCode } from "./codes.js";
+import { h, KeyedList, setClass, setText } from "./dom.js";
+import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatKickoffLong, formatMinute, goalKindLabel, phaseOf, splitShootout, statusLabel } from "./format.js";
+import { flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
+import { MatchRow, teamCrest } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
-import { applyBatch, classifyBatch, sectionsForTab, shownGoals, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
+import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
+import { LiveSync } from "./sync.js";
 
-const FLASH_MS = 3600; // must match 6 x 0.6 s in .match.flash
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
 const TOAST_MS = 5000;
-const MOBILE = window.matchMedia("(max-width: 760px)");
+const MOBILE = window.matchMedia("(max-width: 900px)"); // same as in style.css
 const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
 
 // Where the backend lives. Empty = same origin (FastAPI serves this page).
@@ -42,25 +48,6 @@ const prefs = {
   },
 };
 
-// --- Small DOM helper -----------------------------------------------------------
-
-/** h("div", { class: "x", text: "hi" }, child1, child2) */
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (key === "class") el.className = value;
-    else if (key === "text") el.textContent = value;
-    else if (key.startsWith("--")) el.style.setProperty(key, value);
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  for (const child of children.flat()) {
-    if (child == null || child === false) continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return el;
-}
-
 const $ = (id) => document.getElementById(id);
 
 // --- App state ----------------------------------------------------------------
@@ -73,12 +60,10 @@ const ui = {
     topOnly: false, // "Nur Top-Ligen"
   },
   leagues: null, // Set of visible league keys, recomputed on every render
-  flashUntil: new Map(), // match id -> timestamp
-  freshGoalIds: new Set(),
+  freshIds: new Set(), // entries of "Letzte Tore" that slide in
   unseenGoals: 0,
   sheetOpen: false,
   detailId: null, // match shown in the "Spielstatistik" dialog
-  detailMatch: null, // the match object last rendered there
   loadingTimeline: null, // id of the match whose missing events are being loaded
 };
 
@@ -98,37 +83,25 @@ function updateVisibleLeagues() {
   ui.leagues = visibleLeagueKeys(state, ui.filter);
 }
 
+const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow() });
+let highlightTimer = null;
+
 function renderTicker() {
-  const ticker = $("ticker");
-  const focused = ticker.contains(document.activeElement) ? document.activeElement.dataset.detail : null;
-  const sections = sectionsForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
-  if (sections.length === 0) {
-    ticker.replaceChildren(h("div", { class: "ticker-empty", text: emptyText() }));
-    return;
-  }
-  const now = Date.now();
-  const nodes = [];
-  for (const section of sections) {
-    if (section.title) nodes.push(h("div", { class: "section-bar", role: "row", text: section.title }));
-    for (const block of section.blocks) {
-      const league = leagueOf(block.league);
-      nodes.push(
-        h(
-          "div",
-          { class: "league-bar", role: "row", "--league": league.color },
-          leagueLogoIcon(league),
-          h("span", { class: "league-name", text: league.name }),
-          h("span", { class: "country", text: countryLabel(league) }),
-        ),
-      );
-      block.matches.forEach((match, index) => nodes.push(renderRow(match, index, now)));
-    }
-  }
-  ticker.replaceChildren(...nodes);
-  if (focused) focusScore(focused);
+  const now = Date.now() + serverOffsetMs;
+  const highlights = goalHighlights(state, now);
+  const matches = matchesForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
+  matchList.render(matches.map((match) => ({ match, league: leagueOf(match.league), goal: highlights.get(match.id) })));
+  $("ticker").hidden = matches.length === 0;
+  $("ticker-empty").hidden = matches.length > 0;
+  if (matches.length === 0) setText($("ticker-empty"), emptyText());
+
+  // Take the next goal highlight off when its minute is over.
+  clearTimeout(highlightTimer);
+  const ends = [...highlights.values()].flatMap((sides) => Object.values(sides));
+  if (ends.length) highlightTimer = setTimeout(renderTicker, Math.min(...ends) - now + 50);
 }
 
-/** Focus a match's score button again after the ticker was rebuilt. */
+/** Focus a match's score button (after its detail was closed). */
 function focusScore(matchId) {
   $("ticker").querySelector(`[data-detail="${CSS.escape(matchId)}"]`)?.focus({ preventScroll: true });
 }
@@ -140,119 +113,63 @@ function emptyText() {
   return { live: "Gerade läuft kein Spiel.", upcoming: "Keine anstehenden Spiele.", finished: "Noch keine beendeten Spiele." }[ui.tab] ?? "Keine Spiele.";
 }
 
-function renderRow(match, index, now) {
-  const phase = phaseOf(match);
-  const classes = ["match", `is-${phase}`, index % 2 ? "alt" : ""];
-  const flashEnd = ui.flashUntil.get(match.id);
-  const flashing = flashEnd && flashEnd > now;
-  if (flashing) classes.push("flash");
-  const lastGoal = match.goals[match.goals.length - 1];
-  // The score in the middle opens the match detail ("Spielstatistik").
-  const scoreProps = { type: "button", class: "m-score", "data-detail": match.id, "aria-label": `Spielstatistik: ${match.home.name} gegen ${match.away.name}` };
-  const score =
-    phase === "upcoming"
-      ? h("button", scoreProps, h("span", { class: "sh", text: "-" }), h("span", { class: "sep", text: ":" }), h("span", { class: "sa", text: "-" }))
-      : h(
-          "button",
-          scoreProps,
-          h("span", { class: `sh${flashing && lastGoal?.side === "home" ? " scored" : ""}`, text: match.score.home }),
-          h("span", { class: "sep", text: ":" }),
-          h("span", { class: `sa${flashing && lastGoal?.side === "away" ? " scored" : ""}`, text: match.score.away }),
-        );
-  const ht = match.halftime_score ? `(${match.halftime_score.home}:${match.halftime_score.away})` : "";
-  const row = h(
-    "div",
-    { class: classes.join(" "), role: "row", "data-id": match.id },
-    h("span", { class: "m-kickoff", role: "cell", title: formatKickoffLong(match.kickoff), text: formatKickoff(match.kickoff) }),
-    h("span", { class: "m-status", role: "cell", text: statusLabel(match) }),
-    renderTeam(match.home, match.red_cards.home, "m-home"),
-    score,
-    renderTeam(match.away, match.red_cards.away, "m-away"),
-    h("span", { class: "m-ht", role: "cell", title: ht ? "Halbzeitstand" : null, text: ht }),
-  );
-  if (flashing) row.style.animationDelay = `${-(FLASH_MS - (flashEnd - now))}ms`;
-  return row;
-}
-
-function renderTeam(team, redCards, className) {
-  const cards = [];
-  if (redCards > 0) {
-    cards.push(h("span", { class: "rc", title: `${redCards}× Rote Karte` }));
-    if (redCards > 1) cards.push(h("span", { class: "rc-n", text: `×${redCards}` }));
-  }
-  return h(
-    "span",
-    { class: `m-team ${className}`, role: "cell" },
-    crestIcon(team, () => crestBadge(team)),
-    h("span", { class: "m-name", title: team.name, text: team.name }),
-    cards,
-  );
-}
-
-/** Fallback crest: team initials in a circle in the club colour. */
-function crestBadge(team) {
-  const color = teamColor(team);
-  return h("span", {
-    class: "crest crest-badge",
-    "aria-hidden": "true",
-    "--club": color,
-    "--club-text": readableTextColor(color),
-    text: initials(team.name),
-  });
-}
+const goalList = new KeyedList($("goals-list"), { key: (event) => event.id, create: () => new GoalEntry() });
 
 function renderGoals() {
-  const goals = shownGoals(state, ui.leagues);
-  $("goals-empty").hidden = goals.length > 0;
-  $("goals-list").replaceChildren(...goals.map(renderGoal));
-  ui.freshGoalIds.clear();
+  const events = shownEvents(state, ui.leagues);
+  $("goals-empty").hidden = events.length > 0;
+  goalList.render(events);
+  ui.freshIds.clear();
 }
 
-function renderGoal(goal) {
-  const league = leagueOf(goal.league);
-  const homeScored = goal.side === "home";
-  const time = new Date(goal.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  return h(
-    "li",
-    {
-      class: `goal${goal.cancelled ? " cancelled" : ""}${ui.freshGoalIds.has(goal.id) ? " fresh" : ""}`,
-      "--league": league.color,
-    },
-    h(
-      "div",
-      { class: "g-meta" },
-      h("span", { class: "g-minute", text: formatMinute(goal.minute, goal.added_time) }),
-      h("span", { class: "g-league", text: league.name }),
-      goal.cancelled ? h("span", { class: "g-var", text: "VAR: zurückgenommen" }) : null,
-      h("span", { class: "g-clock", text: time }),
-    ),
-    h(
-      "div",
-      { class: "g-match" },
-      h("span", { class: homeScored ? "scored" : "", text: goal.home }),
-      " ",
-      h(
-        "span",
-        { class: "g-score" },
-        homeScored ? h("b", { text: goal.score.home }) : String(goal.score.home),
-        ":",
-        homeScored ? String(goal.score.away) : h("b", { text: goal.score.away }),
-      ),
-      " ",
-      h("span", { class: homeScored ? "" : "scored", text: goal.away }),
-    ),
-    goal.player ? h("div", { class: "g-scorer", text: `⚽ ${goal.player} ${goalKindLabel(goal.goal_kind)}`.trim() }) : null,
-  );
+/** One line of "Letzte Tore": a goal or a red card. It only changes when VAR takes it back or details arrive later. */
+class GoalEntry {
+  constructor() {
+    this.node = h("li");
+    this.shown = null;
+  }
+
+  update(event) {
+    const league = leagueOf(event.league);
+    const shown = JSON.stringify([event, league]);
+    if (shown === this.shown) return;
+    const fresh = this.shown === null && ui.freshIds.has(event.id);
+    this.shown = shown;
+    setClass(this.node, `goal${event.cancelled ? " cancelled" : ""}${fresh ? " fresh" : ""}`);
+    this.node.style.setProperty("--league", league.color);
+    const details = describeEvent(event);
+    const time = new Date(event.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    this.node.title = [`${league.name} (${countryLabel(league)})`, details.label, details.player, `${time} Uhr`].filter(Boolean).join(" · ");
+    const minute = formatMinute(event.minute, event.added_time);
+    const team = (side) => h("span", { class: `g-team g-${side}` }, h("span", { class: `g-name${event.side === side ? " g-by" : ""}`, text: event[side] }));
+    this.node.replaceChildren(
+      h("span", { class: "g-country", text: countryCode(league) }),
+      ...(minute ? [h("span", { class: "g-minute", text: minute })] : []),
+      team("home"),
+      h("b", { class: "g-score", text: `${event.score.home}:${event.score.away}` }),
+      team("away"),
+      h("span", { class: `tl-icon tl-${details.icon}`, role: "img", "aria-label": details.label }),
+      ...(details.player ? [h("span", { class: `g-scorer g-scorer-${event.side}`, text: details.player })] : []),
+    );
+  }
+}
+
+/** Symbol, its name and the player for a line of "Letzte Tore". */
+function describeEvent(event) {
+  const player = event.player ? `${event.player} ${goalKindLabel(event.goal_kind)}`.trim() : "";
+  const red = event.type === "red_card";
+  if (event.cancelled) return { icon: "var", label: red ? "Rote Karte vom VAR zurückgenommen" : "Tor vom VAR zurückgenommen", player };
+  return red ? { icon: "red_card", label: "Rote Karte", player } : { icon: "goal", label: "Tor", player };
 }
 
 function renderCounts() {
   const counts = tabCounts(state, { query: ui.query, leagues: ui.leagues });
   for (const tab of document.querySelectorAll(".tab")) {
-    tab.querySelector(".tab-n").textContent = `(${counts[tab.dataset.filter]})`;
+    setText(tab.querySelector(".tab-n"), `(${counts[tab.dataset.filter]})`);
   }
   let live = 0;
   for (const match of state.matches.values()) if (phaseOf(match) === "live") live += 1;
-  $("live-count").querySelector("b").textContent = String(live);
+  setText($("live-count").querySelector("b"), live);
 }
 
 function renderAll() {
@@ -274,7 +191,6 @@ function renderAll() {
 
 function openDetail(matchId) {
   ui.detailId = matchId;
-  ui.detailMatch = null;
   const match = state.matches.get(matchId);
   if (match && eventsMissing(match)) loadTimeline(matchId);
   renderDetail();
@@ -296,22 +212,40 @@ async function loadTimeline(matchId) {
   if (match && timeline.length && !match.timeline?.length) state.matches.set(matchId, { ...match, timeline });
   if (ui.loadingTimeline !== matchId) return;
   ui.loadingTimeline = null;
-  ui.detailMatch = null;
   renderDetail();
 }
+
+/** The parts of the open dialog that change: { key, teams, score, note, timeline, shownTimeline }. */
+let detail = { key: null };
 
 function renderDetail() {
   if (!ui.detailId || !state) return;
   const match = state.matches.get(ui.detailId);
-  if (match === ui.detailMatch) return; // unchanged since the last render
-  ui.detailMatch = match;
-  const body = $("md-body");
   if (!match) {
-    body.replaceChildren(h("p", { class: "md-empty", text: "Dieses Spiel ist nicht mehr in der Liste." }));
+    if (detail.key === "gone") return;
+    detail = { key: "gone" };
+    $("md-body").replaceChildren(h("p", { class: "md-empty", text: "Dieses Spiel ist nicht mehr in der Liste." }));
     return;
   }
-  const league = leagueOf(match.league);
   const phase = phaseOf(match);
+  const league = leagueOf(match.league);
+  // The frame is only built again for another match, at kickoff or when names, crests or the kickoff time change.
+  const key = JSON.stringify([match.id, phase === "upcoming", match.home, match.away, league, match.kickoff]);
+  if (detail.key !== key) buildDetail(match, league, key);
+  if (phase === "upcoming") return;
+
+  const ht = match.halftime_score ? `Halbzeit ${match.halftime_score.home}:${match.halftime_score.away}` : "";
+  setClass(detail.teams, `md-teams is-${phase}`);
+  setText(detail.score, `${match.score.home}:${match.score.away}`);
+  setText(detail.note, [statusLabel(match), ht].filter(Boolean).join(" · "));
+  const shownTimeline = JSON.stringify([match.timeline ?? [], ui.loadingTimeline === match.id, emptyTimelineText(match)]);
+  if (detail.shownTimeline !== shownTimeline) {
+    detail.shownTimeline = shownTimeline;
+    detail.timeline.replaceChildren(renderTimeline(match));
+  }
+}
+
+function buildDetail(match, league, key) {
   const head = h(
     "div",
     { class: "md-league", "--league": league.color },
@@ -319,26 +253,27 @@ function renderDetail() {
     h("span", { class: "league-name", text: league.name }),
     h("span", { class: "country", text: countryLabel(league) }),
   );
-  if (phase === "upcoming") {
-    body.replaceChildren(
+  if (phaseOf(match) === "upcoming") {
+    detail = { key };
+    $("md-body").replaceChildren(
       head,
       h("div", { class: "md-teams" }, h("span", { class: "md-home", text: match.home.name }), h("span", { class: "md-vs", text: "–" }), h("span", { class: "md-away", text: match.away.name })),
       h("p", { class: "md-kickoff" }, "Anstoß: ", h("b", { text: formatKickoffLong(match.kickoff) })),
     );
     return;
   }
-  const ht = match.halftime_score ? `Halbzeit ${match.halftime_score.home}:${match.halftime_score.away}` : "";
-  body.replaceChildren(
-    head,
-    h(
-      "div",
-      { class: `md-teams is-${phase}` },
-      h("span", { class: "md-home" }, crestIcon(match.home, () => crestBadge(match.home)), h("span", { text: match.home.name })),
-      h("span", { class: "md-score" }, h("b", { text: `${match.score.home}:${match.score.away}` }), h("small", { text: [statusLabel(match), ht].filter(Boolean).join(" · ") })),
-      h("span", { class: "md-away" }, h("span", { text: match.away.name }), crestIcon(match.away, () => crestBadge(match.away))),
-    ),
-    renderTimeline(match),
+  const score = h("b");
+  const note = h("small");
+  const teams = h(
+    "div",
+    {},
+    h("span", { class: "md-home" }, teamCrest(match.home), h("span", { text: match.home.name })),
+    h("span", { class: "md-score" }, score, note),
+    h("span", { class: "md-away" }, h("span", { text: match.away.name }), teamCrest(match.away)),
   );
+  const timeline = h("div");
+  detail = { key, teams, score, note, timeline, shownTimeline: null };
+  $("md-body").replaceChildren(head, teams, timeline);
 }
 
 function renderTimeline(match) {
@@ -396,7 +331,6 @@ function initDetail() {
   dialog.addEventListener("close", () => {
     if (ui.detailId) focusScore(ui.detailId);
     ui.detailId = null;
-    ui.detailMatch = null;
   });
 }
 
@@ -409,8 +343,7 @@ function alertGoals(goals) {
   );
   if (fresh.length === 0) return;
   for (const goal of fresh) {
-    ui.flashUntil.set(goal.match_id, Date.now() + FLASH_MS);
-    ui.freshGoalIds.add(goal.id);
+    ui.freshIds.add(goal.id);
     if (prefs.get("toasts", true) && !ui.sheetOpen) showToast(goal);
   }
   if (soundPrefs.on) sound.play(soundPrefs.kind); // skipped silently until audio is unlocked
@@ -425,7 +358,6 @@ function alertGoals(goals) {
     fab.classList.add("bump");
   }
   if (document.hidden) document.title = `⚽ TOR! ${fresh[fresh.length - 1].home} – ${fresh[fresh.length - 1].away}`;
-  setTimeout(renderTicker, FLASH_MS + 50); // drop the flash class afterwards
 }
 
 function showToast(goal) {
@@ -450,86 +382,43 @@ function showToast(goal) {
 
 // --- Live sync ------------------------------------------------------------------
 
-const sync = {
-  source: null,
-  loading: null,
-  buffer: [],
-  retryMs: 1000,
-
-  start() {
-    this.connect();
-    this.reload();
-    // Browsers retry a broken stream on their own, but give up after some errors
-    // (readyState CLOSED). Then we open a new one.
-    setInterval(() => {
-      if (this.source.readyState === EventSource.CLOSED) this.connect();
-    }, 15_000);
+const sync = new LiveSync({
+  streamUrl: api("/api/stream"),
+  async fetchSnapshot(signal) {
+    const response = await fetch(api("/api/matches"), { headers: { Accept: "application/json" }, signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
   },
-
-  connect() {
-    const source = new EventSource(api("/api/stream"));
-    this.source = source;
-    source.addEventListener("open", () => setConn("live"));
-    source.addEventListener("error", () => setConn(source.readyState === EventSource.CLOSED ? "error" : "connecting"));
-    source.addEventListener("hello", (e) => {
-      const hello = JSON.parse(e.data);
-      if (state && !this.loading && (hello.stream !== state.stream || hello.version !== state.version)) this.reload();
-    });
-    source.addEventListener("resync", () => this.reload());
-    source.addEventListener("changes", (e) => this.onBatch(JSON.parse(e.data)));
-  },
-
+  classify: (batch) => classifyBatch(state, batch),
+  isBehind: (hello) => !state || isBehind(state, hello),
+  onSnapshot,
   onBatch(batch) {
-    if (!state || this.loading) {
-      this.buffer.push(batch);
-      return;
-    }
-    const verdict = classifyBatch(state, batch);
-    if (verdict === "apply") {
-      const goals = applyBatch(state, batch);
-      updateVisibleLeagues(); // the batch may bring new leagues
-      alertGoals(goals);
-      renderAll();
-    } else if (verdict === "reload") {
-      this.reload();
-    }
+    const goals = applyBatch(state, batch);
+    updateVisibleLeagues(); // the batch may bring new leagues
+    alertGoals(goals);
+    for (const event of batch.events) if (event.type === "red_card") ui.freshIds.add(event.id); // no sound, no toast
+    renderAll();
   },
+  onConn: setConn,
+});
 
-  reload() {
-    if (this.loading) return this.loading;
-    this.loading = (async () => {
-      for (;;) {
-        try {
-          const response = await fetch(api("/api/matches"), { headers: { Accept: "application/json" } });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const snapshot = await response.json();
-          serverOffsetMs = Date.parse(snapshot.generated_at) - Date.now();
-          const first = state === null;
-          state = stateFromSnapshot(snapshot);
-          if (first) initLeagues();
-          this.retryMs = 1000;
-          return;
-        } catch {
-          setConn("error");
-          await new Promise((r) => setTimeout(r, this.retryMs));
-          this.retryMs = Math.min(this.retryMs * 2, 30_000);
-        }
-      }
-    })().finally(() => {
-      this.loading = null;
-      const pending = this.buffer.sort((a, b) => a.version - b.version);
-      this.buffer = [];
-      renderAll();
-      for (const batch of pending) this.onBatch(batch);
-    });
-    return this.loading;
-  },
-};
+/** Merge the full state into the page. */
+function onSnapshot(snapshot) {
+  serverOffsetMs = Date.parse(snapshot.generated_at) - Date.now();
+  if (state && state.stream === snapshot.stream && snapshot.version < state.version) return; // batches were faster
+  const missed = state ? goalsMissed(state, snapshot) : [];
+  const first = state === null;
+  state = stateFromSnapshot(snapshot);
+  if (first) initLeagues();
+  updateVisibleLeagues();
+  alertGoals(missed);
+  renderAll();
+}
 
 function setConn(conn) {
   const el = $("conn");
   el.dataset.state = conn;
-  el.textContent = { live: "live", connecting: "verbinde…", error: "getrennt – neuer Versuch…" }[conn];
+  setText(el, { live: "live", connecting: "verbinde…", error: "getrennt – neuer Versuch…" }[conn]);
 }
 
 // --- Controls -------------------------------------------------------------------
@@ -606,7 +495,7 @@ function updateLeagueCount() {
   let text = "";
   if (topOnly) text = "(nur Top)";
   else if (hiddenTop.size) text = "(gefiltert)";
-  $("league-filter-count").textContent = text;
+  setText($("league-filter-count"), text);
 }
 
 function initTabs() {

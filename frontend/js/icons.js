@@ -103,7 +103,7 @@ export function crestIcon(team, fallback) {
   return hotlinkedImage(team.logo, team.name, 18, "crest", fallback);
 }
 
-/** League logo (16 px) for the league header; the flag when there is none. */
+/** League logo (16 px) for the match detail; the flag when there is none. */
 export function leagueLogoIcon(league) {
   return hotlinkedImage(league.logo, league.name, 16, "league-logo", () => flagIcon(league.flag));
 }

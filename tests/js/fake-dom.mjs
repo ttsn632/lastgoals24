@@ -9,6 +9,27 @@ class FakeText extends FakeNode {
   }
 }
 
+class FakeClassList {
+  constructor(el) {
+    this.el = el;
+  }
+  get names() {
+    return (this.el.attrs.class ?? "").split(" ").filter(Boolean);
+  }
+  contains(name) {
+    return this.names.includes(name);
+  }
+  toggle(name, on = !this.contains(name)) {
+    this.el.attrs.class = [...this.names.filter((n) => n !== name), ...(on ? [name] : [])].join(" ");
+  }
+  add(name) {
+    this.toggle(name, true);
+  }
+  remove(name) {
+    this.toggle(name, false);
+  }
+}
+
 class FakeElement extends FakeNode {
   constructor(tag) {
     super();
@@ -19,7 +40,7 @@ class FakeElement extends FakeNode {
     this.listeners = {};
     this.open = false;
     this.style = { setProperty() {} };
-    this.classList = { add() {}, remove() {}, toggle() {} };
+    this.classList = new FakeClassList(this);
     this.dataset = new Proxy(this.attrs, {
       get: (attrs, key) => attrs[`data-${key}`],
       set: (attrs, key, value) => {
@@ -27,6 +48,12 @@ class FakeElement extends FakeNode {
         return true;
       },
     });
+  }
+  get className() {
+    return this.attrs.class ?? "";
+  }
+  set className(value) {
+    this.attrs.class = value;
   }
   setAttribute(key, value) {
     this.attrs[key] = String(value);
@@ -40,14 +67,25 @@ class FakeElement extends FakeNode {
     delete this.attrs[key];
   }
   append(...nodes) {
-    for (const node of nodes) {
-      node.parent = this;
-      this.children.push(node);
-    }
+    for (const node of nodes) this.insertBefore(node, null);
   }
   prepend(node) {
+    this.insertBefore(node, this.children[0] ?? null);
+  }
+  /** Like a browser, moving or removing a node takes the focus away from it. */
+  insertBefore(node, following) {
+    node.parent?.removeChild(node);
     node.parent = this;
-    this.children.unshift(node);
+    this.children.splice(following ? this.children.indexOf(following) : this.children.length, 0, node);
+    this.insertions = (this.insertions ?? 0) + 1;
+  }
+  removeChild(node) {
+    if (node.contains?.(document.activeElement)) document.activeElement = document.body;
+    this.children.splice(this.children.indexOf(node), 1);
+    node.parent = null;
+  }
+  remove() {
+    this.parent?.removeChild(this);
   }
   replaceChildren(...nodes) {
     if (this.contains(document.activeElement)) document.activeElement = document.body;
@@ -59,7 +97,7 @@ class FakeElement extends FakeNode {
     return this.children.map((child) => child.textContent).join("");
   }
   set textContent(text) {
-    this.replaceChildren(new FakeText(String(text)));
+    this.replaceChildren(...(String(text) ? [new FakeText(String(text))] : []));
   }
   *descendants() {
     for (const child of this.children) {
@@ -69,8 +107,8 @@ class FakeElement extends FakeNode {
     }
   }
   matches(selector) {
-    const [, tag, attr, value] = /^([a-z]*)(?:\[([a-z-]+)(?:="(.*)")?\])?$/.exec(selector);
-    return (!tag || this.tag === tag) && (!attr || (value === undefined ? attr in this.attrs : this.attrs[attr] === value));
+    const [, tag, name, attr, value] = /^([a-z]*)(?:\.([a-z_-]+))?(?:\[([a-z-]+)(?:="(.*)")?\])?$/.exec(selector);
+    return (!tag || this.tag === tag) && (!name || this.classList.contains(name)) && (!attr || (value === undefined ? attr in this.attrs : this.attrs[attr] === value));
   }
   querySelectorAll(selector) {
     return [...this.descendants()].filter((el) => el.matches(selector));
@@ -109,6 +147,18 @@ class FakeElement extends FakeNode {
   }
 }
 
+/** `addEventListener` for window and document, plus `fire(type, event)` for the test. */
+function eventTarget() {
+  const listeners = {};
+  return {
+    addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
+    removeEventListener() {},
+    fire(type, event = {}) {
+      for (const listener of listeners[type] ?? []) listener({ target: null, ...event });
+    },
+  };
+}
+
 /** Let pending promise callbacks run. */
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -130,6 +180,7 @@ export async function startApp(respond) {
   const requests = [];
   const sources = [];
   const oscillators = [];
+  const timers = [];
   const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const audioNode = (extra) => ({ connect: (next) => next, start() {}, stop() {}, ...extra });
   const globals = {
@@ -147,12 +198,11 @@ export async function startApp(respond) {
       getElementById: $,
       querySelector: () => null,
       querySelectorAll: () => [],
-      addEventListener() {},
+      ...eventTarget(),
     },
     window: {
       matchMedia: () => ({ matches: false, addEventListener() {} }),
-      addEventListener() {},
-      removeEventListener() {},
+      ...eventTarget(),
       AudioContext: class {
         state = "running";
         currentTime = 0;
@@ -168,9 +218,16 @@ export async function startApp(respond) {
     location: { hash: "" },
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     EventSource: class {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSED = 2;
       constructor() {
         this.listeners = {};
+        this.readyState = 1;
         sources.push(this);
+      }
+      close() {
+        this.readyState = 2;
       }
       addEventListener(type, listener) {
         this.listeners[type] = listener;
@@ -181,7 +238,8 @@ export async function startApp(respond) {
       return { ok: true, json: async () => structuredClone(await respond(path)) };
     },
     setInterval: () => 0,
-    setTimeout: () => 0,
+    setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    clearTimeout: (id) => id && timers.splice(id - 1, 1, { callback() {}, delay: Infinity }),
   };
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -193,6 +251,8 @@ export async function startApp(respond) {
     storage,
     requests,
     tonesPlayed: () => oscillators.length,
-    send: (batch) => sources[0].listeners.changes({ data: JSON.stringify(batch) }),
+    sources,
+    timers,
+    send: (batch) => sources.at(-1).listeners.changes({ data: JSON.stringify(batch) }),
   };
 }

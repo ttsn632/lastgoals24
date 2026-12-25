@@ -2,8 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from backend.diff_engine import diff_match, diff_snapshots
-from backend.models import EventType, Goal, GoalKind, MatchStatus, Score, Side
+from backend.models import (
+    EventType,
+    Goal,
+    GoalKind,
+    MatchStatus,
+    Score,
+    Side,
+    TimelineEvent,
+    TimelineKind,
+)
 from tests.conftest import NOW, make_match
 
 
@@ -159,6 +170,49 @@ def test_red_card() -> None:
     assert event.type is EventType.RED_CARD
     assert event.side is Side.AWAY
     assert event.minute == 71
+
+
+def test_red_card_has_minute_and_player_of_its_timeline_entry() -> None:
+    def card(kind: TimelineKind, side: Side, minute: int, player: str) -> TimelineEvent:
+        return TimelineEvent(kind=kind, side=side, minute=minute, added_time=1, player=player)
+
+    first = (
+        card(TimelineKind.RED_CARD, Side.AWAY, 20, "Gast"),
+        card(TimelineKind.RED_CARD, Side.HOME, 30, "Eins"),
+    )
+    both = (
+        *first,
+        card(TimelineKind.YELLOW_CARD, Side.HOME, 40, "Gelb"),
+        card(TimelineKind.SECOND_YELLOW, Side.HOME, 67, "Zwei"),
+    )
+    old = make_match(minute=70, red_cards=Score(home=1, away=1), timeline=first)
+    sent_off = {"red_cards": Score(home=2, away=1), "timeline": both}
+    running = make_match(minute=71, **sent_off)
+    finished = make_match(status=MatchStatus.FINISHED, minute=None, **sent_off)
+    for new in (running, finished):
+        event = diff_match(old, new, NOW)[0]
+        assert event.type is EventType.RED_CARD
+        assert (event.minute, event.added_time, event.player) == (67, 1, "Zwei")
+    [taken_back] = diff_match(running, old, NOW)
+    assert taken_back.type is EventType.RED_CARD_CANCELLED
+    assert (taken_back.minute, taken_back.player) == (67, "Zwei")
+
+
+def test_red_card_as_first_event_of_a_match_is_reported() -> None:
+    entry = TimelineEvent(kind=TimelineKind.RED_CARD, side=Side.HOME, minute=3, player="Rot")
+    new = make_match(minute=5, red_cards=Score(home=1), timeline=(entry,))
+    [event] = diff_match(make_match(minute=4), new, NOW)
+    assert (event.type, event.minute, event.player) == (EventType.RED_CARD, 3, "Rot")
+
+
+def test_red_card_taken_back_and_given_again() -> None:
+    clear, sent_off = make_match(), make_match(red_cards=Score(home=1))
+    first = diff_match(clear, sent_off, NOW)[0]
+    [event] = diff_match(sent_off, clear, NOW)
+    assert (event.type, event.side) == (EventType.RED_CARD_CANCELLED, Side.HOME)
+    again = diff_match(clear, sent_off, NOW + timedelta(minutes=2))[0]
+    assert again.type is EventType.RED_CARD
+    assert again.id != first.id
 
 
 def test_second_red_card_has_its_own_id() -> None:

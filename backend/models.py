@@ -218,6 +218,7 @@ class EventType(StrEnum):
     GOAL = "goal"
     GOAL_CANCELLED = "goal_cancelled"
     RED_CARD = "red_card"
+    RED_CARD_CANCELLED = "red_card_cancelled"
     KICKOFF = "kickoff"
     HALF_TIME = "half_time"
     SECOND_HALF = "second_half"
@@ -243,13 +244,13 @@ class MatchEvent(Frozen):
     goal_kind: GoalKind | None = None
     detected_at: datetime
     cancels: str | None = None
-    """For `goal_cancelled`: id of the goal event that was taken back, if known."""
+    """For `goal_cancelled` and `red_card_cancelled`: id of the event taken back, if known."""
     cancelled: bool = False
-    """For `goal`: set later by the store when the goal was taken back (VAR)."""
+    """For `goal` and `red_card`: set later by the store when it was taken back (VAR)."""
 
 
 class LeagueBlock(Frozen):
-    """A run of consecutive matches of one league, shown under one header."""
+    """A run of consecutive matches of one league."""
 
     league: str
     matches: tuple[str, ...]
@@ -262,7 +263,7 @@ class Layout(Frozen):
     active: tuple[LeagueBlock, ...] = ()
     """Live and upcoming matches (top of the list)."""
     finished: tuple[LeagueBlock, ...] = ()
-    """Finished less than `visible_for` ago (bottom section "Beendet")."""
+    """Finished less than `visible_for` ago (bottom of the list)."""
     archived: tuple[LeagueBlock, ...] = ()
     """Finished longer ago or at an unknown time (only in the "Beendet" tab)."""
 
@@ -284,7 +285,7 @@ class ChangeBatch(Frozen):
     """New display order, only present when it changed."""
     leagues: tuple[League, ...] = ()
     """Leagues that are new to this snapshot or changed (e.g. a logo arrived), so
-    clients can draw the league header of a new match. Sent before it is needed:
+    clients can draw the league block of a new match. Sent before it is needed:
     every league a match in `matches` refers to is either here or already known."""
 
     @field_serializer("matches", mode="wrap")

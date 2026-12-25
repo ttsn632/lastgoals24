@@ -35,6 +35,8 @@
   --font-size-mobile: 14px;
   --font-size-small: 12px;
   --font-size-tiny: 11px;
+  --font-size-micro: 10px;  /* half-time score, league code */
+  --font-size-score: 18px;
   --font-size-logo: 20px;
   --font-size-heading: 16px;
   --line-height: 1.4;
@@ -43,8 +45,13 @@
   --crest-size: 18px;
   --crest-font: 7.5px;
 
+  /* Match rows */
+  --row-height: 48px;
+  --row-gap: 5px;
+
   /* Radii */
-  --radius-card: 12px;      /* ticker card, modals */
+  --radius-card: 12px;      /* toasts, empty list */
+  --radius-row: 9px;        /* one match */
   --radius-goals: 14px;     /* "Letzte Tore" card */
   --radius-control: 10px;   /* segment control, search, dropdown */
   --radius-segment: 8px;    /* one tab inside the segment control */
@@ -68,7 +75,6 @@
   --line: #eef0f3;
   --border: #e5e7eb;
   --row: #ffffff;
-  --row-alt: #fcfcfd;
   --row-hover: #f6f8fb;
   --input-bg: #ffffff;
   --backdrop: rgba(17, 24, 39, 0.45);
@@ -89,7 +95,7 @@
   --segment-active-bg: #ffffff;
   --segment-active-text: #111827;
 
-  /* League header: light bar, 4px stripe and name in the league colour */
+  /* League in the match detail: light bar, 4px stripe and name in the league colour */
   --league-bar-bg: #fafafa;
   --league-stripe: 4px;
   --league-text-mix: 100%;  /* share of the league colour in the name (rest white) */
@@ -102,8 +108,11 @@
   --score-live-bg: #fff1f2;
   --score-live-text: #e11d48;
   --score-upcoming-text: #9ca3af;
-  --flash: #fde68a;           /* goal: score pill blink */
-  --flash-row: #fffbeb;       /* goal: row blink */
+  --goal-bg: #15803d;         /* goal within the last minute: the score ... */
+  --goal-text: #ffffff;
+  --goal-soft-bg: #dcfce7;    /* ... and the name of the scoring team */
+  --goal-soft-text: #166534;
+  --goal-ring: rgba(21, 128, 61, 0.55);
   --red-card: #dc2626;
   --yellow-card: #facc15;
 
@@ -111,8 +120,10 @@
   --goals-bg: #ffffff;
   --goals-head-text: #111827;
   --newest: #fffbeb;
-  --badge-text: #ffffff;      /* text on the league-coloured minute badge */
-  --scored: #e11d48;          /* the goal that was just scored */
+  --goal-minute-bg: #e11d48;  /* minute badge, the same for every league */
+  --badge-text: #ffffff;      /* text on the minute badge and the league block */
+  --scorer-pill-bg: #1f2937;  /* the team that scored or got the card */
+  --scorer-pill-text: #ffffff;
 
   /* Toast */
   --toast-bg: #111827;
@@ -145,7 +156,6 @@ html[data-theme="dark"] {
   --line: #1f2937;
   --border: #374151;
   --row: #111827;
-  --row-alt: #131b2a;
   --row-hover: #172033;
   --input-bg: #111827;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5);
@@ -168,12 +178,13 @@ html[data-theme="dark"] {
   --score-live-bg: rgba(225, 29, 72, 0.16);
   --score-live-text: #fb7185;
   --score-upcoming-text: #6b7280;
-  --flash: #a16207;
-  --flash-row: #2a2410;
+  --goal-soft-bg: rgba(34, 197, 94, 0.18);
+  --goal-soft-text: #86efac;
+  --goal-ring: rgba(74, 222, 128, 0.5);
   --goals-bg: #111827;
   --goals-head-text: #f9fafb;
   --newest: #211d0f;
-  --scored: #fb7185;
+  --scorer-pill-bg: #4b5563;
   --toast-bg: #1f2937;
   --button-bg: #1f2937;
   --button-text: #e5e7eb;
