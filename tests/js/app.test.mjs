@@ -129,6 +129,7 @@ test("a goal rolls in, marks score and scorer for a minute, then the mark goes",
   assert.equal(row("live"), node);
   assert.ok(node.classList.contains("goal-fresh"));
   assert.ok(node.querySelector(".score").classList.contains("pop"));
+  assert.ok(node.classList.contains("match--goal"));
   assert.deepEqual(node.querySelectorAll(".digit").map((d) => [d.textContent, d.classList.contains("roll"), d.getAttribute("data-old")]), [["1", true, "0"], ["0", false, null]]);
   assert.deepEqual(node.querySelectorAll(".scorer").map((n) => n.querySelector(".m-full").textContent), ["live Heim"]);
 
@@ -136,6 +137,9 @@ test("a goal rolls in, marks score and scorer for a minute, then the mark goes",
   for (const listener of node.querySelector(".score").listeners.animationend) listener({ animationName: "score-pop" });
   scored(1, []);
   assert.equal(node.querySelector(".roll"), null);
+  assert.ok(node.classList.contains("match--goal")); // an update does not cut the pulse of the card short
+  for (const listener of node.listeners.animationend) listener({ animationName: "goal-pulse" });
+  assert.ok(!node.classList.contains("match--goal"));
   assert.ok(node.classList.contains("goal-fresh"));
 
   const end = page.timers.filter((t) => t.delay > 50_000 && t.delay < 70_000).at(-1);

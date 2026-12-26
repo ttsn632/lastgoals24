@@ -139,6 +139,7 @@ button, input, select { font: inherit; color: inherit; }
 .match.is-live .m-minute { color: var(--live-minute); }
 .m-kickoff { font-size: var(--font-size-micro); color: var(--muted); }
 .m-kickoff:empty { display: none; }
+.m-hint { display: none; } /* phones only, see below */
 
 .m-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .m-home { flex-direction: row-reverse; text-align: right; }
@@ -197,6 +198,14 @@ button, input, select { font: inherit; color: inherit; }
   60% { transform: scale(1.06); }
   100% { transform: scale(1); box-shadow: 0 0 0 12px transparent; }
 }
+
+/* The whole card pulses three times with it. */
+.match.match--goal { background: var(--row-goal); animation: goal-pulse 0.6s ease-in-out 3; }
+@keyframes goal-pulse { 0%, 100% { background-color: var(--row); } 50% { background-color: var(--row-goal); } }
+
+/* Dangerous attack: only the hint line pulses softly in red. Not used yet. */
+.m-hint.match__hint--danger { background: var(--hint-danger); color: var(--text); animation: danger-pulse 1.2s ease-in-out infinite; }
+@keyframes danger-pulse { 0%, 100% { background-color: transparent; } 50% { background-color: var(--hint-danger); } }
 
 /* --- Last goals card ------------------------------------------------------- */
 
@@ -401,12 +410,24 @@ button, input, select { font: inherit; color: inherit; }
   .toast { min-width: 0; max-width: none; }
 }
 
-/* --- Phones: both team names readable from 360 px ---------------------------- */
+/* --- Phones: score centred in the card, both team names readable from 360 px --- */
 
 @media (max-width: 600px) {
-  .match { grid-template-columns: 32px 38px minmax(0, 1fr) minmax(44px, max-content) minmax(0, 1fr) 2px; height: auto; min-height: var(--row-height); }
+  /* League at the left and time at the right are equally wide, so the score is in the middle. */
+  .match {
+    grid-template: "league home middle away time" 1fr "league hint hint hint time" auto / 38px minmax(0, 1fr) minmax(44px, max-content) minmax(0, 1fr) 38px;
+    height: auto; min-height: var(--row-height);
+  }
+  .m-league { grid-area: league; }
+  .m-home { grid-area: home; }
+  .m-middle { grid-area: middle; }
+  .m-away { grid-area: away; }
+  .m-time { grid-area: time; }
+  .m-hint { grid-area: hint; display: block; min-width: 0; margin: 0 2px 3px; padding: 1px 4px; border-radius: var(--radius-badge); text-align: center; font-size: var(--font-size-micro); line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-hint:empty { display: none; }
   .m-country { letter-spacing: 0; }
   .m-minute { letter-spacing: -0.2px; }
+  .m-minute.long { font-size: var(--font-size-micro); letter-spacing: -0.4px; }
   .m-team { gap: 2px; padding: 0 1px; }
   .m-name { padding: 2px; text-overflow: clip; }
   .m-full { display: none; }
@@ -435,4 +456,5 @@ button, input, select { font: inherit; color: inherit; }
   /* A goal only changes colours. */
   .score.pop, .digit.roll > span { animation: none !important; }
   .digit.roll::after { content: none; }
+  .match.match--goal, .m-hint.match__hint--danger { animation: none !important; } /* keep the tint, without the pulse */
 }
