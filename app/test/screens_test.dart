@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -748,6 +749,99 @@ void main() {
         expect(sent(), 2);
       });
     }
+
+    testWidgets('locks the draft until there is an answer', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = FakeServer();
+      final answer = Completer<http.Response>();
+      server.answers['POST /api/app/slips'] = (_) => answer.future;
+      final account = await loadedAccount(tester, server);
+      final draft = complete()..tips.removeRange(2, 20);
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: draft),
+        size: const Size(390, 2400),
+      );
+      await tester.tap(find.text('Korrigieren'));
+      await tester.pumpAndSettle();
+      final odds = find.widgetWithText(TextField, 'Quote').first;
+      final add = find.widgetWithText(OutlinedButton, '+ Tipp');
+      bool canTap(Finder finder) =>
+          tester.getSemantics(finder).getSemanticsData().hasAction(SemanticsAction.tap);
+      String shown() => tester.widget<TextField>(odds).controller!.text;
+      await tester.enterText(odds, '1,85');
+      expect((canTap(add), canTap(odds)), (true, true));
+
+      await tester.tap(save);
+      await tester.pump();
+      await tester.pump();
+      tester.testTextInput.updateEditingValue(const TextEditingValue(text: '9'));
+      await tester.pump();
+      expect((shown(), draft.tips.first.odds), ('1,85', 1.85));
+      await tester.tap(odds, warnIfMissed: false);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isFalse);
+      for (final target in [
+        add,
+        find.text('Entfernen').first,
+        find.text('1 · Heimsieg').first,
+        find.text('Anstoß wählen').first,
+        find.text('Spiel suchen').first,
+      ]) {
+        await tester.tap(target, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect((shown(), draft.tips.first.odds, draft.tips.length), ('1,85', 1.85, 2));
+      expect(save.hitTestable(), findsOneWidget);
+      expect((canTap(add), canTap(odds)), (false, false));
+      for (var i = 0; i < 12; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final focused = FocusManager.instance.primaryFocus?.context;
+        expect(
+          focused?.findAncestorWidgetOfExactType<ListView>(),
+          isNull,
+          reason: 'after $i tabs',
+        );
+      }
+
+      answer.complete(FakeServer.json({'detail': 'Gerade überlastet.'}, 503));
+      await tester.pumpAndSettle();
+      expect(find.text('Gerade überlastet.'), findsOneWidget);
+      expect((canTap(add), canTap(odds)), (true, true));
+      await tester.tap(odds);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(odds, '2,10');
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect((shown(), draft.tips.first.odds, draft.tips.length), ('2,10', 2.1, 3));
+      semantics.dispose();
+    });
+
+    testWidgets('locks the way from the check to the form as well', (tester) async {
+      final server = FakeServer();
+      final answer = Completer<http.Response>();
+      server.answers['POST /api/app/slips'] = (_) => answer.future;
+      final account = await loadedAccount(tester, server);
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: complete()..tips.removeRange(2, 20)),
+      );
+      await tester.tap(save);
+      await tester.pump();
+      await tester.tap(find.text('Korrigieren'), warnIfMissed: false);
+      await tester.pump();
+      expect(find.byType(TextField), findsNothing);
+
+      answer.complete(FakeServer.json({'detail': 'Gerade überlastet.'}, 503));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Korrigieren'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsWidgets);
+    });
 
     testWidgets('is in reach with the keyboard open and large text', (tester) async {
       final account = await loadedAccount(tester, FakeServer());

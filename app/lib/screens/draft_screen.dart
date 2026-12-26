@@ -169,6 +169,8 @@ class DraftScreen extends StatefulWidget {
 class _DraftScreenState extends State<DraftScreen> {
   late bool _editing = widget.draft.missing.isNotEmpty;
 
+  bool _saving = false;
+
   bool get _typed => widget.draft.origin == SlipOrigin.manual;
 
   Future<void> _save() async {
@@ -178,7 +180,14 @@ class _DraftScreenState extends State<DraftScreen> {
     }
     final route = ModalRoute.of(context)!;
     final navigator = Navigator.of(context);
-    final slip = await AccountScope.read(context).add(widget.draft);
+    final account = AccountScope.read(context);
+    final Slip slip;
+    setState(() => _saving = true);
+    try {
+      slip = await account.add(widget.draft);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (route.isCurrent) {
       navigator.popUntil((route) => route.isFirst);
       unawaited(navigator.push(slipRoute(slip.id, imported: true)));
@@ -215,7 +224,12 @@ class _DraftScreenState extends State<DraftScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (_editing) ..._form() else ..._summary(),
+                for (final child in _editing ? _form() : _summary())
+                  ExcludeFocus(
+                    key: child.key,
+                    excluding: _saving,
+                    child: AbsorbPointer(absorbing: _saving, child: child),
+                  ),
               ],
             ),
           ),
