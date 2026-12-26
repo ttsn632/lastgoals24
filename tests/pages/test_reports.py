@@ -12,7 +12,7 @@ import pytest
 from backend.config import Settings
 from backend.leagues import TOP_LEAGUES_BY_KEY
 from backend.main import create_app
-from backend.models import MatchStatus, Score, Side, TimelineEvent, TimelineKind
+from backend.models import MatchStatus, Score, Side, TimelineEvent, TimelineKind, Venue
 from backend.pages.report import ReportUnavailable, ReportWriter
 from backend.pages.report_facts import facts_for, problem_with
 from backend.providers import MockProvider
@@ -114,6 +114,48 @@ async def test_corrected_match_gets_a_new_report(site: Site) -> None:
     assert "C. Korrektur traf" in await site.html(PATH)
 
 
+async def test_match_followed_live_gets_its_report_after_the_final_whistle(site: Site) -> None:
+    writer = with_writer(site)
+    await site.show(finished(status=MatchStatus.SECOND_HALF, minute=90))
+    site.clock.now += timedelta(minutes=11)
+    await site.show(finished())
+    site.clock.now += timedelta(minutes=9)
+    assert await site.pages.write_report() is False
+    site.clock.now += timedelta(minutes=2)
+    assert await site.pages.write_report() is True
+    assert TEXT in await site.html(PATH)
+    await site.show(finished(venue=Venue(name="Stadion")))  # no other facts, no other report
+    site.clock.now += timedelta(hours=1)
+    assert await site.pages.write_report() is False
+    assert TEXT in await site.html(PATH)
+    assert len(writer.facts) == 1
+
+
+async def test_cancelled_after_the_end_is_no_longer_due(site: Site) -> None:
+    writer = with_writer(site)
+    await site.show(finished())
+    await site.show(finished(status=MatchStatus.CANCELLED))
+    site.clock.now += timedelta(hours=1)
+    assert await site.pages.write_report() is False
+    assert writer.facts == []
+
+
+async def test_cancelled_while_an_unusable_report_is_written(site: Site) -> None:
+    class CancelledMeanwhile(FakeWriter):
+        async def write(self, facts: str) -> str | None:
+            await site.show(finished(status=MatchStatus.CANCELLED))
+            return await super().write(facts)
+
+    writer = CancelledMeanwhile(None)
+    site.pages._writer = writer  # type: ignore[assignment]
+    await site.show(finished())
+    site.clock.now += timedelta(hours=1)
+    assert await site.pages.write_report() is True
+    site.clock.now += timedelta(hours=1)
+    assert await site.pages.write_report() is False
+    assert len(writer.facts) == 1
+
+
 async def test_daily_limit_and_order(pages_db: object) -> None:
     site = Site(report_daily_limit=1)
     writer = with_writer(site)
@@ -133,6 +175,9 @@ async def test_unusable_reports_are_given_up(site: Site) -> None:
     await site.show(finished())
     site.clock.now += timedelta(hours=1)
     assert [await site.pages.write_report() for _ in range(4)] == [True, True, True, False]
+    await site.show(finished(venue=Venue(name="Stadion")))  # saved again with the same facts
+    site.clock.now += timedelta(hours=1)
+    assert await site.pages.write_report() is False
     assert len(writer.facts) == 3
 
 

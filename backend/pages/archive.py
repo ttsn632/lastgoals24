@@ -180,6 +180,8 @@ class Archive:
         slug = row["slug"] if row and row["slug_base"] == base else self._claim(db, base, match.id)
         key = facts_key(match)
         same_facts = row is not None and row["report_key"] == key
+        report = row["report"] if row and same_facts else None
+        attempts = row["report_attempts"] if row and same_facts else 0
         shown = match.phase is not Phase.UPCOMING and match.score_known
         values: Row = {
             "id": match.id,
@@ -197,10 +199,10 @@ class Archive:
             "updated_at": _iso(now),
             "next_check": check,
             "moved_from": self._moved_from(row, known, match),
-            "report": row["report"] if row and same_facts else None,
+            "report": report,
             "report_key": key,
-            "report_due": row["report_due"] if row and same_facts else wants_report(match),
-            "report_attempts": row["report_attempts"] if row and same_facts else 0,
+            "report_due": wants_report(match) and report is None and attempts < MAX_REPORT_ATTEMPTS,
+            "report_attempts": attempts,
             "state": _encode(match),
         }
         columns = ", ".join(values)
@@ -368,7 +370,8 @@ class Archive:
         with self._open() as db:
             db.execute(
                 "UPDATE matches SET report_attempts = report_attempts + 1,"
-                " report_due = report_attempts + 1 < ? WHERE id = ? AND report_key = ?",
+                " report_due = report_due AND report_attempts + 1 < ?"
+                " WHERE id = ? AND report_key = ?",
                 (MAX_REPORT_ATTEMPTS, match.id, facts_key(match)),
             )
 
