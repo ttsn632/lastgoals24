@@ -310,6 +310,60 @@ def test_a_goal_after_90_minutes_is_teased_without_a_score_after_90_minutes(
     assert kinds(store.apply([over], at(6))) == [EventType.GOAL, EventType.FULL_TIME]
 
 
+KANE = Goal(side=HOME, minute=12, scorer="Kane")
+OLISE = Goal(side=HOME, minute=13, scorer="Olise")
+
+
+def listed(minute: int, *goals: Goal) -> Match:
+    return scored(
+        sum(goal.side is HOME for goal in goals),
+        sum(goal.side is AWAY for goal in goals),
+        minute=minute,
+        goals=goals,
+    )
+
+
+@pytest.mark.parametrize("side", [HOME, AWAY])
+def test_a_shown_goal_with_other_minute_and_scorer_is_no_new_goal(side: Side) -> None:
+    corrected = OLISE.model_copy(update={"side": side})
+    store = make_store(listed(60, KANE))
+    batch = store.apply([listed(60, corrected)], NOW)
+    assert not store.chances
+    assert store.matches["m1"].goals == (corrected,)
+    credited = [
+        (EventType.GOAL_CANCELLED, "Kane", 0, 0),
+        (EventType.GOAL, "Olise", 0, 1),
+    ]
+    assert told(batch) == ([] if side is HOME else credited)
+
+
+@pytest.mark.parametrize(("side", "score"), [(HOME, (2, 0)), (AWAY, (1, 1))])
+def test_only_the_new_goal_is_teased_when_a_shown_one_is_corrected(
+    side: Side, score: tuple[int, int]
+) -> None:
+    after = listed(60, OLISE, Goal(side=side, minute=60, scorer="Neu"))
+    store = make_store(listed(60, KANE))
+    assert told(store.apply([after], NOW)) == []
+    assert teasers(store) == {"m1": side}
+    assert store.matches["m1"].score == Score(home=1)
+    assert told(store.apply([after], at(6))) == [(EventType.GOAL, "Neu", *score)]
+    assert store.matches["m1"] == after
+
+
+@pytest.mark.parametrize(("side", "score"), [(HOME, (2, 0)), (AWAY, (1, 1))])
+def test_a_correction_of_a_shown_goal_leaves_a_running_teaser_alone(
+    side: Side, score: tuple[int, int]
+) -> None:
+    new = Goal(side=side, minute=60, scorer="Neu")
+    store = make_store(listed(60, KANE))
+    store.apply([listed(60, KANE, new)], NOW)
+    after = listed(60, OLISE, new)
+    assert store.apply([after], at(3)) is None
+    assert teasers(store) == {"m1": side}
+    assert told(store.apply([after], at(6))) == [(EventType.GOAL, "Neu", *score)]
+    assert store.matches["m1"] == after
+
+
 def test_an_award_ends_a_running_teaser() -> None:
     store = make_store()
     store.apply([scored()], NOW)

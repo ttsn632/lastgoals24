@@ -16,6 +16,7 @@ from __future__ import annotations
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
+from functools import partial
 
 from backend.diff_engine import new_goals
 from backend.models import (
@@ -92,8 +93,8 @@ def _without_teaser(shown: Match, reported: Match, actual: Match) -> Score:
     """The shown score with the changes that are not new goals and thus need no teaser.
 
     These are shown goals taken back (VAR) and shown goals credited to the other team.
-    If the goal details do not tell a new goal of the other team from a credited one,
-    it counts as credited.
+    If the goal details do not tell a new goal from a corrected or credited one, it
+    counts as the known goal.
     """
     kept: dict[Side, int] = {}
     credited: dict[Side, int] = {}
@@ -103,8 +104,8 @@ def _without_teaser(shown: Match, reported: Match, actual: Match) -> Score:
         kept[side] = min(count - len(gone), actual.score.get(side))
         lost = count - kept[side]
 
-        _, new = _pair(_counted(reported, other), _counted(actual, other), *_SAME_GOAL)
-        unpaired, unexplained = _pair(gone, new, _is_same_moment)
+        _, new = _pair(_counted(reported, other), _counted(actual, other), *_same_goal(reported))
+        unpaired, unexplained = _pair(gone, new, partial(_is_not_newer, reported))
         moved = len(gone) - len(unpaired) + min(lost - len(gone), len(unexplained))
         gained = max(0, actual.score.get(other) - reported.score.get(other))
         credited[other] = min(moved if new else lost, gained)
@@ -121,7 +122,7 @@ def _goals_taken_back(reported: Match, actual: Match, side: Side) -> list[tuple[
     the goal details do not tell which goal is gone.
     """
     after = _counted(actual, side)
-    gone, _ = _pair(_counted(reported, side), after, *_SAME_GOAL)
+    gone, _ = _pair(_counted(reported, side), after, *_same_goal(reported))
     dropped = reported.score.get(side) - actual.score.get(side)
     is_complete = len(after) == actual.score.get(side)
     return gone if is_complete or len(gone) == dropped else []
@@ -144,12 +145,25 @@ def _is_unnamed(goal: Goal, other: Goal) -> bool:
     return goal.scorer is None or other.scorer is None
 
 
-def _is_same_moment(goal: Goal, other: Goal) -> bool:
-    return _is_same_time(goal, other) and (_is_same_scorer(goal, other) or _is_unnamed(goal, other))
+def _is_not_newer(reported: Match, goal: Goal, other: Goal) -> bool:
+    """False if `other` fell after `goal` and not before the minute of `reported`."""
+    if reported.minute is None:
+        return True
+    time = (other.minute, other.added_time or 0)
+    clock = (reported.minute, reported.added_time or 0)
+    return time <= (goal.minute, goal.added_time or 0) or time < clock
 
 
-_SAME_GOAL = (operator.eq, _is_same_time, _is_same_scorer, _is_unnamed)
-"""When two listed goals of a team are one goal, maybe with corrected details; best first."""
+def _same_goal(reported: Match) -> tuple[Callable[[Goal, Goal], bool], ...]:
+    """Rules that tell a goal of `reported` and a later listed one of that team are the
+    same, maybe with corrected details; best rule first."""
+    return (
+        operator.eq,
+        _is_same_time,
+        _is_same_scorer,
+        _is_unnamed,
+        partial(_is_not_newer, reported),
+    )
 
 
 def _pair(
