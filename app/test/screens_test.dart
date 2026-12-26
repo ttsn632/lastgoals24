@@ -695,6 +695,86 @@ void main() {
     }
   });
 
+  group('the button to save', () {
+    final save = find.text('Schein speichern');
+    DraftSlip complete() => DraftSlip(
+      origin: SlipOrigin.photo,
+      stakeCents: 1000,
+      payoutCents: 5090,
+      tips: [for (var i = 0; i < 20; i++) DraftTip(home: 'Heim $i', away: 'Gast $i')],
+    );
+
+    for (final (view, correct) in [('check', false), ('form', true)]) {
+      testWidgets('sends the slip once and keeps its error ($view)', (tester) async {
+        final server = FakeServer();
+        final answer = Completer<http.Response>();
+        server.answers['POST /api/app/slips'] = (_) => answer.future;
+        int sent() => server.requests
+            .where((r) => r.method == 'POST' && r.url.path == '/api/app/slips')
+            .length;
+        final account = await loadedAccount(tester, server);
+        await pumpApp(tester, account, DraftScreen(draft: complete()));
+        Future<void> scroll(double by) async {
+          for (var i = 0; i < 3; i++) {
+            await tester.drag(find.byType(ListView), Offset(0, by));
+            await tester.pump();
+            await tester.pump(const Duration(seconds: 1));
+          }
+        }
+
+        if (correct) {
+          await scroll(-3000);
+          await tester.tap(find.text('Korrigieren'));
+          await tester.pumpAndSettle();
+        }
+        await scroll(-3000);
+        await tester.tap(save);
+        await tester.pump();
+        expect(sent(), 1);
+        await scroll(3000);
+        await scroll(-3000);
+        await tester.tap(save);
+        await tester.pump();
+        expect(sent(), 1);
+
+        await scroll(3000);
+        answer.complete(FakeServer.json({'detail': 'Gerade überlastet.'}, 503));
+        await tester.pumpAndSettle();
+        expect(find.text('Gerade überlastet.').hitTestable(), findsOneWidget);
+        await scroll(-3000);
+        expect(find.text('Gerade überlastet.').hitTestable(), findsOneWidget);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(sent(), 2);
+      });
+    }
+
+    testWidgets('is in reach with the keyboard open and large text', (tester) async {
+      final account = await loadedAccount(tester, FakeServer());
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: DraftSlip()),
+        size: const Size(320, 568),
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 520);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        expect(save.hitTestable(), findsOneWidget);
+        expect(tester.getRect(save).bottom, lessThan(568 - 260));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+      }
+      final error = find.textContaining('Es fehlt noch');
+      await tester.ensureVisible(error);
+      await tester.pumpAndSettle();
+      expect(error.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('typed odds keep three decimals, amounts their thousands', (tester) async {
     final draft = DraftSlip();
     final account = await loadedAccount(tester, FakeServer());

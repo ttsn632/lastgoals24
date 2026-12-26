@@ -166,6 +166,10 @@ $slipPage''').cleaned;
         '18055 Rostock',
         '35435 Wettenberg',
         '91443 Scheinfeld',
+        '60311 Frankfurt/Main',
+        '06108 Halle/Saale',
+        '61231 Bad Nauheim, Deutschland',
+        '48213 Bodø/Glimt',
       ]) {
         expect(page('$line\n$slipPage').cleaned, slipPage, reason: line);
       }

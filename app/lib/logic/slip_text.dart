@@ -58,9 +58,10 @@ class PageText {
     caseSensitive: false,
     unicode: true,
   );
+  static const _place = r'\p{L}[\p{L}\p{M}.()]*(?:(?:\s+|-|\s*/\s*)[\p{L}\p{M}.()]+)*';
   static final _town = RegExp(
     r'^(?:[A-Z]{1,3}-)?(?!1[89]\d\d\s)\d{4,5}\s+'
-    r'\p{L}[\p{L}\p{M}.()]*(?:(?:\s+|-)[\p{L}\p{M}.()]+)*$',
+    '$_place(?:\\s*,\\s*$_place)?\$',
     unicode: true,
   );
   static final _slipWord = RegExp(

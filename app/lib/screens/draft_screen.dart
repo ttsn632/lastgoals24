@@ -198,21 +198,42 @@ class _DraftScreenState extends State<DraftScreen> {
             : 'Erkannt · bitte prüfen',
       ),
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (widget.preview != null) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: ColoredBox(
-              color: Palette.ink,
-              child: SizedBox(height: 220, child: _Preview(widget.preview!)),
+    body: LayoutBuilder(
+      builder: (context, space) => Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (widget.preview != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: ColoredBox(
+                      color: Palette.ink,
+                      child: SizedBox(height: 220, child: _Preview(widget.preview!)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_editing) ..._form() else ..._summary(),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+          Material(
+            color: Colors.white,
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: space.maxHeight / 2),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: ActionButton(label: 'Schein speichern', onPressed: _save),
+                ),
+              ),
+            ),
+          ),
         ],
-        if (_editing) ..._form() else ..._summary(),
-      ],
+      ),
     ),
   );
 
@@ -258,8 +279,6 @@ class _DraftScreenState extends State<DraftScreen> {
         ),
       ),
       const SizedBox(height: 14),
-      ActionButton(label: 'Schein speichern', onPressed: _save),
-      const SizedBox(height: 8),
       OutlinedButton(
         onPressed: () => setState(() => _editing = true),
         child: const Text('Korrigieren'),
@@ -384,8 +403,6 @@ class _DraftScreenState extends State<DraftScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
-      ActionButton(label: 'Schein speichern', onPressed: _save),
     ];
   }
 }
