@@ -511,11 +511,13 @@ class _TipFieldsState extends State<_TipFields> {
             ),
           if (tip.market == 'other')
             _Field(
+              key: const ValueKey('text'),
               label: 'Beschreibung (wird nicht ausgewertet)',
               value: tip.text,
               onChanged: (text) => tip.text = text,
             ),
           _Field(
+            key: const ValueKey('odds'),
             label: 'Quote',
             value: tip.odds == null || tip.odds!.isNaN ? '' : oddsText(tip.odds!),
             number: true,

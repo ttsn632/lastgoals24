@@ -195,6 +195,33 @@ void main() {
     );
   });
 
+  testWidgets('an error of the login mail does not stay for the code', (tester) async {
+    final server = FakeServer(email: null);
+    server.answers['POST /api/app/account/login-link'] = (_) =>
+        FakeServer.json({'detail': 'Zu viele Versuche.'}, 429);
+    server.answers['POST /api/app/account/login'] = (_) =>
+        FakeServer.json({'detail': 'Der Link ist abgelaufen.'}, 400);
+    final account = await loadedAccount(tester, server);
+    await pumpApp(tester, account, const SlipsTab());
+    await tester.enterText(find.byType(TextField), 'ich@example.com');
+    await tester.pump();
+    await tester.tap(find.text('Anmeldelink schicken'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zu viele Versuche.'), findsOneWidget);
+    await tester.tap(find.text('Ich habe schon einen Link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zu viele Versuche.'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'abcdefgh1234');
+    await tester.pump();
+    await tester.tap(find.text('Anmelden').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Der Link ist abgelaufen.'), findsOneWidget);
+    await tester.tap(find.text('Neuen Link anfordern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Der Link ist abgelaufen.'), findsNothing);
+  });
+
   testWidgets('a slip is shown as a table and as paper to draw on', (tester) async {
     final account = await loadedAccount(tester, FakeServer(slips: slips));
     await pumpApp(tester, account, const SlipDetail(id: 1));
@@ -683,6 +710,58 @@ void main() {
     }
     await tester.enterText(find.widgetWithText(TextField, 'Einsatz in €'), '1.000');
     expect(draft.stakeCents, 100000);
+  });
+
+  group('another bet leaves the texts in their fields', () {
+    String shown(WidgetTester tester, String label) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, label)).controller!.text;
+
+    Future<void> pick(WidgetTester tester, String from, String to) async {
+      await tester.tap(find.text(from));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(to).last);
+      await tester.pumpAndSettle();
+    }
+
+    const description = 'Beschreibung (wird nicht ausgewertet)';
+
+    testWidgets('to another tip', (tester) async {
+      final draft = DraftSlip();
+      final tip = draft.tips.single;
+      final account = await loadedAccount(tester, FakeServer());
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: draft),
+        size: const Size(390, 2000),
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Quote'), '1,85');
+      await pick(tester, '1 · Heimsieg', 'Anderer Tipp');
+      expect((shown(tester, description), tip.text), ('', ''));
+      expect((shown(tester, 'Quote'), tip.odds), ('1,85', 1.85));
+    });
+
+    testWidgets('from another tip', (tester) async {
+      final tip = DraftTip(
+        market: 'other',
+        selection: null,
+        text: 'Handicap 0:1',
+        odds: 2.1,
+      );
+      final account = await loadedAccount(tester, FakeServer());
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: DraftSlip(tips: [tip])),
+        size: const Size(390, 2000),
+      );
+      await pick(tester, 'Anderer Tipp', '1 · Heimsieg');
+      expect(find.widgetWithText(TextField, description), findsNothing);
+      expect((shown(tester, 'Quote'), tip.odds), ('2,10', 2.1));
+      await pick(tester, '1 · Heimsieg', 'Anderer Tipp');
+      expect((shown(tester, description), tip.text), ('Handicap 0:1', 'Handicap 0:1'));
+      expect((shown(tester, 'Quote'), tip.odds), ('2,10', 2.1));
+    });
   });
 
   testWidgets('without a Firebase project push stays off', (tester) async {

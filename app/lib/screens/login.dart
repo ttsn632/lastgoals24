@@ -70,6 +70,7 @@ class _LoginFormState extends State<LoginForm> {
       ),
     ),
     ActionButton(
+      key: const ValueKey('send'),
       label: 'Anmeldelink schicken',
       enabled: _email.text.contains('@'),
       onPressed: _send,
@@ -98,6 +99,7 @@ class _LoginFormState extends State<LoginForm> {
         decoration: const InputDecoration(labelText: 'Link oder Code aus der E-Mail'),
       ),
       ActionButton(
+        key: const ValueKey('log in'),
         label: 'Anmelden',
         enabled: token != null,
         onPressed: () => AccountScope.read(context).logIn(token!),
