@@ -40,7 +40,7 @@ class MatchStore:
         self.stream_id: str = secrets.token_hex(6)
         """Random per process, lets clients notice a server restart."""
         self.version: int = 0
-        """Increases by one for every poll that changed anything."""
+        """Increases by one for every `apply` that changed anything."""
         self.matches: dict[str, Match] = {}
         """What the live list shows: without the goals that are still being teased."""
         self.actual: dict[str, Match] = {}

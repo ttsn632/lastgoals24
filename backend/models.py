@@ -291,7 +291,8 @@ class Layout(Frozen):
 
 
 class ChangeBatch(Frozen):
-    """Everything that changed in one poll. Sent to browsers as one SSE message."""
+    """Everything that changed in one poll or when a goal teaser ended. Sent to browsers
+    as one SSE message."""
 
     stream: str
     """Random id of this server process; changes when the server restarts."""
