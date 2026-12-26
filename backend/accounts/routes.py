@@ -12,7 +12,7 @@ app is no browser and needs no CORS headers.
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -30,6 +30,7 @@ from backend.accounts.evaluate import Bet, Market, is_valid_bet
 from backend.accounts.fixtures import Fixtures, FixturesUnavailable
 from backend.accounts.images import MAX_BYTES, ImageError, prepare_photo
 from backend.accounts.mail import MailError, send_login_link
+from backend.accounts.page_text import without_customer_data
 from backend.accounts.slips import (
     MAX_TICKET,
     MAX_TIPS,
@@ -86,7 +87,7 @@ class LoginView(AccountView):
 
 
 class DraftTip(BaseModel):
-    """A tip read from a photo, for the user to check."""
+    """A tip as it was read, for the user to check."""
 
     home: str
     away: str
@@ -102,8 +103,16 @@ class DraftTip(BaseModel):
     fixture: FixtureView | None
 
 
+class PageText(BaseModel):
+    """The visible text of a bookmaker's page with a slip, sent by the app."""
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
+    bookmaker: Annotated[str, Field(max_length=80)] = ""
+    """Whose page it is. Used if the text does not name the company."""
+
+
 class DraftSlip(BaseModel):
-    """A slip read from a photo. Nothing of it is stored."""
+    """A slip as it was read. Nothing of it is stored."""
 
     bookmaker: str
     ticket: str
@@ -210,6 +219,36 @@ class Accounts:
             )
         return self.assistant
 
+    async def _read_slip(
+        self,
+        user: Row,
+        read: Callable[[Assistant], Awaitable[ScannedSlip]],
+        not_found: str,
+        bookmaker: str = "",
+    ) -> DraftSlip:
+        """Let Claude read a slip, as one use of the daily limit.
+
+        Args:
+            not_found: Message for the user if there is no slip.
+            bookmaker: Used if the slip names no company.
+        """
+        assistant = self._use(user["id"], SCAN, self.settings.scan_daily_limit)
+        try:
+            scanned = await read(assistant)
+        except AIError as error:
+            raise self._failed(user, SCAN, error) from error
+        if not scanned.is_bet_slip or not scanned.tips:
+            raise HTTPException(422, not_found)
+        if len(scanned.tips) > MAX_TIPS:
+            raise HTTPException(
+                422,
+                f"Auf dem Schein stehen {len(scanned.tips)} Tipps. "
+                f"Lastgoals24 kann höchstens {MAX_TIPS} Tipps je Schein auswerten.",
+            )
+        if not (scanned.bookmaker or "").strip():
+            scanned.bookmaker = bookmaker
+        return await self._draft(scanned)
+
     async def _draft(self, scanned: ScannedSlip) -> DraftSlip:
         supported = scanned.bet_type in ("single", "combo")
         tips = [await self._draft_tip(tip) for tip in scanned.tips] if supported else []
@@ -269,6 +308,16 @@ class Accounts:
             return user
 
         User = Annotated[Row, Depends(logged_in)]
+
+        async def importer(user: User) -> Row:
+            """The user, if this server reads pages.
+
+            Runs before the body is checked. The app asks with an empty text whether to offer
+            the import: 422 means yes, and this 503 means no.
+            """
+            if not self._view(user).scan.available:
+                raise HTTPException(503, "Der Import ist auf diesem Server nicht eingerichtet.")
+            return user
 
         # Account
 
@@ -351,23 +400,28 @@ class Accounts:
             except ImageError as error:
                 raise HTTPException(422, str(error)) from error
             del photo
-            assistant = self._use(user["id"], SCAN, settings.scan_daily_limit)
-            try:
-                scanned = await assistant.read_slip(jpeg)
-            except AIError as error:
-                raise self._failed(user, SCAN, error) from error
-            if not scanned.is_bet_slip or not scanned.tips:
-                raise HTTPException(
-                    422,
-                    "Auf dem Bild ist kein Fußball-Wettschein zu erkennen. Versuch es noch mal.",
-                )
-            if len(scanned.tips) > MAX_TIPS:
-                raise HTTPException(
-                    422,
-                    f"Auf dem Schein stehen {len(scanned.tips)} Tipps. "
-                    f"Lastgoals24 kann höchstens {MAX_TIPS} Tipps je Schein auswerten.",
-                )
-            return await self._draft(scanned)
+            return await self._read_slip(
+                user,
+                lambda assistant: assistant.read_photo(jpeg),
+                "Auf dem Bild ist kein Fußball-Wettschein zu erkennen. Versuch es noch mal.",
+            )
+
+        @router.post("/slips/scan-text")
+        async def scan_page(page: PageText, user: Annotated[Row, Depends(importer)]) -> DraftSlip:
+            """Read the text of a bookmaker's page (import in the app). Nothing is stored.
+
+            An empty text is refused with 422 without counting as a use.
+            """
+            not_found = (
+                "Auf dieser Seite ist kein Fußball-Wettschein zu erkennen. Öffne den Schein "
+                "und versuch es noch mal."
+            )
+            text = without_customer_data(page.text)
+            if not text:
+                raise HTTPException(422, not_found)
+            return await self._read_slip(
+                user, lambda assistant: assistant.read_page(text), not_found, page.bookmaker
+            )
 
         @router.get("/slips")
         async def list_slips(user: User) -> list[SlipView]:
