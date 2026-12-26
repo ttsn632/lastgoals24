@@ -11,6 +11,7 @@ only file slips they already have and see how they stand.
 * `slips.py`: slip models and what the app and the assistant see of a slip.
 * `evaluate.py`, `matching.py`: pure functions, tips -> status and tips -> fixtures.
 * `fixtures.py`: match states for slips, including days the live list does not hold.
-* `images.py`, `ai.py`: photo -> small JPEG in memory -> Claude; the chat.
+* `images.py`, `page_text.py`, `ai.py`: photo -> small JPEG in memory, or page text without
+  customer data -> Claude; the chat.
 * `routes.py`: the HTTP API and wiring.
 """

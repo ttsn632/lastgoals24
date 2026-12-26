@@ -347,3 +347,83 @@ def test_euros() -> None:
         "1.234,50 €",
         "-7,00 €",
     ]
+
+
+async def test_the_text_of_a_page_becomes_a_draft(site: Site) -> None:
+    await site.poll(game("m1", "Arsenal", "Chelsea"), game("m2", "Liverpool", "Everton"))
+    site.claude.says(scanned(bookmaker=None))
+    async with site.user() as http:
+        page = {"text": "Ticket 48213-77\nArsenal – Chelsea\nEinsatz 10,00 €"}
+        response = await http.post("/api/app/slips/scan-text", json=page)
+        assert response.status_code == 200
+        assert response.json()["tips"][0]["fixture"]["id"] == "m1"
+        assert (await http.get("/api/app/slips")).json() == []
+        assert (await http.get("/api/app/account")).json()["scan"]["left_today"] == 14
+    text, prompt = site.claude.requests[0]["messages"][0]["content"]
+    assert "Ticket 48213-77" in text["text"]
+    assert "text of a bookmaker's page" in prompt["text"]
+
+
+async def test_a_page_is_sent_to_claude_without_customer_data(site: Site) -> None:
+    site.claude.says(scanned())
+    page = "Max M. · Kundennummer: 987654\nKontostand\n120,50 €\nTicket 48213-77"
+    async with site.user() as http:
+        response = await http.post("/api/app/slips/scan-text", json={"text": page})
+        assert response.status_code == 200
+    sent = json.dumps(site.claude.requests)
+    assert "48213-77" in sent
+    for secret in ("987654", "120,50", "Max M."):
+        assert secret not in sent
+
+
+async def test_photos_and_pages_share_the_daily_limit(make_site: Callable[..., Site]) -> None:
+    site = make_site(scan_daily_limit=2)
+    page = {"text": "Einsatz 10,00 €"}
+    async with site.user() as http:
+        site.claude.says(scanned())
+        assert (await http.post("/api/app/slips/scan", content=photo())).status_code == 200
+        site.claude.replies.append(429)  # Claude is busy: not counted
+        assert (await http.post("/api/app/slips/scan-text", json=page)).status_code == 502
+        site.claude.says(scanned())
+        assert (await http.post("/api/app/slips/scan-text", json=page)).status_code == 200
+        refused = await http.post("/api/app/slips/scan-text", json=page)
+        assert refused.status_code == 429
+        assert "Tageslimit" in refused.json()["detail"]
+        # The import is still offered, as the app asks for it.
+        probe = await http.post("/api/app/slips/scan-text", json={"text": ""})
+        assert probe.status_code == 422
+    assert len(site.claude.requests) == 3
+
+
+@pytest.mark.parametrize(
+    ("settings", "status"),
+    [({}, 422), ({"anthropic_api_key": ""}, 503), ({"scan_daily_limit": 0}, 503)],
+)
+async def test_the_app_learns_from_an_empty_text_whether_there_is_an_import(
+    make_site: Callable[..., Site], settings: dict[str, Any], status: int
+) -> None:
+    """`Api.readsText` in the app: 422 shows the import, 503 keeps it hidden."""
+    site = make_site(**settings)
+    async with site.visitor() as http:
+        answer = await http.post("/api/app/slips/scan-text", json={"text": ""})
+        assert answer.status_code == 401
+    async with site.user() as http:
+        before = (await http.get("/api/app/account")).json()["scan"]
+        answer = await http.post("/api/app/slips/scan-text", json={"text": ""})
+        assert answer.status_code == status
+        assert (await http.get("/api/app/account")).json()["scan"] == before
+    assert site.claude.requests == []
+
+
+async def test_pages_that_cannot_be_used(site: Site) -> None:
+    async with site.visitor() as http:
+        assert (await http.post("/api/app/slips/scan-text", json={"text": "x"})).status_code == 401
+    async with site.user() as http:
+        for text in ("  ", "x" * 20_001, "Kontostand: 5,00 €"):
+            answer = await http.post("/api/app/slips/scan-text", json={"text": text})
+            assert answer.status_code == 422
+        assert site.claude.requests == []
+        site.claude.says(scanned(is_bet_slip=False, tips=[]))
+        answer = await http.post("/api/app/slips/scan-text", json={"text": "Hallo"})
+        assert answer.status_code == 422
+        assert "Öffne den Schein" in answer.json()["detail"]

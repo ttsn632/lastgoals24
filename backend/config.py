@@ -101,13 +101,13 @@ class Settings(BaseSettings):
     smtp_pass: SecretStr = SecretStr("")
     smtp_from: str = ""
     anthropic_api_key: SecretStr = SecretStr("")
-    """Reads slip photos and answers the chat. Empty = both are switched off."""
+    """Reads slips and answers the chat. Empty = both are switched off."""
     anthropic_model_vision: str = "claude-sonnet-5-5"
     anthropic_model_chat: str = "claude-haiku-5-5"
     chat_daily_limit: int = Field(default=30, ge=0)
     """Chat messages per user and day."""
     scan_daily_limit: int = Field(default=15, ge=0)
-    """Slip photos per user and day."""
+    """Slips read per user and day, from photos and betting accounts together."""
 
     def resolved_provider(self) -> ProviderName:
         """Return the concrete provider to use, resolving `auto`.
