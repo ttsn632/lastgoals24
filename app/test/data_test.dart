@@ -348,6 +348,17 @@ void main() {
       expect(account.importsFromBookmaker, isTrue);
     });
 
+    test('is not asked for while the server cannot read slips', () async {
+      status(503);
+      server.scanAvailable = false;
+      await account.load();
+      await pumpEventQueue();
+      await account.refresh();
+      await pumpEventQueue();
+      expect(account.importsFromBookmaker, isFalse);
+      expect(asked(), 0);
+    });
+
     test('never holds up the slips', () async {
       server.answers[probe] = (_) => Completer<http.Response>().future;
       await account.load();

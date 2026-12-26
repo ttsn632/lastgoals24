@@ -66,18 +66,19 @@ store/                    Texte und Icon für App Store und Play Store
 
 Die App nutzt die API unter `/api/app`, die es nur mit `ENABLE_ACCOUNTS=true` gibt. Ohne sie läuft der Tab „Live“, die anderen beiden sagen, dass Konten noch nicht eingeschaltet sind.
 
-Der Import aus dem Wettkonto braucht `POST /api/app/slips/scan-text`:
+Der Import aus dem Wettkonto nutzt `POST /api/app/slips/scan-text`:
 
 - **Anfrage:** `{"text": "…"}`, der sichtbare Text der Seite, 1 bis 20.000 Zeichen, mit `Authorization: Bearer <session>`.
 - **Antwort:** derselbe Entwurf wie bei `POST /api/app/slips/scan`. Gespeichert wird nichts. Ein Aufruf zählt als ein gelesener Schein im Tageslimit.
-- **Fehler:** 422 ohne erkennbaren Schein, 429 am Tageslimit, 502 oder 503 ohne KI-Dienst, jeweils mit deutschem `detail`.
+- **Fehler:** 422 ohne erkennbaren Schein, 429 am Tageslimit, 502, wenn der KI-Dienst nicht antwortet, 503, wenn der Server keinen KI-Dienst hat oder das Auslesen abgeschaltet ist, jeweils mit deutschem `detail`.
 
-„Aus Wettkonto importieren“ erscheint erst, wenn der Server diesen Endpunkt hat. Die App fragt ihn nach Anmeldung und Start einmal mit leerem Text (`{"text": ""}`). Der Server muss das mit 422 ablehnen, bevor es im Tageslimit zählt.
+„Aus Wettkonto importieren“ erscheint nur, wenn der Server Scheine auslesen kann. Meldet `GET /api/app/account` `scan.available: false`, bleibt der Import ausgeblendet und die App fragt nicht weiter. Sonst fragt sie den Endpunkt nach Anmeldung und Start einmal mit leerem Text (`{"text": ""}`). Der Server lehnt das mit 422 ab, ohne es im Tageslimit zu zählen.
 
 | Antwort | Bedeutung |
 |---|---|
 | 422 | Import vorhanden, die App zeigt ihn an |
-| 404 oder 405 | nicht vorhanden, der Import bleibt ausgeblendet. 405 kommt, weil der Pfad sonst als `/slips/{slip_id}` gilt. |
+| 404 oder 405 | ein älterer Server ohne diesen Endpunkt, der Import bleibt ausgeblendet. 405 kommt, weil der Pfad dort als `/slips/{slip_id}` gilt. |
+| 503 | kein KI-Dienst (`ANTHROPIC_API_KEY` fehlt) oder Auslesen abgeschaltet (`SCAN_DAILY_LIMIT` ist 0), der Import bleibt ausgeblendet. Die App fragt später wieder, solange `scan.available` gilt. |
 | 401 | Anmeldung abgelaufen, zurück zum Login |
 | alles andere, auch ohne Netz | unklar, der Import bleibt ausgeblendet. Die App fragt beim nächsten Verbinden oder Aktualisieren wieder. |
 
@@ -94,7 +95,7 @@ Der Nutzer meldet sich im eingebauten Browser selbst beim Anbieter an und öffne
 
 - Gelesen wird nur sichtbarer Text, auch aus Shadow-DOM und eingebetteten Seiten derselben Adresse. Eingebettete Seiten fremder Adressen gibt der Browser nicht frei. Dort hilft ein Screenshot.
 - Eingabefelder, Cookies und Passwörter liest das Skript nie. Ist ein Passwortfeld zu sehen, liest es gar nichts.
-- Zeilen mit Kundennummer, Kontostand, Namen-Feldern oder nur Postleitzahl und Ort (auch mit Land) sowie E-Mail-Adressen und IBANs entfernt die App vor dem Senden (`lib/logic/slip_text.dart`).
+- Zeilen mit Kundennummer, Kontostand, Namen- und Adress-Feldern oder nur Postleitzahl und Ort (auch mit Land) sowie E-Mail-Adressen und IBANs entfernt die App vor dem Senden (`lib/logic/slip_text.dart`).
 - Tipico, bwin und Oddset öffnen direkt „Meine Wetten“. bet365, Interwetten und Betano öffnen die Startseite, weil es dort keine bestätigte Adresse für diese Seite gibt. Eine selbst eingegebene Adresse öffnet sich so, wie sie eingegeben wurde. Die Adressen stehen in `lib/logic/bookmakers.dart` und sollten vor jedem Release mit einem echten Konto geprüft werden.
 
 ## Anmelde-Link

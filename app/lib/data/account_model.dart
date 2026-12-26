@@ -105,10 +105,11 @@ class AccountModel extends ChangeNotifier {
     unawaited(_askForTextImport());
   }
 
-  /// Ask once whether the server reads texts. Without a clear answer the next connect or
+  /// Ask once whether the server reads texts, unless it reads no slips at all. Without a clear answer the next connect or
   /// refresh asks again.
   Future<void> _askForTextImport() async {
-    if (!loggedIn || _readsText != null || _asking) return;
+    if (!loggedIn || !account!.scan.available) return;
+    if (_readsText != null || _asking) return;
     _asking = true;
     try {
       _readsText = await request((api) => api.readsText());

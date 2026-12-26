@@ -144,6 +144,7 @@ class FakeServer {
 
   String? email;
   List<Json> slips;
+  bool scanAvailable = true;
   final requests = <http.Request>[];
 
   /// Answers for "METHOD /path" that replace the usual ones.
@@ -175,7 +176,7 @@ class FakeServer {
 
   Json get account => {
     'email': email,
-    'scan': {'available': true, 'left_today': 15},
+    'scan': {'available': scanAvailable, 'left_today': 15},
     'chat': {'available': true, 'left_today': 30},
     'bookmakers': ['Tipico', 'bet365', 'Wettbüro/Papierschein'],
   };

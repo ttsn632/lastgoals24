@@ -36,27 +36,59 @@ class PageText {
 
   bool get showsSlip => mayShowSlip && _stake.hasMatch(text) && _slip.hasMatch(text);
 
+  // The labels and amounts are those of `backend/accounts/page_text.py`. The server filters
+  // what is left once more, so a label must never go without its value.
+  static const _gap = r'[\s-]{0,3}';
+  static const _wordEnd = r'(?![\p{L}\p{N}_])';
+  static const _currency = '(?:€|euro?$_wordEnd|chf$_wordEnd|fr\\.|usd$_wordEnd|\\\$)';
+  static const _number =
+      r"[+−-]?(?:\d{1,3}(?:[.,'’ ]\d{3})+(?:[.,]\d{2})?(?!\d)|"
+      r'\d+(?:[.,]\d{1,2}(?!\d)|,[-–]{1,2})?)';
+  static const _amount = '(?:$_currency\\s?)?$_number(?:\\s?$_currency)?';
+
   /// Labels that say enough wherever they stand, as in "Max M. Kundennummer: 123".
-  static const _customer =
-      r'(?:kunden|\bkd\.?|konto|customer|account)[\s-]*(?:nummer|number|nr\.?|no\.?|id)|'
-      r'konto[\s-]*stand|(?:kunden|benutzer|nutzer|user|vor|nach)[\s-]*name|geburtsdatum|'
-      r'kontoinhaber';
+  static const _balance = 'konto${_gap}stand';
+  static const _person =
+      '(?:kunden|(?<![\\p{L}\\p{N}_])kd\\.?|konto|customer|account)$_gap'
+      '(?:nummer|number|nr\\.?|no\\.?|id)|'
+      '(?:kunden|benutzer|nutzer|user|vor|nach)${_gap}name|geburtsdatum|kontoinhaber';
 
   /// Everyday words, or money as on a slip: only at the start of a line or of a part of it.
-  static const _customerAtStart =
-      r'(?:bonus|wett|spiel|konto)?[\s-]*(?:guthaben|saldo)|balance|benutzer|user|adresse|'
-      r'verfügbar(?:e[rs]? betrag)?|iban|(?:name|kunde|kundin)(?=\s*(?::|\d|$))|'
-      r'(?:wett|spiel)?konto(?=\s*(?::|\d))';
+  static const _balanceAtStart =
+      '(?:bonus|wett|spiel|konto)?$_gap(?:guthaben|saldo)|balance|'
+      'verfügbar(?:e[rs]? betrag)?';
+  static const _personAtStart =
+      r'benutzer|user|(?:wohn)?adresse|anschrift|wohnort|iban|'
+      r'(?:name|kunde|kundin)(?=\s*(?::|\d|$))|(?:wett|spiel)?konto(?=\s*(?::|\d))';
   static const _before =
-      r'(?:(?:mein|dein|ihr|aktuell|verfügbar|gesamt)(?:e[rsnm]?)?[\s-]*)*';
-  static const _private =
-      '(?:$_customer|(?:^|[·•|,;/])\\s*$_before(?:$_customerAtStart))'
-      r'(?!\p{L})';
-  static final _privateLine = RegExp(_private, caseSensitive: false, unicode: true);
-  static final _privateLabelOnly = RegExp(
-    '$_private\\s*:?\\s*\$',
-    caseSensitive: false,
-    unicode: true,
+      '(?:(?:mein|dein|ihr|aktuell|verfügbar|gesamt)(?:e[rsnm]?)?$_gap)*';
+  static const _partStart = r'(?:^|[·•|,;/])\s*';
+  static const _labelOnlyEnd = '\\s*:?\\s*(?:\\(?$_currency\\)?)?\\s*:?\$';
+
+  static const _balanceLabel =
+      '(?:$_balance|$_partStart$_before(?:$_balanceAtStart))(?!\\p{L})';
+  static const _personLabel =
+      '(?:$_person|$_partStart$_before(?:$_personAtStart))(?!\\p{L})';
+
+  static RegExp _pattern(String source) =>
+      RegExp(source, caseSensitive: false, unicode: true);
+
+  static final _privateLine = _pattern('$_balanceLabel|$_personLabel');
+  static final _balanceBeforeLabel = _pattern(
+    '(?:^|[·•|;])\\s*$_amount\\s*$_before(?:$_balance|$_balanceAtStart)(?!\\p{L})',
+  );
+  static final _balanceLabelOnly = _pattern('$_balanceLabel$_labelOnlyEnd');
+  static final _personLabelOnly = _pattern('$_personLabel$_labelOnlyEnd');
+  static final _amountLine = _pattern('^(?:$_amount)\$');
+  static final _currencySign = _pattern(_currency);
+  static final _currencyLine = _pattern('^$_currency\$');
+  static final _digit = RegExp(r'\d');
+
+  /// The kind of bet, two teams or an amount.
+  static final _slipLine = _pattern(
+    '(?:(?<![\\p{L}\\p{N}_])(?:kombi(?:nation)?|einzel|system|einsatz|ticket[\\p{L}\\p{N}_]*)|'
+    'wetten?|quoten?|scheine?|tipps?)$_wordEnd|'
+    '\\S (?:vs\\.?|v|gegen|[-–—]) \\p{L}|\\d\\s?$_currency',
   );
   static const _place = r'\p{L}[\p{L}\p{M}.()]*(?:(?:\s+|-|\s*/\s*)[\p{L}\p{M}.()]+)*';
 
@@ -78,25 +110,62 @@ class PageText {
     r'\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b',
   );
 
+  /// The lines next to a label with an amount: one, or two if the currency is apart.
+  static List<int> _amountNextTo(List<String> lines, int label, int step) {
+    for (final count in [2, 1]) {
+      final first = step > 0 ? label + 1 : label - count;
+      if (first < 0 || first + count > lines.length) continue;
+      final found = lines.sublist(first, first + count);
+      if (count == 2 && !found.any(_currencyLine.hasMatch)) continue;
+      if (_amountLine.hasMatch(found.join(' '))) {
+        return [for (var i = 0; i < count; i++) first + i];
+      }
+    }
+    return const [];
+  }
+
+  /// The amount below a label, else the one above unless it has a label of its own.
+  static List<int> _balanceOf(List<String> lines, int label) {
+    final below = _amountNextTo(lines, label, 1);
+    if (below.isNotEmpty) return below;
+    final above = _amountNextTo(lines, label, -1);
+    if (!above.any((i) => _currencySign.hasMatch(lines[i]))) return const [];
+    final labelled = above.first > 0 && !_digit.hasMatch(lines[above.first - 1]);
+    return labelled ? const [] : above;
+  }
+
+  static Set<int> _privateLines(List<String> lines) {
+    final private = <int>{};
+    for (final (index, line) in lines.indexed) {
+      if (_balanceBeforeLabel.hasMatch(line)) {
+        private.add(index);
+      } else if (_privateLine.hasMatch(line)) {
+        private.add(index);
+        if (_balanceLabelOnly.hasMatch(line)) {
+          private.addAll(_balanceOf(lines, index));
+        } else if (_personLabelOnly.hasMatch(line) &&
+            index + 1 < lines.length &&
+            !_slipLine.hasMatch(lines[index + 1])) {
+          private.add(index + 1);
+        }
+      } else if (_town.hasMatch(line) && !_slipWord.hasMatch(line)) {
+        private.add(index);
+      }
+    }
+    return private;
+  }
+
   /// The text to send: without lines on the customer and the balance, and not too long.
   String get cleaned {
-    final kept = <String>[];
-    var skipNext = false;
-    for (final raw in text.split('\n')) {
-      final line = raw.trim();
-      if (line.isEmpty) continue;
-      if (skipNext) {
-        skipNext = false;
-        continue; // the value under a label such as "Kontostand"
-      }
-      if (_privateLine.hasMatch(line)) {
-        skipNext = _privateLabelOnly.hasMatch(line);
-        continue;
-      }
-      if (_town.hasMatch(line) && !_slipWord.hasMatch(line)) continue;
-      kept.add(line.replaceAll(_mail, '…').replaceAll(_iban, '…'));
-    }
-    final result = kept.join('\n');
+    final lines = [
+      for (final raw in const LineSplitter().convert(text))
+        if (raw.trim().isNotEmpty) raw.trim().replaceAll(RegExp(r'\s+'), ' '),
+    ];
+    final private = _privateLines(lines);
+    final result = [
+      for (final (index, line) in lines.indexed)
+        if (!private.contains(index)) line.replaceAll(_mail, '…').replaceAll(_iban, '…'),
+    ].join('\n');
     return result.length <= maxTextLength ? result : result.substring(0, maxTextLength);
   }
 }

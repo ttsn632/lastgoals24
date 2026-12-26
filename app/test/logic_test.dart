@@ -144,13 +144,52 @@ $slipPage''').cleaned;
       }
       for (final label in [
         'Ihre Kundennummer:',
-        'Aktueller Kontostand',
+        'Anschrift',
+        'Wohnort:',
         'Kunden Nr.:',
         'Kunde:',
         'Name',
         'Max M. · Kundennummer:',
       ]) {
         expect(page('$label\ngeheim\n$slipPage').cleaned, slipPage, reason: label);
+      }
+    });
+
+    test('loses the balance next to its label, on one line or two', () {
+      for (final balance in [
+        'Aktueller Kontostand\n99,00 €',
+        'Guthaben\n€\n120,50',
+        'Guthaben\n120,50\nEUR',
+        'Guthaben (EUR)\n120,50',
+        'Guthaben (EUR)\n1.120,50',
+        'Guthaben\n120,50  €',
+        'Kontostand:\r\n\r\n99,00 €',
+        '120,50 €\nGuthaben',
+        '120,50\n€\nGuthaben',
+        '120,50 € Guthaben',
+        'Benutzer\nKontostand\n99,00 €',
+      ]) {
+        expect(page('$balance\n$slipPage').cleaned, slipPage, reason: balance);
+      }
+      expect(page('120,50 €\nGuthaben\nMeine Wetten').cleaned, 'Meine Wetten');
+    });
+
+    test('a label takes only its own value', () {
+      for (final (text, expected) in [
+        ('Guthaben\nArsenal – Chelsea', 'Arsenal – Chelsea'),
+        ('Verfügbar\nArsenal', 'Arsenal'),
+        ('Guthaben\nTicket 48213-77', 'Ticket 48213-77'),
+        ('Kundennummer\nTicket 48213-77', 'Ticket 48213-77'),
+        ('Name\nArsenal – Chelsea', 'Arsenal – Chelsea'),
+        ('Benutzer\nGewinn 50,90 €', 'Gewinn 50,90 €'),
+        ('Ticketnummer\n48213\nGuthaben', 'Ticketnummer\n48213'),
+        ('Einsatz\n10,00 €\nGuthaben', 'Einsatz\n10,00 €'),
+        ('Einsatz\n10,00 €\nKontostand\n99,00 €', 'Einsatz\n10,00 €'),
+        ('Einsatz (EUR)\n10,00\nGuthaben', 'Einsatz (EUR)\n10,00'),
+        ('Tipp 1\n1,85\nGuthaben\nEinsatz\n10,00 €', 'Tipp 1\n1,85\nEinsatz\n10,00 €'),
+        ('120,50 € Guthaben\n10,00 €\nEinsatz', '10,00 €\nEinsatz'),
+      ]) {
+        expect(page(text).cleaned, expected, reason: text);
       }
     });
 

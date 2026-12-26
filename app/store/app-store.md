@@ -1,6 +1,6 @@
 # Texte für App Store und Play Store
 
-Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen. Solange der Server den Import aus dem Wettkonto nicht anbietet, zeigt die App ihn nicht. Dann in der Beschreibung die Zeile „Schein aus deinem Wettkonto übernehmen“ und den Satz „Text aus deinem Wettkonto …“ sowie in den Review Notes die beiden Punkte zu „Aus Wettkonto importieren“ weglassen.
+Zeichengrenzen in Klammern. Vor dem Einreichen Preis, Support-Adresse und Screenshots ergänzen. Den Import aus dem Wettkonto zeigt die App nur, wenn der Server einen KI-Dienst hat und das Auslesen eingeschaltet ist. Ist das beim Einreichen nicht so, in der Beschreibung die Zeile „Schein aus deinem Wettkonto übernehmen“ und den Satz „Text aus deinem Wettkonto …“ sowie in den Review Notes die beiden Punkte zu „Aus Wettkonto importieren“ weglassen.
 
 ## Name (30)
 
@@ -78,7 +78,7 @@ Lastgoals24 is a football live score app and a tracker for bet slips the user al
 
 - No bets can be placed in the app. It shows no odds offers and no advertising or affiliate links for betting companies.
 - "Aus Wettkonto importieren" opens the website of a betting company in a web view, so that users can copy one of their own slips. Some companies open on the bet history, others on their start page, and a typed address opens as entered. The user logs in there. While the page is open, the app checks its visible text on the phone to detect a slip. Text is sent to our server only after a tap on "Diesen Schein importieren". The app never reads passwords, form fields or cookies, and it reads nothing while a password field is visible.
-- The app offers this import only when our server supports it.
+- The app offers this import only when reading slips is switched on on our server.
 - Slips can also be added by scan, file or by hand, without any betting account.
 - The app asks for age 18+ at the first start and links to the help of the German federal institute (buwei.de).
 - Login is by e-mail link. Test account: (add before submitting)
