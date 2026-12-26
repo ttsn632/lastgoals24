@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from backend.config import Settings
 from backend.main import AppState, create_app
@@ -17,6 +18,7 @@ from backend.models import (
     Goal,
     Match,
     MatchStatus,
+    Phase,
     Score,
     Side,
     TimelineEvent,
@@ -116,42 +118,166 @@ def test_every_match_has_its_own_teaser() -> None:
     assert [event.match_id for event in batch.events] == ["b"]
 
 
-def test_a_second_goal_during_the_teaser_shows_together_with_the_first() -> None:
+def goals_of(*goals: tuple[Side, int], **extra: Any) -> Match:
+    """A match with these goals (side, minute), listed as goals and in the timeline."""
+    return scored(
+        sum(side is HOME for side, _ in goals),
+        sum(side is AWAY for side, _ in goals),
+        goals=tuple(Goal(side=side, minute=minute, scorer=f"P{minute}") for side, minute in goals),
+        timeline=tuple(
+            TimelineEvent(kind=TimelineKind.GOAL, side=side, minute=minute, player=f"P{minute}")
+            for side, minute in goals
+        ),
+        **extra,
+    )
+
+
+def told(batch: ChangeBatch | None) -> list[tuple[EventType, str | None, int, int]]:
+    """Type, player and running score of the events."""
+    assert batch is not None
+    return [(e.type, e.player, e.score.home, e.score.away) for e in batch.events]
+
+
+def assert_shows(store: MatchStore, *minutes: int) -> None:
+    """The live list knows the goals of these minutes and no others."""
+    match = store.matches["m1"]
+    assert match.score.home + match.score.away == len(minutes)
+    assert [goal.minute for goal in match.goals] == list(minutes)
+    assert [entry.minute for entry in match.timeline] == list(minutes)
+
+
+def test_goals_of_both_teams_in_one_poll_follow_one_after_the_other() -> None:
+    both = goals_of((AWAY, 30), (HOME, 31))
     store = make_store()
-    store.apply([scored(1, 0)], NOW)
-    assert store.apply([scored(2, 0, minute=32)], at(3)) is None
-    assert kinds(store.apply([scored(2, 0, minute=32)], at(6))) == [EventType.GOAL] * 2
+    first = store.apply([both], NOW)
+    assert first is not None
+    assert (first.matches, first.events) == ((), ())
+    assert teasers(store) == {"m1": AWAY}
+
+    second = store.apply([both], at(6))
+    assert told(second) == [(EventType.GOAL, "P30", 0, 1)]
+    assert_shows(store, 30)
+    assert teasers(store) == {"m1": HOME}
+    assert store.next_goal_at == at(12)
+    assert second is not None
+    assert "P31" not in second.model_dump_json()
+
+    third = store.apply([both], at(12))
+    assert told(third) == [(EventType.GOAL, "P31", 1, 1)]
+    assert store.matches["m1"] == both
+    assert not store.chances
+    assert len(store.recent_goals) == 2
+
+
+@pytest.mark.parametrize(("side", "score"), [(HOME, (2, 0)), (AWAY, (1, 1))])
+def test_a_second_goal_during_the_teaser_gets_the_next_one(
+    side: Side, score: tuple[int, int]
+) -> None:
+    both = goals_of((HOME, 30), (side, 31))
+    store = make_store()
+    store.apply([goals_of((HOME, 30))], NOW)
+    assert store.apply([both], at(3)) is None
+    assert told(store.apply([both], at(6))) == [(EventType.GOAL, "P30", 1, 0)]
+    assert_shows(store, 30)
+    assert teasers(store) == {"m1": side}
+    assert told(store.apply([both], at(12))) == [(EventType.GOAL, "P31", *score)]
+    assert store.matches["m1"] == both
+
+
+def test_the_teased_goal_comes_first_even_if_an_earlier_one_is_reported_later() -> None:
+    both = goals_of((HOME, 29), (AWAY, 31))
+    store = make_store()
+    store.apply([goals_of((AWAY, 31))], NOW)
+    store.apply([both], at(3))
+    assert told(store.apply([both], at(6))) == [(EventType.GOAL, "P31", 0, 1)]
+    assert told(store.apply([both], at(12))) == [(EventType.GOAL, "P29", 1, 1)]
+
+
+def test_goals_without_details_follow_one_by_one_too() -> None:
+    store = make_store()
+    store.apply([scored(2, 0)], NOW)
+    assert told(store.apply([scored(2, 0)], at(6))) == [(EventType.GOAL, None, 1, 0)]
+    assert told(store.apply([scored(2, 0)], at(12))) == [(EventType.GOAL, None, 2, 0)]
+
+
+@pytest.mark.parametrize("before", [make_match(), make_match(status="scheduled", minute=None)])
+def test_period_and_final_score_wait_for_the_last_goal(before: Match) -> None:
+    both = goals_of((HOME, 30), (AWAY, 31))
+    over = both.model_copy(
+        update={
+            "status": MatchStatus.FINISHED,
+            "minute": None,
+            "halftime_score": both.score,
+            "red_cards": Score(home=1),
+        }
+    )
+    store = make_store(before)
+    store.apply([both], NOW)
+    step = store.apply([over], at(6))
+    assert EventType.GOAL in kinds(step)
+    assert EventType.FULL_TIME not in kinds(step)
+    assert store.matches["m1"].phase is Phase.LIVE
+    assert store.matches["m1"].halftime_score is None
+    last = store.apply([over], at(12))
+    assert kinds(last) == [EventType.GOAL, EventType.FULL_TIME]
+    assert store.matches["m1"] == over
+
+
+def test_var_takes_back_the_teased_goal_and_the_waiting_one_gets_its_teaser() -> None:
+    store = make_store()
+    store.apply([goals_of((HOME, 30), (AWAY, 31))], NOW)
+    batch = store.apply([goals_of((AWAY, 31))], at(3))
+    assert batch is not None
+    assert batch.events == ()
+    assert teasers(store) == {"m1": AWAY}
+    assert told(store.apply(store.actual.values(), at(9))) == [(EventType.GOAL, "P31", 0, 1)]
+
+
+def test_var_takes_back_a_waiting_goal() -> None:
+    store = make_store()
+    store.apply([goals_of((HOME, 30), (AWAY, 31), (HOME, 32))], NOW)
+    left = goals_of((HOME, 30), (HOME, 32))
+    assert store.apply([left], at(3)) is None
+    assert told(store.apply([left], at(6))) == [(EventType.GOAL, "P30", 1, 0)]
+    assert told(store.apply([left], at(12))) == [(EventType.GOAL, "P32", 2, 0)]
+    assert store.matches["m1"] == left
+
+
+@pytest.mark.parametrize("seconds", [8, 12])
+@pytest.mark.parametrize(("side", "score"), [(HOME, (1, 0)), (AWAY, (0, 1))])
+def test_var_takes_back_a_shown_goal_while_the_next_is_teased(
+    side: Side, score: tuple[int, int], seconds: float
+) -> None:
+    store = make_store()
+    store.apply([goals_of((HOME, 30), (side, 31))], NOW)
+    store.apply(store.actual.values(), at(6))
+    left = goals_of((side, 31))
+    batch = store.apply([left], at(seconds))
+    assert told(batch) == [(EventType.GOAL_CANCELLED, "P30", 0, 0)]
+    assert_shows(store)
+    assert teasers(store) == {"m1": side}
+    assert told(store.apply([left], at(12))) == [(EventType.GOAL, "P31", *score)]
+    assert [goal.cancelled for goal in store.recent_goals] == [True, False]
+    assert store.matches["m1"] == left
 
 
 @pytest.mark.parametrize(
-    ("goal", "clock", "teased"),
+    "clock",
     [
-        ((28, None), {"minute": 31}, True),
-        ((27, None), {"minute": 31}, False),
-        ((41, None), {"minute": 45, "status": MatchStatus.HALF_TIME}, False),
-        ((45, 2), {"minute": 45, "added_time": 4}, True),
-        ((45, 2), {"minute": 45, "added_time": 6}, False),
-        ((45, 3), {"minute": 46, "status": MatchStatus.SECOND_HALF}, True),
+        {"minute": 44},
+        {"minute": 45, "status": MatchStatus.HALF_TIME},
+        {"minute": None, "status": MatchStatus.FINISHED},
     ],
+    ids=["minutes later", "half time", "final whistle"],
 )
-def test_a_goal_reported_late_shows_at_once(
-    goal: tuple[int, int | None], clock: dict[str, Any], teased: bool
-) -> None:
+def test_a_goal_reported_late_is_teased_too(clock: dict[str, Any]) -> None:
+    late = goals_of((HOME, 31), **clock)
     store = make_store()
-    entry = Goal(side=HOME, minute=goal[0], added_time=goal[1])
-    batch = store.apply([scored(goals=(entry,), **clock)], NOW)
-    assert teasers(store) == ({"m1": HOME} if teased else {})
-    assert (EventType.GOAL in kinds(batch)) is not teased
-
-
-def test_a_goal_with_the_final_whistle_is_measured_against_the_last_minute() -> None:
-    over = {"minute": None, "status": MatchStatus.FINISHED}
-    for minute, teased in ((90, True), (80, False)):
-        store = make_store(make_match(minute=90, status=MatchStatus.SECOND_HALF))
-        store.apply([scored(goals=(Goal(side=HOME, minute=minute),), **over)], NOW)
-        assert teasers(store) == ({"m1": HOME} if teased else {})
-        assert (store.matches["m1"].status is MatchStatus.FINISHED) is not teased
-    assert "m1" in store.finished_at
+    store.apply([late], NOW)
+    assert teasers(store) == {"m1": HOME}
+    assert store.matches["m1"] == make_match()
+    assert (EventType.GOAL, "P31", 1, 0) in told(store.apply([late], at(6)))
+    assert store.matches["m1"] == late
 
 
 @pytest.mark.parametrize(
@@ -162,9 +288,10 @@ def test_a_goal_with_the_final_whistle_is_measured_against_the_last_minute() -> 
             make_match(status=MatchStatus.SCHEDULED, minute=None),
             scored(3, 0, status=MatchStatus.FINISHED, minute=None),
         ),
+        (make_match(), scored(3, 0, status=MatchStatus.FINISHED, minute=None, score_counts=False)),
         (scored(1, 0), scored(0, 1)),
     ],
-    ids=["after the match", "walkover", "goal moved to the other team"],
+    ids=["after the match", "walkover", "awarded after kickoff", "goal moved to the other team"],
 )
 def test_corrections_are_no_chances(before: Match, after: Match) -> None:
     store = make_store(before)
@@ -190,6 +317,12 @@ def test_zero_seconds_switch_the_teaser_off() -> None:
     assert kinds(batch) == [EventType.GOAL]
     assert batch is not None
     assert batch.chances is None
+
+
+@pytest.mark.parametrize("seconds", [-1, 12.5, 60])
+def test_a_teaser_ends_before_the_next_poll(seconds: float) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, goal_teaser_seconds=seconds)  # type: ignore[call-arg]
 
 
 # --- Server: stream, snapshot and the timer -----------------------------------------
@@ -253,7 +386,7 @@ async def test_the_stream_brings_the_goal_without_another_poll() -> None:
 
 async def test_the_timeline_does_not_give_the_goal_away() -> None:
     provider = Provider()
-    state, http = await make_app(provider, 60)
+    state, http = await make_app(provider, 12)
     async with http:
         provider.current = scored()
         await state.poller.poll_once()

@@ -628,7 +628,7 @@ async def test_a_database_from_before_the_keys_is_upgraded(
 
 
 async def test_slips_do_not_wait_for_the_goal_teaser(make_site: Callable[..., Site]) -> None:
-    site = make_site(goal_teaser_seconds=60)
+    site = make_site(goal_teaser_seconds=12)
     await site.poll(game("m1", "Arsenal", "Chelsea"))
     async with site.user() as http:
         await http.post("/api/app/slips", json=slip(tip("ARSENAL", "CHELSEA")))

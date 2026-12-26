@@ -220,13 +220,13 @@ def _removed_goals(old: Match, new: Match, side: Side) -> list[Goal]:
     count = old.score.get(side) - new.score.get(side)
     if count <= 0:
         return []
-    removed = _goals_missing_from(old.goals, new.goals, side)
+    removed = goals_missing_from(old.goals, new.goals, side)
     if len(removed) == count:
         return removed
     return _anonymous_goals(new, side, count)
 
 
-def _goals_missing_from(goals: tuple[Goal, ...], other: tuple[Goal, ...], side: Side) -> list[Goal]:
+def goals_missing_from(goals: tuple[Goal, ...], other: tuple[Goal, ...], side: Side) -> list[Goal]:
     """Goals of `side` in `goals` that `other` does not have (multiset difference, in order)."""
     remaining = [goal for goal in other if goal.side is side]
     missing: list[Goal] = []

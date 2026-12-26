@@ -75,16 +75,18 @@ class MatchStore:
         changed. Returns `None` when nothing changed at all.
 
         A new goal first starts a teaser; the change that brings it comes from the
-        first call after the teaser's end (see `next_goal_at`).
+        first call after the teaser's end (see `next_goal_at`). Several new goals of
+        a match come one by one, each after its own teaser.
 
         Args:
             leagues: The provider's leagues by key (see `MatchProvider.leagues`).
                 Leagues given once are remembered.
         """
+        reported = self.actual
         self.actual = {match.id: match for match in snapshot}
         previous = self.matches
         current, chances = tease_goals(
-            previous, self.actual, self.chances, detected_at, self.goal_teaser
+            previous, reported, self.actual, self.chances, detected_at, self.goal_teaser
         )
         chances_changed = chances != self.chances
         self.chances = chances
