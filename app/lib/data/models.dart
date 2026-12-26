@@ -281,6 +281,9 @@ class DraftTip {
 
   /// NaN while something unreadable is typed.
   double? odds;
+
+  /// The odds as typed in the form, null if untouched.
+  String? typedOdds;
   Fixture? fixture;
 
   /// The time of the assigned match, else what was read or typed.
@@ -332,6 +335,10 @@ class DraftSlip {
   SlipOrigin origin;
   int? stakeCents;
   int? payoutCents;
+
+  /// The amounts as typed in the form, null if untouched.
+  String? typedStake;
+  String? typedPayout;
 
   /// False for system bets and several bets on one slip.
   final bool supported;

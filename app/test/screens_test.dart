@@ -764,6 +764,44 @@ void main() {
     });
   });
 
+  testWidgets('typed texts are still shown after scrolling', (tester) async {
+    final draft = DraftSlip(tips: [for (var i = 0; i < 6; i++) DraftTip()]);
+    final account = await loadedAccount(tester, FakeServer());
+    await pumpApp(tester, account, DraftScreen(draft: draft));
+    final list = find
+        .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+        .first;
+    Finder field(String label) => find.widgetWithText(TextField, label);
+    String shown(String label) =>
+        tester.widget<TextField>(field(label).first).controller!.text;
+    Future<void> scrollTo(Finder target, double step) async {
+      await tester.scrollUntilVisible(target, step, scrollable: list);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(field('Quote').first, '2,');
+    await scrollTo(field('Einsatz in €'), 300);
+    await tester.enterText(field('Einsatz in €'), '10,');
+    await tester.enterText(field('Möglicher Gewinn in €'), '1,2,3');
+    await scrollTo(field('Name (optional)'), 300);
+    await tester.enterText(field('Ticketnummer (optional)'), '48213-77');
+    await tester.enterText(field('Name (optional)'), 'Kombi');
+    expect(find.text('Tipp 1'), findsNothing);
+
+    await scrollTo(find.text('Tipp 1'), -300);
+    expect((shown('Quote'), draft.tips.first.odds!.isNaN), ('2,', true));
+    await tester.enterText(field('Heim').first, 'Arsenal');
+    await tester.pumpAndSettle();
+    expect(field('Einsatz in €'), findsNothing);
+
+    await scrollTo(field('Einsatz in €'), 300);
+    expect((shown('Einsatz in €'), draft.stakeCents), ('10,', null));
+    expect((shown('Möglicher Gewinn in €'), draft.payoutCents), ('1,2,3', null));
+    await scrollTo(field('Name (optional)'), 300);
+    expect((shown('Ticketnummer (optional)'), draft.ticket), ('48213-77', '48213-77'));
+    expect((shown('Name (optional)'), draft.name), ('Kombi', 'Kombi'));
+  });
+
   testWidgets('without a Firebase project push stays off', (tester) async {
     final account = await loadedAccount(tester, FakeServer());
     await pumpApp(tester, account, const NotificationsScreen());

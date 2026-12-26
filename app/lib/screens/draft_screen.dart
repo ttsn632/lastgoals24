@@ -343,39 +343,45 @@ class _DraftScreenState extends State<DraftScreen> {
         ),
       const SizedBox(height: 10),
       Panel(
-        child: Column(
-          spacing: 10,
-          children: [
-            _Field(
-              label: 'Einsatz in €',
-              value: money(draft.stakeCents),
-              number: true,
-              onChanged: (text) => draft.stakeCents = cents(text),
-            ),
-            _Field(
-              label: 'Möglicher Gewinn in €',
-              value: money(draft.payoutCents),
-              number: true,
-              onChanged: (text) => draft.payoutCents = cents(text),
-            ),
-            _Field(
-              label: 'Wettanbieter (leer = Wettbüro)',
-              value: draft.bookmaker,
-              suggestions: AccountScope.read(context).account?.bookmakers ?? const [],
-              onChanged: (text) => draft.bookmaker = text,
-            ),
-            _Field(
-              label: 'Ticketnummer (optional)',
-              value: draft.ticket,
-              maxLength: 40,
-              onChanged: (text) => draft.ticket = text,
-            ),
-            _Field(
-              label: 'Name (optional)',
-              value: draft.name,
-              onChanged: (text) => draft.name = text,
-            ),
-          ],
+        child: Builder(
+          builder: (context) => Column(
+            spacing: 10,
+            children: [
+              _Field(
+                label: 'Einsatz in €',
+                value: draft.typedStake ?? money(draft.stakeCents),
+                number: true,
+                onChanged: (text) => draft
+                  ..typedStake = text
+                  ..stakeCents = cents(text),
+              ),
+              _Field(
+                label: 'Möglicher Gewinn in €',
+                value: draft.typedPayout ?? money(draft.payoutCents),
+                number: true,
+                onChanged: (text) => draft
+                  ..typedPayout = text
+                  ..payoutCents = cents(text),
+              ),
+              _Field(
+                label: 'Wettanbieter (leer = Wettbüro)',
+                value: draft.bookmaker,
+                suggestions: AccountScope.read(context).account?.bookmakers ?? const [],
+                onChanged: (text) => draft.bookmaker = text,
+              ),
+              _Field(
+                label: 'Ticketnummer (optional)',
+                value: draft.ticket,
+                maxLength: 40,
+                onChanged: (text) => draft.ticket = text,
+              ),
+              _Field(
+                label: 'Name (optional)',
+                value: draft.name,
+                onChanged: (text) => draft.name = text,
+              ),
+            ],
+          ),
         ),
       ),
       const SizedBox(height: 14),
@@ -519,10 +525,11 @@ class _TipFieldsState extends State<_TipFields> {
           _Field(
             key: const ValueKey('odds'),
             label: 'Quote',
-            value: tip.odds == null || tip.odds!.isNaN ? '' : oddsText(tip.odds!),
+            value: tip.typedOdds ?? (tip.odds == null ? '' : oddsText(tip.odds!)),
             number: true,
-            onChanged: (text) =>
-                tip.odds = text.trim().isEmpty ? null : parseOdds(text) ?? double.nan,
+            onChanged: (text) => tip
+              ..typedOdds = text
+              ..odds = text.trim().isEmpty ? null : parseOdds(text) ?? double.nan,
           ),
           Row(
             children: [
