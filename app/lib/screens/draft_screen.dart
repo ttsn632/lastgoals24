@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -207,49 +208,53 @@ class _DraftScreenState extends State<DraftScreen> {
             : 'Erkannt · bitte prüfen',
       ),
     ),
-    body: LayoutBuilder(
-      builder: (context, space) => Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (widget.preview != null) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: ColoredBox(
-                      color: Palette.ink,
-                      child: SizedBox(height: 220, child: _Preview(widget.preview!)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                for (final child in _editing ? _form() : _summary())
-                  ExcludeFocus(
-                    key: child.key,
-                    excluding: _saving,
-                    child: AbsorbPointer(absorbing: _saving, child: child),
-                  ),
-              ],
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (widget.preview != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ColoredBox(
+              color: Palette.ink,
+              child: SizedBox(height: 220, child: _Preview(widget.preview!)),
             ),
           ),
-          Material(
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: space.maxHeight / 2),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: ActionButton(label: 'Schein speichern', onPressed: _save),
-                ),
-              ),
-            ),
-          ),
+          const SizedBox(height: 12),
         ],
-      ),
+        for (final child in _editing ? _form() : _summary())
+          ExcludeFocus(
+            key: child.key,
+            excluding: _saving,
+            child: AbsorbPointer(absorbing: _saving, child: child),
+          ),
+      ],
     ),
+    bottomNavigationBar: _saveBar(context),
   );
+
+  /// A bottom bar and not part of the body, so that messages appear above the button. The
+  /// Scaffold leaves such a bar behind the keyboard, hence the padding.
+  Widget _saveBar(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final free = media.size.height - media.padding.top - kToolbarHeight - keyboard;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: Material(
+        color: Colors.white,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.max(0, free / 2)),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: ActionButton(label: 'Schein speichern', onPressed: _save),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   List<Widget> _summary() {
     final draft = widget.draft;

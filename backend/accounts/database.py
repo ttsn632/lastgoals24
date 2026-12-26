@@ -13,14 +13,25 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from backend.models import Match, MatchStatus, Phase, Score, Team
 
-SCHEMA_VERSION = 3
-SCHEMA = """
+SCHEMA_VERSION = 4
+SLIP_KEYS = """
+CREATE TABLE slip_keys (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    slip_id INTEGER NOT NULL REFERENCES slips ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+CREATE INDEX slip_keys_slip ON slip_keys (slip_id);
+"""
+SCHEMA = f"""
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL UNIQUE,
@@ -90,7 +101,12 @@ CREATE TABLE fixtures (
     checked_at TEXT,
     state TEXT NOT NULL
 );
-"""
+{SLIP_KEYS}"""
+UPGRADES = {3: SLIP_KEYS}
+"""What to run on a database of an older version to get to the next one."""
+
+KEY_LIFETIME = timedelta(hours=24)
+"""How long a slip is found again by the key it was saved with."""
 
 Row = dict[str, Any]
 
@@ -114,7 +130,12 @@ class Database:
             self._db.executescript(
                 f"BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
             )
-        elif version != SCHEMA_VERSION:
+        while version in UPGRADES:
+            self._db.executescript(
+                f"BEGIN; {UPGRADES[version]} PRAGMA user_version = {version + 1}; COMMIT;"
+            )
+            version += 1
+        if version not in (0, SCHEMA_VERSION):
             raise RuntimeError(f"{path} has schema version {version}, expected {SCHEMA_VERSION}")
 
     def close(self) -> None:
@@ -230,7 +251,17 @@ class Database:
 
     # --- Slips ------------------------------------------------------------------
 
-    def add_slip(self, user_id: int, slip: Row, tips: Sequence[Row], now: datetime) -> int:
+    def add_slip(
+        self,
+        user_id: int,
+        slip: Row,
+        tips: Sequence[Row],
+        now: datetime,
+        *,
+        key: str | None = None,
+        digest: str = "",
+    ) -> int:
+        """Store a slip, with the key it was sent with; keys that are too old are cleaned up."""
         with self._transaction():
             cursor = self._db.execute(
                 "INSERT INTO slips"
@@ -257,7 +288,26 @@ class Database:
                     for tip in tips
                 ],
             )
+            self._db.execute(
+                "DELETE FROM slip_keys WHERE created_at <= ?", (_iso(now - KEY_LIFETIME),)
+            )
+            if key is not None:
+                self._db.execute(
+                    "INSERT INTO slip_keys (user_id, key, digest, slip_id, created_at)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (user_id, key, digest, slip_id, _iso(now)),
+                )
         return slip_id
+
+    def slip_key(self, user_id: int, key: str, now: datetime) -> Row | None:
+        """`slip_id` and `digest` of what was stored with a key lately."""
+        return self._first(
+            "SELECT slip_id, digest FROM slip_keys"
+            " WHERE user_id = ? AND key = ? AND created_at > ?",
+            user_id,
+            key,
+            _iso(now - KEY_LIFETIME),
+        )
 
     def slips(self, user_id: int) -> list[Row]:
         """All slips of a user, newest first, each with its `tips`."""

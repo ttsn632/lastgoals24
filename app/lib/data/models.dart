@@ -1,6 +1,8 @@
 /// What the API sends (backend/accounts/routes.py and slips.py).
 library;
 
+import 'package:uuid/uuid.dart';
+
 typedef Json = Map<String, dynamic>;
 
 /// Status of a tip, and of a whole slip.
@@ -328,6 +330,9 @@ class DraftSlip {
     payoutCents: json['payout_cents'] as int?,
     tips: [for (final tip in json['tips'] as List) DraftTip.fromJson(tip as Json)],
   );
+
+  /// Sent with every try to store this draft, so that the server stores it only once.
+  final String key = const Uuid().v4();
 
   String name;
   String bookmaker;

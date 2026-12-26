@@ -191,6 +191,19 @@ void main() {
       expect(account.slips.map((slip) => slip.id), [7, 1]);
     });
 
+    test('is asked for again when the answer to a new slip got lost', () async {
+      answer.complete(FakeServer.json([slipJson()]));
+      await refresh;
+      server.answers.remove('GET /api/app/slips');
+      server.answers['POST /api/app/slips'] = (_) {
+        server.slips = [slipJson(id: 7), slipJson()];
+        throw http.ClientException('Connection closed while receiving data');
+      };
+      await expectLater(account.add(DraftSlip()), throwsA(isA<ApiException>()));
+      await pumpEventQueue();
+      expect(account.slips.map((slip) => slip.id), [7, 1]);
+    });
+
     test('does not bring back a deleted slip', () async {
       server.answers['DELETE /api/app/slips/1'] = (_) => http.Response('', 204);
       await account.delete(1);
