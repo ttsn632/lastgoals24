@@ -192,7 +192,7 @@ class AccountModel extends ChangeNotifier {
     } on ApiException catch (error) {
       // It may be stored although the answer got lost (0), or was before (409): show it.
       if (error.status == 0 || error.status == 409) {
-        refresh(quiet: true).ignore();
+        refresh().ignore();
       }
       rethrow;
     }
