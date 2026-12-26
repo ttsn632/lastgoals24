@@ -122,6 +122,7 @@ button, input, select { font: inherit; color: inherit; }
   min-height: var(--row-height);
   background: var(--row);
   border-radius: var(--radius-row); box-shadow: var(--shadow-card);
+  cursor: pointer;
 }
 .match:hover { background: var(--row-hover); }
 
@@ -135,7 +136,7 @@ button, input, select { font: inherit; color: inherit; }
 .m-league {
   align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   border-radius: var(--radius-row) 0 0 var(--radius-row);
-  background: var(--league); color: var(--badge-text); line-height: 1.15; white-space: nowrap; cursor: default;
+  background: var(--league); color: var(--badge-text); line-height: 1.15; white-space: nowrap;
 }
 .m-country { font-size: var(--font-size-small); font-weight: 700; letter-spacing: 0.3px; }
 .m-code { font-size: var(--font-size-micro); font-weight: 600; letter-spacing: 0.2px; }
@@ -150,7 +151,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .m-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .m-home { flex-direction: row-reverse; text-align: right; }
-.m-name { padding: 2px 5px; border-radius: var(--radius-score); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-name { padding: 2px 5px; border-radius: var(--radius-score); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+a.m-name:hover { text-decoration: underline; }
 .m-short { display: none; }
 .m-crest { display: inline-flex; flex: none; }
 .m-cards { display: inline-flex; align-items: center; gap: 2px; flex: none; }

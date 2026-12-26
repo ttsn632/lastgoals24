@@ -22,6 +22,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
+- **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf Teamnamen oder Zeile dorthin, der Spielstand in der Mitte öffnet weiter die Spielstatistik.
 - **Besucherzählung:** anonyme Tageszahlen ohne Cookies und ohne Drittanbieter, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
@@ -79,7 +80,7 @@ In allen offenen Browserfenstern erscheint sofort der Hinweis „Großchance“ 
 2. `API_FOOTBALL_KEY=...` eintragen (der Key bleibt auf dem Server, der Browser sieht ihn nie).
 3. Server neu starten. `GET /api/health` zeigt dann `"provider": "api_football"`.
 
-Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Mit `ENABLE_ACCOUNTS` kommen für Wettscheine höchstens 30 Abfragen pro Stunde für andere Tage und 30 für fehlende Ergebnisse dazu (für die ganze Seite, zusammen höchstens 1.440 am Tag). Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
+Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Mit `ENABLE_ACCOUNTS` kommen für Wettscheine höchstens 30 Abfragen pro Stunde für andere Tage und 30 für fehlende Ergebnisse dazu (für die ganze Seite, zusammen höchstens 1.440 am Tag). Die Spielseiten brauchen etwa 14 Abfragen am Tag für die Vorschau der nächsten 7 Tage und höchstens eine Sammelabfrage (bis 20 Spiele) alle 2 Minuten für Nachträge, also höchstens 720 am Tag. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
 
 ## API für die App: Konten, Scheine, KI-Assistent
 
@@ -175,11 +176,32 @@ Ablauf:
 | PATCH | `/api/app/tips/{id}` | App: Spiel zuordnen oder Ergebnis eintragen |
 | GET | `/api/app/fixtures?day=&q=` | App: Spiele eines Tages zum Zuordnen |
 | GET, POST, DELETE | `/api/app/chat` | App: Chatverlauf, Frage stellen, Verlauf löschen |
+| GET | `/spiel/{adresse}` | Spielseite (HTML). Frühere Adressen und Spiel-IDs leiten per 301 auf die aktuelle |
+| GET | `/sitemap.xml`, `/sitemap-start.xml`, `/sitemap-spiele-{tag}.xml`, `/robots.txt` | für Suchmaschinen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
 
 Die mit „App“ markierten Endpunkte gibt es nur mit `ENABLE_ACCOUNTS=true`. Bis auf die Anmeldung verlangen sie `Authorization: Bearer <session>`.
 
 Beginnt oder endet ein Großchance-Hinweis, stehen in `chances` alle laufenden (`match_id` und `side`), sonst ist das Feld `null`. Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
+
+## Spielseiten für Google
+
+Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backend/pages/`). Sie kommt fertig vom Server, mit Titel, Beschreibung, Canonical-Link, Open Graph und JSON-LD (`SportsEvent`). JavaScript hält nur die Seite eines laufenden Spiels aktuell.
+
+| Spiel | Seite | für Google sichtbar |
+| --- | --- | --- |
+| Top-Liga, nächste 7 Tage | Vorschau mit Anstoß | ja |
+| andere Liga vor Anpfiff | Vorschau, sobald das Spiel in der Tagesliste steht | nein |
+| ab Anpfiff, alle Ligen | Spielstand, Torschützen, Verlauf | ja |
+| beendet | bleibt dauerhaft online | ja |
+| verschoben | „Verschoben“. Steht der neue Termin fest, leitet die alte Adresse per 301 auf die neue | wie vor Anpfiff |
+| abgesagt, abgebrochen oder ganz ohne Daten | Status | nein (`noindex`) |
+
+- **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
+- **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank und sind immer aktuell. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
+- **KI-Spielbericht:** drei bis fünf Sätze, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn zu den Toren die Ereignisse fehlen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
+- **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Ist ein Anthropic-Schlüssel gesetzt, schreibt Claude auch hier Berichte.
+- **Grenze:** Legt API-Football für ein verschobenes Spiel eine neue Spiel-ID an, statt die alte zu ändern, entsteht eine zweite Seite ohne Verbindung zur ersten.
 
 ## Besucherzählung
 
@@ -187,7 +209,7 @@ Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Cookies, ohne Kennu
 
 - **Eindeutige Besucher pro Tag** erkennt es an einem Hash aus täglich neuem Zufalls-Salt, IP-Adresse und User-Agent. Salt und Hashes liegen nur im Arbeitsspeicher und werden mit dem Tageswechsel (in `TIMEZONE`) verworfen. Nach einem Neustart zählt ein Besucher desselben Tages deshalb noch einmal.
 - **Gespeichert** werden nur Tageszahlen in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`): Besucher, Seitenaufrufe, Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). IP-Adresse, User-Agent und Hash werden nie gespeichert.
-- **Gezählt** wird jeder Aufruf von `/`. `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
+- **Gezählt** wird jeder Aufruf von `/` und jeder gefundenen Spielseite (`/spiel/…`). `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
 - **Hinter einem Proxy** kommt die Besucher-IP aus `CF-Connecting-IP`, sonst aus `X-Forwarded-For`.
 
 Abruf der letzten 30 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
@@ -229,6 +251,17 @@ lastgoals24/
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
 │   ├── schedule.py        # Tag-/Nacht-Intervall
+│   ├── security.py        # Content-Security-Policy
+│   ├── pages/             # Spielseiten für Google
+│   │   ├── routes.py      # Endpunkte
+│   │   ├── service.py     # füllt das Archiv: Live-Daten, Vorschau, Nachträge, Berichte
+│   │   ├── archive.py     # SQLite
+│   │   ├── lifecycle.py   # reine Funktionen: was Google sehen darf, wann nachgefragt wird
+│   │   ├── slugs.py       # Adresse aus Teamnamen und Datum
+│   │   ├── texts.py, countries.py   # deutsche Texte und Ländernamen
+│   │   ├── render.py, templates/    # HTML (Jinja2)
+│   │   ├── sitemap.py     # Sitemaps und robots.txt
+│   │   └── report.py, report_facts.py   # Claude: Spielbericht, Fakten und Prüfung
 │   ├── accounts/          # API für die App, nur mit ENABLE_ACCOUNTS geladen
 │   │   ├── routes.py      # Endpunkte, verbindet die Teile
 │   │   ├── database.py    # SQLite
@@ -254,7 +287,8 @@ lastgoals24/
 │   ├── css/theme.css      # alle Farben, Schriften, Radien, Schatten (Design-Tokens)
 │   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
-│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js
+│   ├── css/match.css      # Layout der Spielseiten
+│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js, match.js (Spielseite)
 ├── tests/                 # pytest (+ tests/js für node --test)
 ├── Dockerfile
 ├── .env.example
@@ -279,7 +313,7 @@ docker run --rm -p 8000:8000 lastgoals24                                 # Mock-
 docker run --rm -p 8000:8000 -e API_FOOTBALL_KEY=dein-key lastgoals24     # echte Daten
 ```
 
-Damit die Besucherzahlen ein neues Image oder einen neuen Container überleben, `/app/data` als Volume einbinden (`-v lastgoals24-data:/app/data`) und für den Abruf `-e STATS_TOKEN=...` setzen.
+Damit die Spielseiten und Besucherzahlen ein neues Image oder einen neuen Container überleben, `/app/data` als Volume einbinden (`-v lastgoals24-data:/app/data`) und für den Abruf `-e STATS_TOKEN=...` setzen.
 
 Der Spielstand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für mehrere Instanzen müsste der `MatchStore` z. B. auf Redis umziehen. Hinter einem Reverse-Proxy (z. B. nginx) darf die SSE-Antwort nicht gepuffert werden. Der Server setzt dafür `X-Accel-Buffering: no`.
 
@@ -325,6 +359,7 @@ Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server s
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
 3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
 4. Nur mit `ENABLE_ACCOUNTS=true`: Auf der Frontend-Domain (dem Host aus `PUBLIC_BASE_URL`) `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json` per Proxy an das Backend geben, nicht per Weiterleitung. Das statische Hosting allein antwortet dort mit 404, und die Anmeldung in der App geht nicht. Kann das Hosting das nicht, das Backend die ganze Seite ausliefern lassen.
+5. Für die Spielseiten auf der Frontend-Domain `/spiel/*`, `/sitemap*.xml` und `/robots.txt` per Proxy an das Backend geben, dazu `/api/stream`, damit laufende Spiele sich aktualisieren. Sonst findet Google sie nicht.
 
 Die Versions-Query an JS und CSS (`?v=<hash>`, damit Browser nach einem Deploy keine alten und neuen Module mischen) ergänzt das Backend beim Ausliefern. Bei separatem Hosting fehlt sie; dort müssen JS und CSS mit `Cache-Control: no-cache` ausgeliefert werden.
 

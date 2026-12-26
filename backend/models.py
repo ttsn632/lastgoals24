@@ -112,6 +112,13 @@ class Team(Frozen):
     """Club colour as hex (e.g. "#dc052d"), for the initials badge fallback."""
 
 
+class Venue(Frozen):
+    """Where a match is played."""
+
+    name: str
+    city: str | None = None
+
+
 class Goal(Frozen):
     """One goal as reported by the provider, credited to the team that benefits."""
 
@@ -197,6 +204,11 @@ class Match(Frozen):
     awarded: bool = Field(default=False, exclude=True)
     """True for a walkover or an awarded result: its score was decided, not played out.
     Not sent to browsers."""
+    score_known: bool = Field(default=True, exclude=True)
+    """False if the match is over but the provider has no result; `score` is 0:0 then.
+    Not sent to browsers."""
+    venue: Venue | None = Field(default=None, exclude=True)
+    """Stadium, if the provider has it. For the match page only, not sent to browsers."""
     red_cards: Score = Score()
     goals: tuple[Goal, ...] = ()
     """Goal details in chronological order, if the provider has them."""
@@ -218,6 +230,16 @@ class Match(Frozen):
         """
         return not self.timeline and (
             self.phase is Phase.FINISHED or (self.phase is Phase.LIVE and self.score != Score())
+        )
+
+    def with_events_of(self, source: Match) -> Match:
+        """This match with everything that `source` derived from its event list."""
+        return self.model_copy(
+            update={
+                "red_cards": source.red_cards,
+                "goals": source.goals,
+                "timeline": source.timeline,
+            }
         )
 
 

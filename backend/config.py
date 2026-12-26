@@ -82,6 +82,15 @@ class Settings(BaseSettings):
     stats_token: SecretStr | None = None
     """Secret for `GET /api/stats`. Without one the endpoint does not exist (404)."""
 
+    site_url: str = "https://lastgoals24.com"
+    """Public address of the site, in the canonical links and sitemaps of the match pages."""
+    seo_db_path: Path = PROJECT_ROOT / "data" / "pages.sqlite"
+    """SQLite file with every match that has a page. Not used in mock mode."""
+    anthropic_model_report: str = "claude-haiku-5-5"
+    """Writes the match reports. Without `anthropic_api_key` there are none."""
+    report_daily_limit: int = Field(default=2000, ge=0)
+    """Match reports per day; the rest follows on the next days, top leagues first."""
+
     enable_accounts: bool = False
     """API for the Lastgoals24 app: accounts, own bet slips and the assistant
     (`backend/accounts`, below `/api/app`). The website stays the same either way.
@@ -105,7 +114,8 @@ class Settings(BaseSettings):
     smtp_pass: SecretStr = SecretStr("")
     smtp_from: str = ""
     anthropic_api_key: SecretStr = SecretStr("")
-    """Reads slips and answers the chat. Empty = both are switched off."""
+    """Writes match reports and, with `enable_accounts`, reads slips and answers the chat.
+    Empty = all of them are switched off."""
     anthropic_model_vision: str = "claude-sonnet-5-5"
     anthropic_model_chat: str = "claude-haiku-5-5"
     chat_daily_limit: int = Field(default=30, ge=0)
@@ -127,6 +137,10 @@ class Settings(BaseSettings):
         if self.data_provider is ProviderName.API_FOOTBALL and not has_key:
             raise ValueError("DATA_PROVIDER=api_football requires API_FOOTBALL_KEY to be set")
         return self.data_provider
+
+    def site_url_base(self) -> str:
+        """`site_url` without a trailing slash."""
+        return self.site_url.strip().rstrip("/")
 
     def cors_origin_list(self) -> list[str]:
         """`cors_origins` split into a list, without blanks and trailing slashes."""

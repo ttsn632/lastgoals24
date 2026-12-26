@@ -25,7 +25,9 @@ export function teamCrest(team) {
 
 /** View of one match for `KeyedList`; see `update`. */
 export class MatchRow {
-  constructor() {
+  /** `pageUrl(matchId)` is the address of the match page, which the team names link to. */
+  constructor({ pageUrl = (id) => `/spiel/${encodeURIComponent(id)}` } = {}) {
+    this.pageUrl = pageUrl;
     this.country = h("b", { class: "m-country" });
     this.league = h("span", { class: "m-code" });
     this.block = h("span", { class: "m-league", role: "cell" }, this.country, this.league);
@@ -77,6 +79,7 @@ export class MatchRow {
     if (shown?.match.id !== match.id) {
       setAttr(this.node, "data-id", match.id);
       setAttr(this.button, "data-detail", match.id);
+      for (const side of SIDES) setAttr(this.teams[side].name, "href", this.pageUrl(match.id));
     }
     if (shown?.league !== league) this.showLeague(league);
 
@@ -190,15 +193,16 @@ export function fitTeamNames(views, { all = false } = {}) {
 }
 
 /** A team name for `fitTeamNames`. Both forms are in the page; style.css shows the short one on phones. */
-export function teamName(className) {
+export function teamName(className, tag = "span", props = {}) {
   const full = h("span", { class: "m-full" });
   const short = h("span", { class: "m-short" });
-  return { name: h("span", { class: className }, full, short), full, short, fitted: false };
+  return { name: h(tag, { class: className, ...props }, full, short), full, short, fitted: false };
 }
 
 function teamCell(side) {
   const crest = h("span", { class: "m-crest" });
-  const team = teamName("m-name");
+  // Both names link to the match page; one stop for the Tab key is enough.
+  const team = teamName("m-name", "a", side === "away" ? { tabindex: "-1" } : {});
   const cards = h("span", { class: "m-cards" });
   return { ...team, crest, cards, crestKey: null, redCards: 0, label: null, cell: h("span", { class: `m-team m-${side}`, role: "cell" }, crest, team.name, cards) };
 }

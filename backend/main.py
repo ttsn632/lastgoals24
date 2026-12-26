@@ -1,4 +1,4 @@
-"""FastAPI application: REST snapshot, SSE change stream and the static frontend.
+"""FastAPI application: REST snapshot, SSE change stream, match pages and the static frontend.
 
 Start locally with:
 
@@ -28,9 +28,11 @@ from backend.config import Settings, get_settings
 from backend.leagues import League
 from backend.models import Chance, ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
 from backend.ordering import sort_matches
+from backend.pages.routes import create_router
+from backend.pages.service import MatchPages
 from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
-from backend.providers.api_football import LOGO_HOSTS
+from backend.security import content_security_policy
 from backend.static_files import VersionedStaticFiles
 from backend.stats import StatsResponse, VisitorStats, client_ip
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
@@ -41,20 +43,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger("lastgoals24")
 
 SSE_RETRY_MS = 3000
-
-
-def content_security_policy(*, allow_team_logos: bool) -> str:
-    """The page's CSP. Crests and league logos may come from API-Football's image host only."""
-    img_src = "'self' data:"
-    if allow_team_logos:
-        img_src += "".join(f" https://{host}" for host in sorted(LOGO_HOSTS))
-    return (
-        f"default-src 'self'; script-src 'self'; style-src 'self'; img-src {img_src}; "
-        "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; "
-        "frame-ancestors 'none'; object-src 'none'"
-    )
-
-
 API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
 
@@ -111,6 +99,7 @@ class AppState:
     provider: MatchProvider
     poller: Poller
     stats: VisitorStats
+    pages: MatchPages
     accounts: Accounts | None = None
     """The API for the app, None unless `ENABLE_ACCOUNTS` is set."""
 
@@ -135,13 +124,15 @@ def create_app(
         goal_teaser=timedelta(seconds=settings.goal_teaser_seconds),
     )
     broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
+    pages = MatchPages(settings, provider, store)
     state = AppState(
         settings=settings,
         store=store,
         broadcaster=broadcaster,
         provider=provider,
-        poller=Poller(provider, store, broadcaster, settings),
+        poller=Poller(provider, store, broadcaster, settings, on_change=pages.record),
         stats=VisitorStats(settings.stats_db_path, settings.timezone),
+        pages=pages,
     )
 
     accounts: Accounts | None = None
@@ -165,6 +156,7 @@ def create_app(
             task = asyncio.create_task(
                 _sleep_then(state.poller.next_interval(), state.poller.run_forever)
             )
+            pages.start()
         if accounts is not None:
             accounts.start()
         try:
@@ -177,6 +169,7 @@ def create_app(
             state.poller.close()
             if accounts is not None:
                 await accounts.aclose()
+            await pages.aclose()
             await provider.aclose()
             state.stats.close()
 
@@ -211,7 +204,7 @@ def create_app(
             response.headers.setdefault("Cache-Control", "no-cache")
         if (
             request.method == "GET"
-            and request.url.path in ("/", "/api/matches")
+            and (_is_page(request) or request.url.path == "/api/matches")
             and response.status_code in (200, 304)
         ):
             _count_visit(state.stats, request)
@@ -333,6 +326,7 @@ def create_app(
 
     if accounts is not None:
         app.include_router(accounts.router)
+    app.include_router(create_router(pages))
 
     @app.api_route(
         "/api/{path:path}",
@@ -348,9 +342,15 @@ def create_app(
     return app
 
 
+def _is_page(request: Request) -> bool:
+    """A page a visitor opened, not one that `match.js` loads again to stay current."""
+    path = request.url.path
+    return path == "/" or (path.startswith("/spiel/") and "x-lg24-refresh" not in request.headers)
+
+
 def _count_visit(stats: VisitorStats, request: Request) -> None:
     """Count a page load, or a data request as a visit if it is the visitor's first today."""
-    is_page = request.url.path == "/"
+    is_page = _is_page(request)
     stats.record_visit(
         ip=client_ip(request.headers, request.client.host if request.client else ""),
         user_agent=request.headers.get("user-agent", ""),

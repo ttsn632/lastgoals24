@@ -1,0 +1,76 @@
+"""Rules over the life of a match page. Pure functions, the time is a parameter.
+
+Search engines may list a page from kickoff on, whatever the league. Before kickoff only
+the top leagues are listed. Cancelled matches and matches without any data never are; their
+pages exist, but say `noindex`.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from backend.leagues import League
+from backend.models import Match, MatchStatus, Phase, TimelineKind
+
+STALE_AFTER = timedelta(days=1)
+"""A match that should be over for this long, but has no result, counts as without data."""
+
+RECHECK_SOON = timedelta(minutes=10)
+MATCH_LASTS = timedelta(hours=3)
+"""After this time a match should be over, even with extra time."""
+RESULT_SETTLED = timedelta(hours=5)
+"""This long after kickoff the provider has corrected scorers and minutes."""
+GIVE_UP = timedelta(days=3)
+POSTPONED_GIVE_UP = timedelta(days=300)
+
+GOAL_KINDS = frozenset({TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL})
+
+
+def is_indexable(match: Match, league: League, now: datetime) -> bool:
+    """May search engines list the page?"""
+    if match.status is MatchStatus.CANCELLED:
+        return False
+    if match.phase is Phase.FINISHED:
+        return match.score_known or bool(match.timeline)
+    if match.status is MatchStatus.POSTPONED:
+        return league.top
+    if now - match.kickoff > STALE_AFTER:
+        return False
+    return league.top or match.phase is Phase.LIVE
+
+
+def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None:
+    """When to ask the provider for this one match again, None for never.
+
+    The live data brings most changes by itself. This catches the rest: matches that ended
+    while the server was down, events of matches without live coverage, late corrections
+    and new dates of postponed matches.
+
+    Args:
+        checked: `match` is the answer to such a question, not from the live data.
+    """
+    if match.status is MatchStatus.CANCELLED:
+        return None
+    if match.status is MatchStatus.POSTPONED:
+        return now + timedelta(days=1) if now - match.kickoff < POSTPONED_GIVE_UP else None
+    if match.phase is Phase.FINISHED:
+        settled = match.kickoff + RESULT_SETTLED
+        if not checked and not match.timeline:
+            return now + RECHECK_SOON
+        if checked and now >= settled:
+            return None
+        return max(settled, now)
+    if now - match.kickoff > GIVE_UP:
+        return None
+    return max(match.kickoff + MATCH_LASTS, now + RECHECK_SOON)
+
+
+def goals_of(match: Match) -> int:
+    """Number of goals in the event list that count."""
+    return sum(event.kind in GOAL_KINDS and not event.cancelled for event in match.timeline)
+
+
+def wants_report(match: Match) -> bool:
+    """Is there enough to write about? Without the events of the goals there is not."""
+    goals = match.score.home + match.score.away
+    return match.status is MatchStatus.FINISHED and goals > 0 and goals_of(match) == goals

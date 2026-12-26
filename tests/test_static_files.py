@@ -55,6 +55,7 @@ async def test_every_script_and_stylesheet_url_carries_the_same_version(
     async with client(app) as http:
         urls = await loaded_urls(http)
     files = {f"/{p.relative_to(frontend).as_posix()}" for p in frontend.rglob("*.[jc]s*")}
+    files -= {"/js/match.js", "/css/match.css"}  # only on the match pages
     # Each file under exactly one URL: a second one would load the module twice.
     assert sorted(url.split("?")[0] for url in urls) == sorted(files)
     versions = {url.partition("?v=")[2] for url in urls}

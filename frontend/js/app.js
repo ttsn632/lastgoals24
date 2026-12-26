@@ -84,7 +84,7 @@ function updateVisibleLeagues() {
   ui.leagues = visibleLeagueKeys(state, ui.filter);
 }
 
-const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow() });
+const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow({ pageUrl: (id) => api(`/spiel/${encodeURIComponent(id)}`) }) });
 let highlightTimer = null;
 
 function renderTicker() {
@@ -207,7 +207,8 @@ function renderAll() {
 
 // --- Match detail ("Spielstatistik") ---------------------------------------------
 //
-// Opened by the score in the middle of a match row. Shows the match's timeline
+// Opened by the score in the middle of a match row (the rest of the row leads to the
+// match page). Shows the match's timeline
 // (goals, cards incl. yellow, substitutions, VAR, missed penalties), which the
 // live data already carries; updated live like everything else. Matches that were
 // over before the server started have none: the backend loads them on demand.
@@ -344,6 +345,8 @@ function initDetail() {
   $("ticker").addEventListener("click", (e) => {
     const button = e.target.closest?.("[data-detail]");
     if (button) openDetail(button.dataset.detail);
+    // Anywhere else in the row leads to the match page, like the links on the team names.
+    else if (!e.target.closest?.("a")) e.target.closest?.(".match")?.querySelector("a")?.click();
   });
   const close = () => dialog.close();
   $("md-close").addEventListener("click", close);

@@ -48,6 +48,7 @@ from backend.models import (
     Team,
     TimelineEvent,
     TimelineKind,
+    Venue,
 )
 from backend.ordering import FINISHED_VISIBLE_FOR
 from backend.providers.base import MatchProvider, ProviderError
@@ -141,7 +142,7 @@ class ApiFootballProvider(MatchProvider):
         """Replace a match; an empty event list is missing data and keeps the known events."""
         known = self._day_fixtures.get(match.id)
         if known is not None and known.timeline and not match.timeline:
-            match = _with_events_of(match, known)
+            match = match.with_events_of(known)
         self._day_fixtures[match.id] = match
 
     async def load_events(self, match_id: str) -> Match | None:
@@ -152,7 +153,7 @@ class ApiFootballProvider(MatchProvider):
         self._events_requested.add(match_id)
         for loaded in await self._get_by_ids([match_id]):
             if loaded.id == match_id:
-                self._day_fixtures[match_id] = _with_events_of(known, loaded)
+                self._day_fixtures[match_id] = known.with_events_of(loaded)
                 return self._day_fixtures[match_id]
         return None
 
@@ -196,7 +197,7 @@ class ApiFootballProvider(MatchProvider):
             for match_id, match in known.items()
             if match_id in self._finished_at or match_id in self._live_ids
         } | {
-            match.id: _with_events_of(match, known[match.id]) if match.id in known else match
+            match.id: match.with_events_of(known[match.id]) if match.id in known else match
             for match in matches
         }
         if self._day_date != today:
@@ -225,17 +226,6 @@ class ApiFootballProvider(MatchProvider):
             include_logos=self._include_logos,
             include_league_logos=self._include_league_logos,
         )
-
-
-def _with_events_of(match: Match, source: Match) -> Match:
-    """`match` with everything that `source` derived from its event list."""
-    return match.model_copy(
-        update={
-            "red_cards": source.red_cards,
-            "goals": source.goals,
-            "timeline": source.timeline,
-        }
-    )
 
 
 def parse_fixtures_response(
@@ -327,6 +317,9 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         fulltime_score=fulltime_score,
         score_counts=_score_counts(status_info.get("short"), status, goals, fulltime_score),
         awarded=status_info.get("short") in NOT_PLAYED_OUT,
+        score_known=status is not MatchStatus.FINISHED
+        or (goals.get("home") is not None and goals.get("away") is not None),
+        venue=_venue(fixture.get("venue")),
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id, score),
         timeline=map_timeline(events, home_id, score),
@@ -344,6 +337,15 @@ def _score_counts(
     return status is not MatchStatus.FINISHED or (
         goals.get("home") is not None and goals.get("away") is not None
     )
+
+
+def _venue(raw: object) -> Venue | None:
+    """The stadium from `{"name": ..., "city": ...}`; None without a name."""
+    name = _name(raw)
+    if name is None or not isinstance(raw, dict):
+        return None
+    city = raw.get("city")
+    return Venue(name=name, city=city.strip() or None if isinstance(city, str) else None)
 
 
 def _team(raw: dict[str, Any], include_logos: bool) -> Team:
@@ -511,7 +513,7 @@ def _time_distance(goal: dict[str, Any], var_event: dict[str, Any]) -> tuple[boo
 
 
 def _name(raw: object) -> str | None:
-    """A player name from `{"name": ...}`, or None when missing or blank."""
+    """A name from `{"name": ...}`, or None when missing or blank."""
     if not isinstance(raw, dict):
         return None
     name = raw.get("name")

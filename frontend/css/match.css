@@ -1,0 +1,46 @@
+/* Match pages (/spiel/...). Colours, fonts and radii come from theme.css, the timeline
+   (.md-*, .tl-*) from style.css. The colours of the league and the clubs arrive as
+   variables on .match-page, see backend/pages/render.py. */
+
+.match-page { max-width: 720px; padding-top: 16px; padding-bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.mp-all { margin-left: auto; text-decoration: none; font-weight: 600; }
+
+.mp-card { background: var(--card); border-radius: var(--radius-goals); box-shadow: var(--shadow-card); overflow: hidden; }
+.mp-title { margin: 16px 16px 0; font-size: var(--font-size-heading); font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+
+.mp-teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 12px; padding: 16px 16px 8px; }
+.mp-team { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.mp-team .crest { width: 44px; height: 44px; }
+.mp-team .crest-badge { font-size: 15px; }
+.mp-badge-home { --club: var(--club-home); --club-text: var(--club-home-text); }
+.mp-badge-away { --club: var(--club-away); --club-text: var(--club-away-text); }
+.mp-cards { display: inline-flex; align-items: center; gap: 3px; }
+.mp-score { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mp-score b { padding: 4px 16px; border-radius: var(--radius-control); background: var(--score-bg); color: var(--score-text); font-size: 28px; line-height: 1.3; white-space: nowrap; }
+.mp-teams.is-live .mp-score b { background: var(--score-live-bg); color: var(--score-live-text); }
+.mp-teams.is-upcoming .mp-score b { background: none; color: var(--score-upcoming-text); }
+.mp-score small { color: var(--muted); font-size: var(--font-size-small); white-space: nowrap; }
+
+.mp-status { margin: 0 16px; text-align: center; font-weight: 700; }
+.mp-status.is-live { color: var(--live-minute); }
+.mp-status.is-postponed { color: var(--score-live-text); }
+.mp-meta { margin: 4px 16px 16px; text-align: center; color: var(--muted); font-size: var(--font-size-small); }
+.mp-moved { margin: 0 16px 16px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--newest); text-align: center; }
+
+.mp-section { padding: 14px 16px; }
+.mp-section h1, .mp-section h2 { margin: 0 0 8px; font-size: var(--font-size-heading); }
+.mp-section p { margin: 0; line-height: 1.6; }
+.mp-section .mp-note { margin-top: 6px; color: var(--muted); font-size: var(--font-size-tiny); }
+.mp-section .md-timeline { padding: 0; }
+
+.mp-goals, .mp-others { list-style: none; margin: 0; padding: 0; }
+.mp-goals li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.mp-goals li:first-child, .mp-others li:first-child { border-top: 0; }
+.mp-goals li.is-away { flex-direction: row-reverse; text-align: right; }
+.mp-goals span { min-width: 0; overflow-wrap: anywhere; }
+.mp-goals small { color: var(--muted); font-size: var(--font-size-small); }
+
+.mp-others li { border-top: 1px solid var(--line); }
+.mp-others a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; text-decoration: none; }
+.mp-others a:hover span { text-decoration: underline; }
+.mp-others b { white-space: nowrap; }
