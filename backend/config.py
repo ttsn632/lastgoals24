@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     """Comma-separated origins allowed to call the API from another domain,
     e.g. "https://lastgoals24.com,https://www.lastgoals24.com". Empty = same origin only."""
+    goal_teaser_seconds: float = Field(default=6, ge=0, le=60)
+    """How long the live list shows "Großchance" before a new goal appears. 0 = off.
+    Bet slips do not wait for it."""
     recent_goals_limit: int = Field(default=10, ge=1, le=50)
     """How many entries (goals and red cards) the "Letzte Tore" box shows, after the
     league filter."""

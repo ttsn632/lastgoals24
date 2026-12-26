@@ -1,5 +1,9 @@
 """In-memory state: the current snapshot, a version counter, the last goals and red cards.
 
+The live list shows a new goal a few seconds late, after a teaser (`backend.teaser`).
+So there are two snapshots: `actual` as the provider reported it, and `matches` as
+visitors see it. Everything that goes to the live list derives from `matches`.
+
 Only one poller writes to the store, and everything runs on one asyncio event
 loop, so no locking is needed. To scale to several server processes, this is
 the class to replace with a Redis-backed variant.
@@ -14,8 +18,9 @@ from datetime import datetime, timedelta
 
 from backend.diff_engine import diff_snapshots
 from backend.leagues import TOP_LEAGUES_BY_KEY, League, sorted_leagues
-from backend.models import ChangeBatch, EventType, Layout, Match, MatchEvent, Phase
+from backend.models import Chance, ChangeBatch, EventType, Layout, Match, MatchEvent, Phase
 from backend.ordering import FINISHED_VISIBLE_FOR, build_layout
+from backend.teaser import tease_goals
 
 GOAL_BUFFER_SIZE = 200
 """Goals kept across all leagues. Much larger than what the "Letzte Tore" box shows,
@@ -30,12 +35,20 @@ class MatchStore:
         self,
         goal_buffer_size: int = GOAL_BUFFER_SIZE,
         finished_visible_for: timedelta = FINISHED_VISIBLE_FOR,
+        goal_teaser: timedelta = timedelta(0),
     ) -> None:
         self.stream_id: str = secrets.token_hex(6)
         """Random per process, lets clients notice a server restart."""
         self.version: int = 0
         """Increases by one for every poll that changed anything."""
         self.matches: dict[str, Match] = {}
+        """What the live list shows: without the goals that are still being teased."""
+        self.actual: dict[str, Match] = {}
+        """The latest snapshot of the provider, for everything that must not wait (bet slips)."""
+        self.chances: dict[str, Chance] = {}
+        """Match id -> running goal teaser."""
+        self.goal_teaser = goal_teaser
+        """How long a new goal is held back from `matches`; zero = not at all."""
         self.recent_goals: deque[MatchEvent] = deque(maxlen=goal_buffer_size)
         """Newest goal last. Goals taken back stay in, flagged `cancelled`."""
         self.recent_red_cards: deque[MatchEvent] = deque(maxlen=goal_buffer_size)
@@ -61,12 +74,20 @@ class MatchStore:
         main list 15 minutes after the final whistle even if nothing else
         changed. Returns `None` when nothing changed at all.
 
+        A new goal first starts a teaser; the change that brings it comes from the
+        first call after the teaser's end (see `next_goal_at`).
+
         Args:
             leagues: The provider's leagues by key (see `MatchProvider.leagues`).
                 Leagues given once are remembered.
         """
-        current = {match.id: match for match in snapshot}
+        self.actual = {match.id: match for match in snapshot}
         previous = self.matches
+        current, chances = tease_goals(
+            previous, self.actual, self.chances, detected_at, self.goal_teaser
+        )
+        chances_changed = chances != self.chances
+        self.chances = chances
         diff = diff_snapshots(previous, current, detected_at)
         self.matches = current
         self.updated_at = detected_at
@@ -77,7 +98,7 @@ class MatchStore:
         layout = self.current_layout(detected_at)
         layout_changed = layout != self.layout
         self.layout = layout
-        if diff.is_empty and not layout_changed and not changed_leagues:
+        if diff.is_empty and not (layout_changed or chances_changed or changed_leagues):
             return None
 
         self.version += 1
@@ -93,8 +114,14 @@ class MatchStore:
             removed=tuple(diff.removed),
             events=tuple(events),
             layout=layout if layout_changed else None,
+            chances=tuple(chances.values()) if chances_changed else None,
             leagues=tuple(changed_leagues),
         )
+
+    @property
+    def next_goal_at(self) -> datetime | None:
+        """When the next teaser ends, or None if none is running."""
+        return min((chance.ends_at for chance in self.chances.values()), default=None)
 
     def current_layout(self, now: datetime) -> Layout:
         """Display order of the current snapshot at time `now`."""

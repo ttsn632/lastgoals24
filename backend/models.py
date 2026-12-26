@@ -255,6 +255,19 @@ class MatchEvent(Frozen):
     """For `goal` and `red_card`: set later by the store when it was taken back (VAR)."""
 
 
+class Chance(Frozen):
+    """A running goal teaser: "Großchance" for a team whose goal follows shortly.
+
+    See `backend.teaser`. The match itself is still sent as it was before the goal.
+    """
+
+    match_id: str
+    side: Side
+    """The team the goal counts for."""
+    ends_at: datetime = Field(exclude=True)
+    """When the goal is shown; not sent to browsers."""
+
+
 class LeagueBlock(Frozen):
     """A run of consecutive matches of one league."""
 
@@ -289,6 +302,8 @@ class ChangeBatch(Frozen):
     events: tuple[MatchEvent, ...] = ()
     layout: Layout | None = None
     """New display order, only present when it changed."""
+    chances: tuple[Chance, ...] | None = None
+    """All running goal teasers, only present when they changed."""
     leagues: tuple[League, ...] = ()
     """Leagues that are new to this snapshot or changed (e.g. a logo arrived), so
     clients can draw the league block of a new match. Sent before it is needed:

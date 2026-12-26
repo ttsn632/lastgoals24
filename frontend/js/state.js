@@ -19,11 +19,17 @@ export function stateFromSnapshot(snapshot) {
     leagues: new Map(snapshot.leagues.map((l) => [l.key, l])),
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
+    chances: chancesByMatch(snapshot.chances),
     recentGoalsLimit: snapshot.recent_goals_limit,
     goalBufferSize: snapshot.goal_buffer_size,
     recentGoals: [...snapshot.recent_goals],
     recentRedCards: [...(snapshot.recent_red_cards ?? [])],
   };
+}
+
+/** Running goal teasers: match id -> side of the team with the "Großchance". */
+function chancesByMatch(chances = []) {
+  return new Map(chances.map((chance) => [chance.match_id, chance.side]));
 }
 
 /**
@@ -79,6 +85,7 @@ export function applyBatch(state, batch) {
   }
   for (const id of batch.removed) state.matches.delete(id);
   if (batch.layout) state.layout = batch.layout;
+  if (batch.chances) state.chances = chancesByMatch(batch.chances); // always all that are running
   state.version = batch.version;
 
   const freshGoals = [];

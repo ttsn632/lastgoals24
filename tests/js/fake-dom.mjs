@@ -87,6 +87,9 @@ export class FakeElement extends FakeNode {
   remove() {
     this.parent?.removeChild(this);
   }
+  get lastElementChild() {
+    return this.children.at(-1) ?? null;
+  }
   replaceChildren(...nodes) {
     if (this.contains(document.activeElement)) document.activeElement = document.body;
     for (const child of this.children) child.parent = null;

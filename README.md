@@ -1,6 +1,6 @@
 # Lastgoals24
 
-Lastgoals24 ist ein schneller, kompakter Fußball-Livescore mit ruhiger, moderner Optik. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes Tor der angezeigten Spiele sofort und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
+Lastgoals24 ist ein schneller, kompakter Fußball-Livescore mit ruhiger, moderner Optik. Das Besondere ist die Box **„Letzte Tore“**: Sie zeigt jedes neue Tor der angezeigten Spiele von selbst und spielt einen Tor-Sound. Dafür muss niemand vorher ein Spiel favorisieren.
 
 Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Ligen, nationale Pokale, internationale Wettbewerbe, Nationalteams, Freundschaftsspiele, Frauen- und Jugendfußball. Neun davon sind **Top-Ligen** mit eigener Farbe und fester Reihenfolge: 1. und 2. Bundesliga, Premier League, La Liga, Serie A, Ligue 1, Champions League, Europa League, Conference League.
 
@@ -10,6 +10,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 
 - **Spielliste:** jedes Spiel ist eine eigene Karte in einer Zeile, alle durchgehend untereinander mit demselben kleinen Abstand, ohne Liga-Kopfzeilen. Links steht ein Block in Liga-Farbe mit Länderkürzel (FIFA-Code, z. B. `GER`, `KSA`) und Liga-Kürzel (`BL1`, `PL`), daneben Spielminute inkl. Nachspielzeit (`45+2'`) oder Anstoßzeit, dann Heim mit Wappen, Spielstand groß in der Mitte mit kleinem Halbzeitstand darunter, Auswärts mit Wappen und rote Karten als kleines Icon. Am Handy (bis 600 px) steht die Minute oder Anstoßzeit rechts in einer Spalte, die so breit ist wie der Liga-Block links; so sitzt der Spielstand genau in der Mitte der Karte. Der volle Liganame steht im Tooltip und in der Spielstatistik. Das Kürzel einer Nicht-Top-Liga entsteht aus ihrem Namen (`frontend/js/codes.js`); welche Spielklasse eine Liga ist, liefert API-Football nicht. Top-Ligen haben feste Farben; alle anderen Ligen bekommen eine neutrale, pro Liga stabile Farbe aus einer kleinen Palette (lesbar mit weißer Schrift). Gelbe Karten stehen nicht in der Zeile, nur in der Spielstatistik.
 - **Kurze Teamnamen am Handy:** Bis 600 px Breite zeigen die Spielliste und „Letzte Tore“ gekürzte Namen (`frontend/js/names.js`), z. B. „Bayern“, „M'gladbach“ oder „Man Utd“, damit ab 360 px beide Teams lesbar sind. Die Live-Abfrage von API-Football liefert keine Kurznamen; sie entstehen aus einer kleinen Ausnahmen-Tabelle und Regeln (Zusätze wie FC oder Jahreszahlen fallen weg). Passt ein Name trotzdem nicht, wird nur seine Schrift kleiner (11 px); reicht auch das nicht, bricht er auf zwei Zeilen um. Der volle Name steht im Tooltip und in der Spielstatistik.
+- **Großchance vor dem Tor:** Erkennt das Backend ein neues Tor, steht zuerst 6 Sekunden lang „⚡ Großchance <Team>“ sanft rot pulsierend unter dem Spiel, erst dann erscheint das Tor mit Spielstand, Sound, Toast und Eintrag in „Letzte Tore“ (`backend/teaser.py`). Die Dauer steht in `GOAL_TEASER_SECONDS` (0 = aus). Bis dahin zeigt die ganze Zeile samt Spielstatistik den alten Stand, auch für neue Besucher. Nimmt der VAR das Tor in dieser Zeit zurück, verschwindet der Hinweis still. Tore, die mehr als 3 Spielminuten zu spät gemeldet werden, erscheinen sofort. Echte Großchancen ohne Tor zeigt die Seite nicht. Wettscheine warten nicht auf den Teaser.
 - **Tor in der Liste:** Die neue Ziffer rollt herein und der Spielstand poppt kurz auf, dazu pulsiert die ganze Karte dreimal grün. Danach bleibt der Spielstand 60 Sekunden grün hinterlegt und der Name des treffenden Teams hervorgehoben. Bei `prefers-reduced-motion` ändert sich nur die Farbe.
 - **Flüssige Updates:** Neue Daten bauen die Liste nie neu auf. Zeilen bleiben pro Spiel bestehen, nur geänderte Felder werden geschrieben. Scrollposition, Fokus und offene Dialoge bleiben erhalten.
 - **Immer aktuell ohne Neuladen:** Kommt der Besucher zurück (Tab, Fenster, Standby, Zurück-Taste) oder ist das Netz wieder da, prüft die Seite die Verbindung und holt den aktuellen Stand. Kommt 45 Sekunden lang nichts vom Server, baut sie die Verbindung neu auf.
@@ -70,15 +71,7 @@ curl -X POST http://localhost:8000/api/dev/goal
 curl -X POST "http://localhost:8000/api/dev/goal?match_id=mock-bl1-1-0"
 ```
 
-Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animation (siehe „Tor in der Liste“) und Eintrag in „Letzte Tore“.
-
-Für „Gefährlicher Angriff“ ist eine Hinweiszeile unter dem Spiel vorbereitet (`.m-hint`, nur am Handy), die mit `.match__hint--danger` sanft rot pulsiert. Sie ist noch nirgends aktiv. Zum Ansehen im Mock-Modus bei höchstens 600 px Breite in der Browser-Konsole eingeben:
-
-```js
-const hint = document.querySelector(".m-hint");
-hint.textContent = "⚡ Gefährlicher Angriff Warriors";
-hint.classList.add("match__hint--danger");
-```
+In allen offenen Browserfenstern erscheint sofort der Hinweis „Großchance“ und nach `GOAL_TEASER_SECONDS` das Tor, mit Sound, Tor-Animation (siehe „Tor in der Liste“) und Eintrag in „Letzte Tore“.
 
 ## Echte Daten (API-Football)
 
@@ -105,7 +98,7 @@ Ohne `SMTP_HOST` steht der Anmelde-Link im Server-Log. Im Mock-Modus beginnen di
 - **Zuordnung:** Tipps werden über Teamnamen (normalisiert, unscharf) und Anstoß einem Spiel zugeordnet, im Zweifel lieber gar nicht. Steht auf dem Schein nur ein Datum ohne Uhrzeit, wird erst dieser Tag und dann der Tag davor und danach durchsucht. Bleibt der Tipp ohne Spiel, wird nur das Datum gespeichert, keine erfundene Uhrzeit. Passt nichts, wählt der Nutzer das Spiel selbst (`/api/app/fixtures`). Andere Tage kommen aus `/fixtures?date=` und werden sechs Stunden gemerkt (nur 7 Tage zurück bis 30 Tage voraus). Ist das Stundenlimit für diese Abfragen erreicht, bleiben Tipps ohne Spiel, und die Spielauswahl bittet, es später noch mal zu versuchen.
 - **Auswertung:** 1X2, Doppelte Chance, Über/Unter x,5 und „Beide treffen“, jeweils nach 90 Minuten ohne Verlängerung (`backend/accounts/evaluate.py`, reine Funktionen). Andere Wetten bleiben als Text stehen, ihr Ergebnis trägt der Nutzer selbst ein. Dasselbe gilt für Spiele, die am grünen Tisch entschieden wurden oder ohne Ergebnis nach 90 Minuten geliefert werden. Ein stornierter Tipp senkt den möglichen Gewinn um seine Quote.
 - **Anbieter:** Jeder Schein trägt den Wettanbieter (aus Foto oder Seitentext erkannt, sonst „Wettbüro/Papierschein“), seine Herkunft (`photo`, `manual` oder `account` für „aus dem Wettkonto“) und die Ticketnummer, falls sie lesbar war. Schreibweisen werden vereinheitlicht (`backend/accounts/bookmakers.py`), damit die App nach Anbieter filtern kann. Name, Anbieter und Ticketnummer lassen sich auch nach dem Speichern ändern (`PATCH /api/app/slips/{id}`). Es sind nur Namen, keine Links oder Logos.
-- **Live:** Die App hört den öffentlichen SSE-Strom `/api/stream` mit und lädt `/api/app/slips` neu, wenn sich ein Spiel eines eigenen Scheins ändert. Fehlt ein Spiel im Strom (zum Beispiel nach einem Ausfall über den Spieltag hinaus), holt der Server das Ergebnis selbst, ohne es im Strom zu melden. Solange ein angepfiffener Tipp offen ist, sollte die App deshalb zusätzlich etwa jede Minute nachsehen.
+- **Live:** Die App hört den öffentlichen SSE-Strom `/api/stream` mit und lädt `/api/app/slips` neu, wenn sich ein Spiel eines eigenen Scheins ändert oder in `chances` auftaucht (dann kennt die Auswertung das Tor schon). Fehlt ein Spiel im Strom (zum Beispiel nach einem Ausfall über den Spieltag hinaus), holt der Server das Ergebnis selbst, ohne es im Strom zu melden. Solange ein angepfiffener Tipp offen ist, sollte die App deshalb zusätzlich etwa jede Minute nachsehen.
 - **Assistent:** Claude mit drei Werkzeugen (`list_slips`, `month_summary`, `live_match`), die der Server immer nur mit den Daten des angemeldeten Nutzers beantwortet. Er gibt keine Wett-Tipps oder Prognosen.
 
 Vor dem Einschalten im Betrieb:
@@ -141,6 +134,8 @@ flowchart LR
     AF -. HTTPS, Key nur im Backend .-> P
     POL --> P
     P -- Snapshot --> S
+    S -- neues Tor --> T[Teaser<br/>reine Funktion]
+    T -- Großchance, Tor erst danach --> S
     S -- alt vs. neu --> D
     D -- Tore, rote Karten, Statuswechsel --> S
     S --> O
@@ -155,6 +150,7 @@ Ablauf:
 1. Der **Poller** holt alle 15 Sekunden (02:00-08:00 alle 60 Sekunden) den aktuellen Stand vom Provider.
 2. Die **Diff-Engine** (`backend/diff_engine.py`) vergleicht den alten mit dem neuen Stand und erkennt neue und zurückgenommene Tore und rote Karten, Anpfiff, Halbzeit, Wiederanpfiff und Abpfiff.
 3. Der **MatchStore** speichert den Stand, die letzten Tore und roten Karten und den Abpfiff-Zeitpunkt jedes Spiels. **Ordering** (`backend/ordering.py`) berechnet daraus die Reihenfolge der Tabelle.
+   Ein neues Tor hält er für `GOAL_TEASER_SECONDS` zurück (`backend/teaser.py`): `matches` ist der gezeigte Stand, `actual` der gemeldete, mit dem die Wettscheine rechnen. Der Poller stellt einen Timer, damit das Tor pünktlich und nicht erst mit der nächsten Abfrage kommt.
 4. Der **Broadcaster** schickt nur die Änderungen per Server-Sent Events an alle Browser. Den Spielverlauf (`timeline`) eines Spiels enthält eine Nachricht nur, wenn sich dessen Ereignisse geändert haben; sonst fehlt das Feld und der Browser behält den bekannten Verlauf. Neue Besucher holen sich den kompletten Stand per `GET /api/matches`.
 5. Das Frontend ruft nie die externe API auf. Es kennt nur das eigene Backend.
 
@@ -162,12 +158,12 @@ Ablauf:
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), die letzten 200 Tore und roten Karten, `version` |
+| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), laufende Großchance-Hinweise (`chances`), die letzten 200 Tore und roten Karten, `version` |
 | GET | `/api/matches/{id}/timeline` | Spielverlauf eines Spiels, fehlende Ereignisse werden vorher einmal nachgeladen |
-| GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen, `resync` bei Überlast, `ping` nach 20 s ohne Nachricht |
+| GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen und am Ende eines Großchance-Hinweises, `resync` bei Überlast, `ping` nach 20 s ohne Nachricht |
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
 | GET | `/api/stats` | Besucherzahlen, nur mit `STATS_TOKEN` (sonst 404) |
-| POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
+| POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen (die Live-Liste zeigt zuerst „Großchance“) |
 | GET | `/api/app/account` | App: angemeldeter Nutzer (`email`, sonst `null`), Tageskontingente und bekannte Wettanbieter |
 | POST | `/api/app/account/login-link`, `/login`, `/logout` | App: Anmelde-Mail, Anmelden (409: erst 18+ bestätigen), Abmelden |
 | GET | `/app/login?token=` | App: Anmelde-Link der Mail, öffnet die App, sonst eine kurze Hinweisseite |
@@ -183,7 +179,7 @@ Ablauf:
 
 Die mit „App“ markierten Endpunkte gibt es nur mit `ENABLE_ACCOUNTS=true`. Bis auf die Anmeldung verlangen sie `Authorization: Bearer <session>`.
 
-Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
+Beginnt oder endet ein Großchance-Hinweis, stehen in `chances` alle laufenden (`match_id` und `side`), sonst ist das Feld `null`. Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
 
 ## Besucherzählung
 
@@ -225,6 +221,7 @@ lastgoals24/
 │   ├── leagues.py         # Top-Ligen, dynamische Ligen (LeagueRegistry), Farben, Reihenfolge
 │   ├── models.py          # Datenmodelle (Match, MatchEvent, ChangeBatch, Layout)
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
+│   ├── teaser.py          # reine Funktion: neue Tore zurückhalten, vorher „Großchance“
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
 │   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
 │   ├── stats.py           # anonyme Besucherzählung, Tageszahlen in SQLite

@@ -111,11 +111,7 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
             )
 
     # 2. New goals, merged from both teams in match-clock order.
-    new_goals = sorted(
-        (goal for side in Side for goal in _new_goals(old, new, side)),
-        key=lambda goal: (goal.minute, goal.added_time or 0),
-    )
-    for goal in new_goals:
+    for goal in new_goals(old, new):
         running = running.with_side(goal.side, running.get(goal.side) + 1)
         add(
             (goal.minute, goal.added_time or 0),
@@ -191,6 +187,14 @@ def diff_match(old: Match, new: Match, detected_at: datetime) -> list[MatchEvent
 
     timeline.sort(key=lambda item: (item[0], item[1]))
     return [event for _, _, event in timeline]
+
+
+def new_goals(old: Match, new: Match) -> list[Goal]:
+    """The goals both teams scored between `old` and `new`, in match-clock order."""
+    return sorted(
+        (goal for side in Side for goal in _new_goals(old, new, side)),
+        key=lambda goal: (goal.minute, goal.added_time or 0),
+    )
 
 
 def _new_goals(old: Match, new: Match, side: Side) -> list[Goal]:

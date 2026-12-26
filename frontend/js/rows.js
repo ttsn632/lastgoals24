@@ -38,7 +38,7 @@ export class MatchRow {
     this.halftime = h("span", { class: "m-ht" });
     // The middle opens the match detail ("Spielstatistik").
     this.button = h("button", { type: "button", class: "m-score" }, this.score, this.halftime);
-    // Reserved for a short live note on phones, e.g. "Gefährlicher Angriff"; takes no space while empty.
+    // Line for a short live note ("Großchance"); takes no space while empty.
     this.hint = h("span", { class: "m-hint", role: "cell" });
     this.node = h(
       "div",
@@ -62,13 +62,13 @@ export class MatchRow {
 
   /**
    * Show `match`. `goal` tells which sides scored within the last minute
-   * (`{ home, away }`, see `goalHighlights`). Only what changed is written.
+   * (`{ home, away }`, see `goalHighlights`), `chance` the side with a big chance. Only what changed is written.
    */
-  update({ match, league, goal = null }) {
+  update({ match, league, goal = null, chance = null }) {
     const shown = this.shown;
     const scored = { home: Boolean(goal?.home), away: Boolean(goal?.away) };
-    if (shown && shown.match === match && shown.league === league && shown.scored.home === scored.home && shown.scored.away === scored.away) return;
-    this.shown = { match, league, scored };
+    if (shown && shown.match === match && shown.league === league && shown.chance === chance && shown.scored.home === scored.home && shown.scored.away === scored.away) return;
+    this.shown = { match, league, scored, chance };
 
     const phase = phaseOf(match);
     const fresh = scored.home || scored.away;
@@ -110,6 +110,9 @@ export class MatchRow {
       this.score.classList.add("pop");
       this.setPulse(true);
     }
+
+    setText(this.hint, chance ? `⚡ Großchance ${match[chance].name}` : "");
+    setClass(this.hint, `m-hint${chance ? " match__hint--danger" : ""}`);
 
     const ht = match.halftime_score;
     setText(this.halftime, ht ? `HZ ${ht.home}:${ht.away}` : "");

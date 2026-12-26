@@ -23,7 +23,9 @@ from tests.conftest import NOW, make_match
 
 @pytest.fixture
 async def app() -> AsyncIterator[FastAPI]:
-    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, mock_seed=4, enable_dev_endpoints=True, goal_teaser_seconds=0
+    )
     application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
     await state(application).poller.poll_once()
     yield application
@@ -198,7 +200,9 @@ def serve(application: FastAPI) -> Iterator[str]:
 
 @pytest.fixture
 def live_server() -> Iterator[str]:
-    settings = Settings(_env_file=None, mock_seed=4, enable_dev_endpoints=True)  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, mock_seed=4, enable_dev_endpoints=True, goal_teaser_seconds=0
+    )
     application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=True)
     with serve(application) as url:
         yield url
@@ -330,7 +334,7 @@ async def test_favicons_are_served(app: FastAPI) -> None:
 
 async def test_snapshot_sends_the_whole_goal_buffer_not_only_the_shown_goals() -> None:
     settings = Settings(  # type: ignore[call-arg]
-        _env_file=None, recent_goals_limit=1, enable_dev_endpoints=True
+        _env_file=None, recent_goals_limit=1, enable_dev_endpoints=True, goal_teaser_seconds=0
     )
     application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
     await state(application).poller.poll_once()

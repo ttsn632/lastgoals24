@@ -34,6 +34,8 @@ class Poller:
         self.settings = settings
         self._clock = clock
         self._lock = asyncio.Lock()
+        self._goal_timer: asyncio.TimerHandle | None = None
+        """Runs while goals are being teased, see `_show_teased_goals`."""
         self.last_error: str | None = None
         self.last_success: datetime | None = None
 
@@ -53,6 +55,7 @@ class Poller:
     async def load_timeline(self, match_id: str) -> tuple[TimelineEvent, ...] | None:
         """The timeline of a match, loaded from the provider first if events are missing.
 
+        While a goal is being teased, the timeline is still the one without it.
         Loaded events are stored and broadcast like any other change. Returns
         None for an unknown match.
 
@@ -60,21 +63,39 @@ class Poller:
             ProviderError: if the provider failed.
         """
         async with self._lock:
-            match = self.store.matches.get(match_id)
+            match = self.store.actual.get(match_id)
             if match is None:
                 return None
             if match.events_missing:
                 loaded = await self.provider.load_events(match_id)
                 if loaded is not None:
-                    match = loaded
-                    self._publish({**self.store.matches, match_id: loaded}.values(), self._clock())
-            return match.timeline
+                    self._publish({**self.store.actual, match_id: loaded}.values(), self._clock())
+            return self.store.matches[match_id].timeline
 
     def _publish(self, matches: Iterable[Match], now: datetime) -> ChangeBatch | None:
         batch = self.store.apply(matches, now, self.provider.leagues())
         if batch is not None:
             self.broadcaster.publish(batch)
+        self._schedule_teased_goals()
         return batch
+
+    def _schedule_teased_goals(self) -> None:
+        """Wake up when the next goal teaser ends; the next poll may be much later."""
+        self.close()
+        goal_at = self.store.next_goal_at
+        if goal_at is not None:
+            delay = max(0.0, (goal_at - self._clock()).total_seconds())
+            self._goal_timer = asyncio.get_running_loop().call_later(delay, self._show_teased_goals)
+
+    def _show_teased_goals(self) -> None:
+        """Publish the goals whose teaser is over. Needs no lock, as it never awaits."""
+        self._publish(self.store.actual.values(), self._clock())
+
+    def close(self) -> None:
+        """Stop the timer of the goal teasers."""
+        if self._goal_timer is not None:
+            self._goal_timer.cancel()
+            self._goal_timer = None
 
     def next_interval(self) -> float:
         """Seconds until the next poll, depending on the time of day."""

@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
 from backend.leagues import League
-from backend.models import ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
+from backend.models import Chance, ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
 from backend.ordering import sort_matches
 from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
@@ -70,6 +70,8 @@ class MatchesResponse(BaseModel):
     matches: list[Match]
     layout: Layout
     """Display order: sections and league blocks of match ids."""
+    chances: list[Chance]
+    """Running goal teasers; the goals are not in `matches` yet."""
     recent_goals: list[MatchEvent]
     """The whole goal buffer, all leagues, newest first."""
     recent_red_cards: list[MatchEvent]
@@ -130,6 +132,7 @@ def create_app(
     provider = provider or create_provider(settings)
     store = MatchStore(
         finished_visible_for=timedelta(minutes=settings.finished_visible_minutes),
+        goal_teaser=timedelta(seconds=settings.goal_teaser_seconds),
     )
     broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
     state = AppState(
@@ -171,6 +174,7 @@ def create_app(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            state.poller.close()
             if accounts is not None:
                 await accounts.aclose()
             await provider.aclose()
@@ -224,6 +228,7 @@ def create_app(
             leagues=list(store.leagues.values()),
             matches=sort_matches(store.matches.values(), store.leagues),
             layout=store.layout,
+            chances=list(store.chances.values()),
             recent_goals=list(reversed(store.recent_goals)),
             recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
@@ -246,7 +251,8 @@ def create_app(
     async def stream(
         last_event_id: Annotated[str | None, Header()] = None,
     ) -> AsyncIterator[ServerSentEvent]:
-        """Server-Sent Events: one `changes` message per poll that changed anything.
+        """Server-Sent Events: one `changes` message per poll that changed anything,
+        and one when a goal teaser ends.
 
         Message types: `hello` (current version, sent on connect), `changes`
         (a `ChangeBatch`, SSE id = `<stream>:<version>`), `resync` (the client
@@ -315,12 +321,15 @@ def create_app(
 
         @app.post("/api/dev/goal", response_model=DevGoalResponse)
         async def dev_goal(match_id: str | None = None) -> DevGoalResponse:
-            """Mock mode only: score a goal in a running match right now."""
+            """Mock mode only: score a goal in a running match right now.
+
+            Returns the match with the goal; the live list teases it first.
+            """
             match = mock.force_goal(match_id)
             if match is None:
                 raise HTTPException(status_code=409, detail="No match is in play right now")
             await state.poller.poll_once()
-            return DevGoalResponse(match=store.matches.get(match.id, match), version=store.version)
+            return DevGoalResponse(match=store.actual.get(match.id, match), version=store.version)
 
     if accounts is not None:
         app.include_router(accounts.router)

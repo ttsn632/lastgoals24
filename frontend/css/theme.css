@@ -79,7 +79,7 @@
   --row: #ffffff;
   --row-hover: #f6f8fb;
   --row-goal: #bbf7d0;        /* pulse of the card when a goal falls */
-  --hint-danger: #fecaca;     /* pulse behind the hint line during a dangerous attack */
+  --hint-danger: #fecaca;     /* pulse behind the hint line during a big chance */
   --input-bg: #ffffff;
   --backdrop: rgba(17, 24, 39, 0.45);
   --focus: #6366f1;
