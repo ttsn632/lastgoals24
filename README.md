@@ -50,7 +50,7 @@ Ohne uv geht es mit einer normalen virtuellen Umgebung:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata anthropic pillow pi-heif
+pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata anthropic pillow pi-heif jinja2
 python -m backend --reload
 ```
 
@@ -80,11 +80,11 @@ In allen offenen Browserfenstern erscheint sofort der Hinweis „Großchance“ 
 2. `API_FOOTBALL_KEY=...` eintragen (der Key bleibt auf dem Server, der Browser sieht ihn nie).
 3. Server neu starten. `GET /api/health` zeigt dann `"provider": "api_football"`.
 
-Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Mit `ENABLE_ACCOUNTS` kommen für Wettscheine höchstens 30 Abfragen pro Stunde für andere Tage und 30 für fehlende Ergebnisse dazu (für die ganze Seite, zusammen höchstens 1.440 am Tag). Die Spielseiten brauchen etwa 14 Abfragen am Tag für die Vorschau der nächsten 7 Tage und höchstens eine Sammelabfrage (bis 20 Spiele) alle 2 Minuten für Nachträge, also höchstens 720 am Tag. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
+Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Mit `ENABLE_ACCOUNTS` kommen für Wettscheine höchstens 30 Abfragen pro Stunde für andere Tage und 30 für fehlende Ergebnisse dazu (für die ganze Seite, zusammen höchstens 1.440 am Tag). Die Spielseiten brauchen etwa 14 Abfragen am Tag für die Vorschau der nächsten 7 Tage, höchstens noch einmal so viele für Spiele, die dort nicht mehr stehen, und höchstens eine Sammelabfrage (bis 20 Spiele) alle 2 Minuten für Nachträge, also höchstens 720 am Tag. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
 
 ## API für die App: Konten, Scheine, KI-Assistent
 
-Die Webseite zeigt nur Live-Ergebnisse. Konten, „Meine Scheine“, Schein-Erkennung und KI-Assistent gibt es nur in der Lastgoals24-App. Dieses Backend liefert ihr dafür eine API unter `/api/app`. `ENABLE_ACCOUNTS=true` schaltet sie ein. Die Webseite ist mit und ohne Schalter gleich. Ohne ihn (Standard) gibt es keine Konten-Datenbank und keine zusätzlichen Module im Speicher.
+Die Webseite zeigt nur Live-Ergebnisse und die Spielseiten. Konten, „Meine Scheine“, Schein-Erkennung und KI-Assistent gibt es nur in der Lastgoals24-App. Dieses Backend liefert ihr dafür eine API unter `/api/app`. `ENABLE_ACCOUNTS=true` schaltet sie ein. Die Webseite ist mit und ohne Schalter gleich. Ohne ihn (Standard) gibt es keine Konten-Datenbank, und die Module dafür werden nicht geladen.
 
 ```bash
 ENABLE_ACCOUNTS=true ENABLE_DEV_ENDPOINTS=true uv run python -m backend --reload
@@ -107,7 +107,7 @@ Vor dem Einschalten im Betrieb:
 1. `PUBLIC_BASE_URL`, `SMTP_*`, `ANTHROPIC_API_KEY`, `APP_APPLE_TEAM_ID` und `APP_ANDROID_CERT_SHA256` setzen (alle Einstellungen stehen in `.env.example`).
 2. Dafür sorgen, dass der Host aus `PUBLIC_BASE_URL` diese drei Pfade an das Backend gibt: `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json`. Die beiden Zuordnungsdateien müssen direkt per HTTPS kommen, ohne Weiterleitung (auch nicht auf `www`). Sonst öffnet der Link in der Mail weder die App noch die Seite mit dem Code. Am einfachsten liefert das Backend die ganze Seite aus (siehe Deployment).
 3. `CLIENT_IP_HEADER` setzen, hinter Cloudflare `CF-Connecting-IP`. Sonst teilen sich alle Nutzer ein gemeinsames Limit für Anmelde-Mails. Der Server darf dann nur über den Proxy erreichbar sein, weil sich der Header sonst fälschen lässt.
-4. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegt die SQLite-Datei.
+4. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegen alle SQLite-Dateien.
 5. Datenschutzerklärung in `frontend/index.html` prüfen, zum Beispiel den Mail-Anbieter ergänzen, und mit Anthropic und dem Mail-Anbieter die Auftragsverarbeitung klären.
 
 Die API braucht rund 65 MB mehr Arbeitsspeicher. Beim Auslesen eines großen Fotos kommen kurzzeitig rund 150 MB dazu (gemessen mit einem PNG mit 25 Megapixeln, es wird immer nur ein Foto gleichzeitig verkleinert).
@@ -199,7 +199,7 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 | abgesagt, abgebrochen oder ganz ohne Daten | Status | nein (`noindex`) |
 
 - **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
-- **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank und sind immer aktuell. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
+- **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank, die Übersicht höchstens alle 10 Minuten neu. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
 - **KI-Spielbericht:** drei bis fünf Sätze, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn die Tore in den Ereignissen nicht für beide Teams zum Endstand passen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
 - **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Spielberichte entstehen hier nie, auch nicht mit Anthropic-Schlüssel.
 - **Grenze:** Legt API-Football für ein verschobenes Spiel eine neue Spiel-ID an, statt die alte zu ändern, entsteht eine zweite Seite ohne Verbindung zur ersten.
@@ -231,7 +231,7 @@ curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
 }
 ```
 
-`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages. Bei separat gehostetem Frontend sieht das Backend die Herkunft nicht, dort steht immer `direkt`, und Seitenaufrufe zählen nur einmal pro Besucher und Tag.
+`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages. Bei separat gehostetem Frontend sieht das Backend die Herkunft nicht, dort steht für die Startseite immer `direkt`, und ihre Aufrufe zählen nur einmal pro Besucher und Tag. Spielseiten kommen vom Backend und zählen normal.
 
 ## Ordnerstruktur
 

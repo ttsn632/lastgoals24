@@ -6,7 +6,8 @@
 * `archive.py`: SQLite, the only place with SQL. Keeps every match for good.
 * `render.py`, `templates/`: the HTML pages.
 * `sitemap.py`: robots.txt and the sitemaps.
-* `report.py`: short match reports by Claude; only imported with an `ANTHROPIC_API_KEY`.
+* `report.py`: short match reports by Claude; only imported with an `ANTHROPIC_API_KEY`
+  and real match data.
   `report_facts.py`: what it is told, and the check of what it wrote.
 * `service.py`: feeds the archive (live data, previews, rechecks, reports).
 * `routes.py`: the HTTP endpoints.

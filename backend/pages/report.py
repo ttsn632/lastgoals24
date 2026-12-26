@@ -34,7 +34,7 @@ class ReportUnavailable(RuntimeError):
 
 
 class ReportWriter:
-    """Created only when `ANTHROPIC_API_KEY` is set."""
+    """Created only when `ANTHROPIC_API_KEY` is set, and never in mock mode."""
 
     def __init__(self, settings: Settings, client: anthropic.AsyncAnthropic | None = None) -> None:
         self._client = client or anthropic.AsyncAnthropic(

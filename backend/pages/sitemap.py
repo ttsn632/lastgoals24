@@ -1,7 +1,8 @@
 """robots.txt and the sitemaps. Pure functions.
 
 `/sitemap.xml` is an index of one sitemap per match day, so search engines only load the
-days that changed. All are made from the archive on request and are therefore never stale.
+days that changed. All are made from the archive on request; `service.py` keeps the index
+for a few minutes.
 """
 
 from __future__ import annotations

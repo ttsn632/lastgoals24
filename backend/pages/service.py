@@ -4,7 +4,8 @@ The poller hands over every match that changed. Two background tasks add the res
 
 * maintenance: the fixtures of the coming days for the top leagues, and single matches that
   need another look (see `lifecycle.next_check`). At most one request for up to 20 matches
-  per round plus one per previewed day every 12 hours, so a small part of the daily quota.
+  per round, plus one or two per previewed day every 12 hours (the fixtures, and matches
+  no longer among them), so a small part of the daily quota.
 * reports, only with an Anthropic key and never about simulated matches.
 
 A problem in here is logged and never touches the live scores.
