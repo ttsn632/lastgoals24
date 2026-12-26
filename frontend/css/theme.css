@@ -78,7 +78,8 @@
   --border: #e5e7eb;
   --row: #ffffff;
   --row-hover: #f6f8fb;
-  --row-danger: #fee2e2;      /* pulse behind a match with a dangerous attack */
+  --row-goal: #bbf7d0;        /* pulse of the card when a goal falls */
+  --hint-danger: #fecaca;     /* pulse behind the hint line during a dangerous attack */
   --input-bg: #ffffff;
   --backdrop: rgba(17, 24, 39, 0.45);
   --focus: #6366f1;
@@ -160,7 +161,8 @@ html[data-theme="dark"] {
   --border: #374151;
   --row: #111827;
   --row-hover: #172033;
-  --row-danger: #3f1a27;
+  --row-goal: #14532d;
+  --hint-danger: #6b1d2c;
   --input-bg: #111827;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5);
   --shadow-goals: 0 4px 16px rgba(0, 0, 0, 0.5);

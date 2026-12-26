@@ -51,8 +51,12 @@ export class MatchRow {
       this.hint,
     );
     this.score.addEventListener("animationend", (e) => {
-      if (e.animationName === "score-pop") this.stopGoalMotion(); // the longest of the goal animations
+      if (e.animationName === "score-pop") this.stopGoalMotion(); // the longest of the animations in the score
     });
+    this.node.addEventListener("animationend", (e) => {
+      if (e.animationName === "goal-pulse") this.setPulse(false);
+    });
+    this.pulsing = false;
     this.shown = null;
   }
 
@@ -68,7 +72,8 @@ export class MatchRow {
 
     const phase = phaseOf(match);
     const fresh = scored.home || scored.away;
-    setClass(this.node, `match is-${phase}${fresh ? " goal-fresh" : ""}`);
+    this.pulsing &&= fresh; // without motion there is no animationend: the tint goes with the highlight
+    setClass(this.node, `match is-${phase}${fresh ? " goal-fresh" : ""}${this.pulsing ? " match--goal" : ""}`);
     if (shown?.match.id !== match.id) {
       setAttr(this.node, "data-id", match.id);
       setAttr(this.button, "data-detail", match.id);
@@ -91,14 +96,20 @@ export class MatchRow {
       const roll = scored[side] && from !== undefined && match.score[side] > from;
       const digit = this.digits[side];
       if (roll) {
-        if (!moving) this.stopGoalMotion();
+        if (!moving) {
+          this.setPulse(false);
+          this.stopGoalMotion();
+        }
         moving = true;
         setAttr(digit, "data-old", digit.textContent);
       }
       setText(digit.children[0], phase === "upcoming" ? "-" : match.score[side]);
       if (roll) digit.classList.add("roll");
     }
-    if (moving) this.score.classList.add("pop");
+    if (moving) {
+      this.score.classList.add("pop");
+      this.setPulse(true);
+    }
 
     const ht = match.halftime_score;
     setText(this.halftime, ht ? `HZ ${ht.home}:${ht.away}` : "");
@@ -139,6 +150,12 @@ export class MatchRow {
         ...(redCards > 1 ? [h("span", { class: "rc-n", text: `×${redCards}` })] : []),
       );
     }
+  }
+
+  /** The whole card pulses when a goal falls. */
+  setPulse(on) {
+    this.pulsing = on;
+    this.node.classList.toggle("match--goal", on);
   }
 
   /** Remove the animation classes; reading the layout lets the next goal start them again. */

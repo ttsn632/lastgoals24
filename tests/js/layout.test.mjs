@@ -65,22 +65,26 @@ async function measure() {
   views[0].hint.textContent = "Gefährlicher Angriff Warriors";
   const hinted = boxes(views[0]);
 
-  // The prepared pulse: card colour before, at the start and in the middle of a cycle.
-  const { node } = views[0];
-  const color = () => getComputedStyle(node).backgroundColor;
-  const danger = { plain: color() };
-  node.classList.add("match--danger");
-  const [pulse] = node.getAnimations();
-  if (pulse) {
-    pulse.pause();
-    danger.duration = pulse.effect.getTiming().duration;
-    pulse.currentTime = 0;
-    danger.start = color();
-    pulse.currentTime = danger.duration / 2;
-  }
-  danger.peak = color();
-  danger.height = box(node).height;
-  return { rows: empty, hinted, danger };
+  // Both pulses: colour at the start and in the middle of a cycle, or the still tint without motion.
+  const pulse = (node) => {
+    const color = () => getComputedStyle(node).backgroundColor;
+    const [animation] = node.getAnimations().filter((a) => a.animationName?.endsWith("-pulse"));
+    if (!animation) return { peak: color() };
+    const { duration, iterations } = animation.effect.getTiming();
+    animation.pause();
+    animation.currentTime = 0;
+    const start = color();
+    animation.currentTime = duration / 2;
+    return { start, peak: color(), duration, cycles: String(iterations) };
+  };
+  const { node, hint } = views[0];
+  const plain = getComputedStyle(node).backgroundColor;
+  hint.classList.add("match__hint--danger");
+  const danger = { ...pulse(hint), card: getComputedStyle(node).backgroundColor };
+  const before = { ...base, id: "live" };
+  views[0].update({ match: { ...before, score: { home: 1, away: 1 } }, league, goal: { home: true } });
+  const goal = pulse(node);
+  return { rows: empty, hinted, plain, danger, goal };
 }
 
 const FRAME = `<!DOCTYPE html><html lang="de"><meta charset="utf-8">
@@ -180,14 +184,21 @@ test("on the desktop the time stays between league and home team, without a hint
   assert.equal(hinted.card.height, 48);
 });
 
-test("the prepared danger class pulses the card softly, or only tints it with reduced motion", options, () => {
+test("a dangerous attack pulses only the hint line, or tints it with reduced motion", options, () => {
+  for (const width of PHONES) {
+    const { danger, plain } = results[width];
+    assert.deepEqual([danger.duration, danger.cycles, danger.start], [1200, "Infinity", "rgba(0, 0, 0, 0)"]);
+    assert.notEqual(danger.peak, danger.start);
+    assert.equal(danger.card, plain);
+    assert.deepEqual(reduced[width].danger, { peak: danger.peak, card: plain });
+  }
+});
+
+test("a goal pulses the whole card three times, or tints it with reduced motion", options, () => {
   for (const width of widths) {
-    const { danger, hinted } = results[width];
-    assert.equal(danger.duration, 1200);
-    assert.equal(danger.start, danger.plain);
-    assert.notEqual(danger.peak, danger.plain);
-    assert.equal(danger.height, hinted.card.height);
-    assert.equal(reduced[width].danger.duration, undefined);
-    assert.equal(reduced[width].danger.peak, danger.peak);
+    const { goal, plain } = results[width];
+    assert.deepEqual([goal.duration, goal.cycles, goal.start], [600, "3", plain]);
+    assert.notEqual(goal.peak, plain);
+    assert.deepEqual(reduced[width].goal, { peak: goal.peak });
   }
 });

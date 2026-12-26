@@ -70,14 +70,14 @@ curl -X POST http://localhost:8000/api/dev/goal
 curl -X POST "http://localhost:8000/api/dev/goal?match_id=mock-bl1-1-0"
 ```
 
-Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animation am Spielstand und Eintrag in „Letzte Tore“.
+Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animation am Spielstand, drei kurzen Pulsen der ganzen Karte und Eintrag in „Letzte Tore“.
 
-Für „Gefährlicher Angriff“ sind eine Hinweiszeile unter dem Spiel (`.m-hint`, nur am Handy) und ein sanftes rotes Pulsieren der Karte (`.match--danger`) vorbereitet, aber noch nirgends aktiv. Zum Ansehen im Mock-Modus in der Browser-Konsole eingeben; die Farbe bleibt, bis sich die Zeile das nächste Mal ändert:
+Für „Gefährlicher Angriff“ ist eine Hinweiszeile unter dem Spiel vorbereitet (`.m-hint`, nur am Handy), die mit `.match__hint--danger` sanft rot pulsiert. Sie ist noch nirgends aktiv. Zum Ansehen im Mock-Modus bei höchstens 600 px Breite in der Browser-Konsole eingeben:
 
 ```js
-const row = document.querySelector(".match");
-row.classList.add("match--danger");
-row.querySelector(".m-hint").textContent = "Gefährlicher Angriff Warriors";
+const hint = document.querySelector(".m-hint");
+hint.textContent = "⚡ Gefährlicher Angriff Warriors";
+hint.classList.add("match__hint--danger");
 ```
 
 ## Echte Daten (API-Football)
