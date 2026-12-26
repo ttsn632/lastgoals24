@@ -207,7 +207,7 @@ function renderAll() {
 
 // --- Match detail ("Spielstatistik") ---------------------------------------------
 //
-// Opened by the score in the middle of a match row (the rest of the row leads to the
+// Opened by the score in the middle of a match row (the team names link to the
 // match page). Shows the match's timeline
 // (goals, cards incl. yellow, substitutions, VAR, missed penalties), which the
 // live data already carries; updated live like everything else. Matches that were
@@ -345,8 +345,6 @@ function initDetail() {
   $("ticker").addEventListener("click", (e) => {
     const button = e.target.closest?.("[data-detail]");
     if (button) openDetail(button.dataset.detail);
-    // Anywhere else in the row leads to the match page, like the links on the team names.
-    else if (!e.target.closest?.("a")) e.target.closest?.(".match")?.querySelector("a")?.click();
   });
   const close = () => dialog.close();
   $("md-close").addEventListener("click", close);

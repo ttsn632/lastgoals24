@@ -59,10 +59,12 @@
       </div>
       <p class="mp-status is-{{ phase }}{{ ' is-postponed' if postponed }}">{{ status }}</p>
       <p class="mp-meta">
-      {% if postponed %}
+      {% if postponed and kickoff_known %}
         Geplant war: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>. Der neue Termin steht noch nicht fest.
-      {% else %}
+      {% elif kickoff_known %}
         Anstoß: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>
+      {% elif not cancelled %}
+        Anstoß: Termin noch offen
       {% endif %}
       {% if venue %}<br>Stadion: {{ venue }}{% endif %}
       </p>
@@ -74,7 +76,7 @@
       <h2>Torschützen</h2>
       <ol class="mp-goals">
       {% for goal in goals %}
-        <li class="is-{{ goal.side }}"><b>{{ goal.score }}</b> <span>{{ goal.scorer }}{% if goal.note %} ({{ goal.note }}){% endif %}</span> <small>{{ goal.minute }}</small></li>
+        <li class="is-{{ goal.side }}">{% if goal.score %}<b>{{ goal.score }}</b> {% endif %}<span>{{ goal.scorer }}{% if goal.note %} ({{ goal.note }}){% endif %}</span> <small>{{ goal.minute }}</small></li>
       {% endfor %}
       </ol>
     </section>

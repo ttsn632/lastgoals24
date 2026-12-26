@@ -698,6 +698,16 @@ def test_stadium_and_missing_result_for_the_match_page() -> None:
     assert not {"venue", "score_known"} & match.model_dump().keys()  # not for browsers
 
 
+def test_open_date() -> None:
+    data = bundesliga_only()
+    status = data["response"][0]["fixture"]["status"]
+    for short, known in (("NS", True), ("PST", True), ("TBD", False)):
+        status["short"] = short
+        match = first(parse_fixtures_response(data))
+        assert match.kickoff_known is known
+        assert "kickoff_known" not in match.model_dump()  # not for browsers
+
+
 async def test_other_days_and_single_matches_for_bet_slips() -> None:
     asked: list[dict[str, str]] = []
 

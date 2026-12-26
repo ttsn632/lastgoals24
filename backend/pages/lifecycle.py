@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from backend.leagues import League
-from backend.models import Match, MatchStatus, Phase, TimelineKind
+from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineKind
 
 STALE_AFTER = timedelta(days=1)
 """A match that should be over for this long, but has no result, counts as without data."""
@@ -32,7 +32,7 @@ def is_indexable(match: Match, league: League, now: datetime) -> bool:
         return False
     if match.phase is Phase.FINISHED:
         return match.score_known or bool(match.timeline)
-    if match.status is MatchStatus.POSTPONED:
+    if match.status is MatchStatus.POSTPONED or not match.kickoff_known:
         return league.top
     if now - match.kickoff > STALE_AFTER:
         return False
@@ -51,7 +51,7 @@ def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None
     """
     if match.status is MatchStatus.CANCELLED:
         return None
-    if match.status is MatchStatus.POSTPONED:
+    if match.status is MatchStatus.POSTPONED or not match.kickoff_known:
         return now + timedelta(days=1) if now - match.kickoff < POSTPONED_GIVE_UP else None
     if match.phase is Phase.FINISHED:
         settled = match.kickoff + RESULT_SETTLED
@@ -65,12 +65,14 @@ def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None
     return max(match.kickoff + MATCH_LASTS, now + RECHECK_SOON)
 
 
-def goals_of(match: Match) -> int:
-    """Number of goals in the event list that count."""
-    return sum(event.kind in GOAL_KINDS and not event.cancelled for event in match.timeline)
+def goals_match_score(match: Match) -> bool:
+    """Do the goals in the event list add up to the score, for each team?"""
+    sides = [e.side for e in match.timeline if e.kind in GOAL_KINDS and not e.cancelled]
+    return Score(home=sides.count(Side.HOME), away=sides.count(Side.AWAY)) == match.score
 
 
 def wants_report(match: Match) -> bool:
     """Is there enough to write about? Without the events of the goals there is not."""
-    goals = match.score.home + match.score.away
-    return match.status is MatchStatus.FINISHED and goals > 0 and goals_of(match) == goals
+    return (
+        match.status is MatchStatus.FINISHED and match.score != Score() and goals_match_score(match)
+    )

@@ -319,6 +319,7 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         awarded=status_info.get("short") in NOT_PLAYED_OUT,
         score_known=status is not MatchStatus.FINISHED
         or (goals.get("home") is not None and goals.get("away") is not None),
+        kickoff_known=status_info.get("short") != "TBD",
         venue=_venue(fixture.get("venue")),
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id, score),

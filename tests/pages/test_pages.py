@@ -168,6 +168,71 @@ async def test_postponed_match_shows_its_new_date_and_the_old_address_leads_ther
     assert await sitemap_paths(site) == {moved.headers["location"]}
 
 
+async def test_open_date_is_never_a_new_date(site: Site) -> None:
+    await site.show(fixture(status=MatchStatus.POSTPONED))
+    site.restart()
+    site.provider.live = []
+    placeholder = START + timedelta(days=20)
+    site.provider.known["af-1"] = fixture(kickoff=placeholder, kickoff_known=False)
+    site.clock.now += timedelta(days=1, hours=1)
+    await site.pages.sync_once()
+    for _ in range(2):  # also from the archive alone, and after the old date is stale
+        html = await site.html(PATH)
+        assert "Anstoß: Termin noch offen" in html
+        assert "Das Spiel war für den 26.12.2026 angesetzt. Der neue Termin steht noch" in html
+        assert "15.01.2027" not in html and "Neuer Termin" not in html
+        assert "Noch kein Ergebnis" not in html
+        assert "startDate" not in structured(html)
+        assert structured(html)["eventStatus"] == "https://schema.org/EventPostponed"
+        assert robots(html) == "index, follow"
+        assert await sitemap_paths(site) == {PATH}
+        site.restart()
+        site.clock.now += timedelta(days=1, hours=1)
+        await site.pages.sync_once()
+
+    # Postponed again with the placeholder: still no date.
+    site.provider.known["af-1"] = fixture(kickoff=placeholder, status=MatchStatus.POSTPONED)
+    site.clock.now += timedelta(days=1, hours=1)
+    await site.pages.sync_once()
+    html = await site.html(PATH)
+    assert "Verschoben" in html and "15.01.2027" not in html
+
+    site.provider.known["af-1"] = fixture(kickoff=START + timedelta(days=30))
+    site.clock.now += timedelta(days=1, hours=1)
+    await site.pages.sync_once()
+    moved = await site.get(PATH)
+    assert moved.status_code == 301
+    assert moved.headers["location"] == "/spiel/dortmund-leipzig-2027-01-25"
+    html = await site.html(moved.headers["location"])
+    assert "war für den 26.12.2026 angesetzt. Neuer Termin: Montag, 25.01.2027" in html
+    assert structured(html)["previousStartDate"] == "2026-12-26T15:30:00+01:00"
+
+
+async def test_match_that_never_had_a_date(site: Site) -> None:
+    other = fixture(id="af-2", home=Team(name="SC Freiburg"))
+    await site.show(fixture(kickoff_known=False), other)
+    html = await site.html(PATH)
+    assert "Anstoß: Termin noch offen" in html
+    assert "26.12.2026" not in html and "Verschoben" not in html
+    assert "startDate" not in structured(html)
+    assert PATH not in await site.html("/spiel/freiburg-leipzig-2026-12-26")
+    assert "kickoff_known" not in (await site.get("/api/matches")).text
+
+    # The first real date is not a postponement.
+    await site.show(fixture(kickoff=START + timedelta(days=2)), other)
+    moved = await site.get(PATH)
+    html = await site.html(moved.headers["location"])
+    assert "28.12.2026" in html and "Verschoben" not in html
+
+
+async def test_cancelled_while_the_date_was_open(site: Site) -> None:
+    await site.show(fixture(kickoff_known=False))
+    await site.show(fixture(kickoff=START + timedelta(days=20), status=MatchStatus.CANCELLED))
+    html = await site.html(PATH)
+    assert "Abgesagt" in html and "Termin noch offen" not in html
+    assert "2026)" not in html and "15.01.2027" not in html
+
+
 async def test_new_kickoff_time_on_the_same_day_is_not_postponed(site: Site) -> None:
     await site.show(fixture())
     await site.show(fixture(kickoff=START + timedelta(hours=3)))
@@ -367,6 +432,27 @@ async def test_missing_events_are_loaded_and_every_result_is_checked_once_more(
     assert "C. Korrektur" in await site.html(PATH)
     # After 11 minutes, 5 hours after kickoff, and once more because that changed something.
     assert len(site.provider.asked_ids) <= 3
+
+
+async def test_correction_shows_while_the_match_is_still_in_the_live_data(site: Site) -> None:
+    await site.show(finished())
+    corrected = (goal(12, player="C. Korrektur"), goal(50, Side.AWAY, "B. Beispiel"), goal(88))
+    site.provider.known["af-1"] = finished(timeline=corrected)
+    site.clock.now += timedelta(hours=6)
+    await site.pages.sync_once()
+    await site.state.poller.poll_once()
+    assert "af-1" in site.state.store.matches
+    assert "C. Korrektur" in await site.html(PATH)
+
+
+async def test_running_score_only_if_the_goals_add_up(site: Site) -> None:
+    await site.show(finished())
+    assert "<b>1:1</b>" in await site.html(PATH)
+    wrong_side = (goal(12), goal(50, Side.AWAY, "B. Beispiel"), goal(88, Side.AWAY))
+    await site.show(finished(timeline=wrong_side))
+    html = await site.html(PATH)
+    assert "B. Beispiel" in html
+    assert "<b>1:1</b>" not in html and "<b>1:2</b>" not in html
 
 
 async def test_provider_failure_is_tried_again(site: Site) -> None:

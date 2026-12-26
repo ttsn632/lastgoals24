@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineEvent, TimelineKind
 from backend.pages.countries import COUNTRIES_DE
-from backend.pages.lifecycle import GOAL_KINDS, MATCH_LASTS
+from backend.pages.lifecycle import GOAL_KINDS, MATCH_LASTS, goals_match_score
 from backend.pages.slugs import short_names
 
 SITE_NAME = "Lastgoals24"
@@ -136,6 +136,8 @@ def status_text(match: Match, now: datetime, *, current: bool) -> str:
         if match.fulltime_score is not None and match.fulltime_score != match.score:
             return "Beendet nach Verlängerung"
         return "Beendet"
+    if not match.kickoff_known:
+        return "Termin noch offen"
     if match.phase is Phase.UPCOMING:
         late = now - match.kickoff > MATCH_LASTS
         return "Noch kein Ergebnis gemeldet" if late else "Noch nicht angepfiffen"
@@ -151,14 +153,14 @@ def status_text(match: Match, now: datetime, *, current: bool) -> str:
 def page_title(match: Match, zone: ZoneInfo) -> str:
     """E.g. "Dortmund – Leipzig 2:1 (26.12.2026) · Live-Ticker & Ergebnis · Lastgoals24"."""
     teams = " – ".join(short_names(match.home.name, match.away.name))
-    date = f"({short_date(match.kickoff, zone)})"
+    date = f" ({short_date(match.kickoff, zone)})" if match.kickoff_known else ""
     if match.status is MatchStatus.POSTPONED:
-        return f"{teams} verschoben {date} · {SITE_NAME}"
+        return f"{teams} verschoben{date} · {SITE_NAME}"
     if match.status is MatchStatus.CANCELLED:
         word = "abgebrochen" if was_abandoned(match) else "abgesagt"
-        return f"{teams} {word} {date} · {SITE_NAME}"
+        return f"{teams} {word}{date} · {SITE_NAME}"
     result = f" {score_text(match.score)}" if has_score(match) else ""
-    return f"{teams}{result} {date} · Live-Ticker & Ergebnis · {SITE_NAME}"
+    return f"{teams}{result}{date} · Live-Ticker & Ergebnis · {SITE_NAME}"
 
 
 def page_description(match: Match, league: League, zone: ZoneInfo) -> str:
@@ -169,7 +171,11 @@ def page_description(match: Match, league: League, zone: ZoneInfo) -> str:
         return f"{text} Hier steht der neue Termin, sobald er fest ist."
     if match.status is MatchStatus.CANCELLED:
         word = "abgebrochen" if was_abandoned(match) else "abgesagt"
-        return f"{teams} ({league.name}) am {short_date(match.kickoff, zone)} wurde {word}."
+        day = f" am {short_date(match.kickoff, zone)}" if match.kickoff_known else ""
+        return f"{teams} ({league.name}){day} wurde {word}."
+    if not match.kickoff_known:
+        text = f"{teams} ({league.name}): Der Termin ist noch offen."
+        return f"{text} Hier steht er, sobald er fest ist."
     if match.phase is Phase.UPCOMING:
         return (
             f"{teams} live: Anstoß in der {league.name} am {long_date(match.kickoff, zone)}. "
@@ -192,8 +198,13 @@ def page_description(match: Match, league: League, zone: ZoneInfo) -> str:
 
 
 def moved_text(moved_from: datetime, match: Match, zone: ZoneInfo) -> str:
-    """What to say about a match that got a new date."""
+    """What to say about a match that got a new date or lost its date."""
     old = short_date(moved_from, zone)
+    if not match.kickoff_known:
+        return (
+            f"Verschoben: Das Spiel war für den {old} angesetzt. "
+            "Der neue Termin steht noch nicht fest."
+        )
     if match.phase is Phase.UPCOMING:
         return (
             f"Verschoben: Das Spiel war für den {old} angesetzt. "
@@ -257,6 +268,7 @@ class GoalText:
     side: Side
     minute: str
     score: str
+    """Empty while the known goals do not add up to the score of the match."""
     scorer: str
     note: str
 
@@ -264,6 +276,7 @@ class GoalText:
 def goal_texts(match: Match) -> list[GoalText]:
     """The goals that count, in order, with the running score."""
     notes = {TimelineKind.PENALTY_GOAL: "Elfmeter", TimelineKind.OWN_GOAL: "Eigentor"}
+    consistent = goals_match_score(match)
     score = Score()
     goals: list[GoalText] = []
     for event in match.timeline:
@@ -274,7 +287,7 @@ def goal_texts(match: Match) -> list[GoalText]:
             GoalText(
                 side=event.side,
                 minute=minute_text(event.minute, event.added_time),
-                score=score_text(score),
+                score=score_text(score) if consistent else "",
                 scorer=event.player or "Torschütze nicht bekannt",
                 note=notes.get(event.kind, ""),
             )

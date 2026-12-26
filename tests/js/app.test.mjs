@@ -122,17 +122,15 @@ test("a row holds the short name for phones and the full name, also as tooltip",
   assert.deepEqual(names.map((n) => n.getAttribute("title")), ["FC Bayern München", "Manchester United"]);
 });
 
-test("the team names and the rest of the row lead to the match page, the score opens the detail", async () => {
+test("only the team names lead to the match page, the score opens the detail", async () => {
   const links = row("live").querySelectorAll("a");
   assert.deepEqual(links.map((link) => link.getAttribute("href")), ["/spiel/live", "/spiel/live"]);
   let opened = 0;
   links[0].click = () => (opened += 1);
   await row("live").querySelector(".m-minute").fire("click");
-  assert.equal(opened, 1);
-  await links[0].fire("click"); // the browser follows the link itself
-  assert.equal(opened, 1);
+  assert.equal($("match-detail").open, false);
   await scoreButton("live").fire("click");
-  assert.equal(opened, 1);
+  assert.equal(opened, 0);
   assert.equal($("match-detail").open, true);
   await $("md-close").fire("click");
 });

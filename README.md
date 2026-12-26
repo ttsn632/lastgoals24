@@ -22,7 +22,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
-- **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf Teamnamen oder Zeile dorthin, der Spielstand in der Mitte öffnet weiter die Spielstatistik.
+- **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf einen Teamnamen dorthin, der Spielstand in der Mitte öffnet weiter die Spielstatistik.
 - **Besucherzählung:** anonyme Tageszahlen ohne Cookies und ohne Drittanbieter, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
@@ -195,12 +195,13 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 | ab Anpfiff, alle Ligen | Spielstand, Torschützen, Verlauf | ja |
 | beendet | bleibt dauerhaft online | ja |
 | verschoben | „Verschoben“. Steht der neue Termin fest, leitet die alte Adresse per 301 auf die neue | wie vor Anpfiff |
+| Termin offen (Status `TBD`) | „Termin noch offen“, ohne den Platzhalter der API. Die Adresse bleibt, bis ein echter Termin feststeht | wie vor Anpfiff |
 | abgesagt, abgebrochen oder ganz ohne Daten | Status | nein (`noindex`) |
 
 - **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
 - **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank und sind immer aktuell. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
-- **KI-Spielbericht:** drei bis fünf Sätze, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn zu den Toren die Ereignisse fehlen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
-- **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Ist ein Anthropic-Schlüssel gesetzt, schreibt Claude auch hier Berichte.
+- **KI-Spielbericht:** drei bis fünf Sätze, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn die Tore in den Ereignissen nicht für beide Teams zum Endstand passen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
+- **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Spielberichte entstehen hier nie, auch nicht mit Anthropic-Schlüssel.
 - **Grenze:** Legt API-Football für ein verschobenes Spiel eine neue Spiel-ID an, statt die alte zu ändern, entsteht eine zweite Seite ohne Verbindung zur ersten.
 
 ## Besucherzählung

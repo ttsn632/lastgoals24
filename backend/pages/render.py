@@ -108,7 +108,8 @@ class Renderer:
         moved = (
             texts.moved_text(entry.moved_from, match, self._zone)
             if entry.moved_from
-            and match.status not in (MatchStatus.POSTPONED, MatchStatus.CANCELLED)
+            and match.status is not MatchStatus.CANCELLED
+            and not (match.status is MatchStatus.POSTPONED and match.kickoff_known)
             else ""
         )
         return self._page(
@@ -136,7 +137,9 @@ class Renderer:
             else "",
             kickoff=texts.long_date(match.kickoff, self._zone),
             kickoff_iso=match.kickoff.astimezone(self._zone).isoformat(),
+            kickoff_known=match.kickoff_known,
             postponed=match.status is MatchStatus.POSTPONED,
+            cancelled=match.status is MatchStatus.CANCELLED,
             upcoming=match.phase is Phase.UPCOMING,
             moved=moved,
             venue=", ".join(filter(None, (match.venue.name, match.venue.city)))
@@ -180,7 +183,7 @@ class Renderer:
         elif match.status is MatchStatus.CANCELLED:
             status = "EventCancelled"
         elif entry.moved_from:
-            status = "EventRescheduled"
+            status = "EventRescheduled" if match.kickoff_known else "EventPostponed"
         data: dict[str, Any] = {
             "@context": "https://schema.org",
             "@type": "SportsEvent",
@@ -188,12 +191,13 @@ class Renderer:
             "description": description,
             "url": url,
             "sport": "Soccer",
-            "startDate": match.kickoff.astimezone(self._zone).isoformat(),
             "eventStatus": f"https://schema.org/{status}",
             "homeTeam": {"@type": "SportsTeam", "name": match.home.name},
             "awayTeam": {"@type": "SportsTeam", "name": match.away.name},
             "superEvent": {"@type": "SportsEvent", "name": entry.league.name},
         }
+        if match.kickoff_known:
+            data["startDate"] = match.kickoff.astimezone(self._zone).isoformat()
         if status == "EventRescheduled" and entry.moved_from:
             data["previousStartDate"] = entry.moved_from.astimezone(self._zone).isoformat()
         if match.venue:

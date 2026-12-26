@@ -5,7 +5,7 @@ The poller hands over every match that changed. Two background tasks add the res
 * maintenance: the fixtures of the coming days for the top leagues, and single matches that
   need another look (see `lifecycle.next_check`). At most one request for up to 20 matches
   per round plus one per previewed day every 12 hours, so a small part of the daily quota.
-* reports, only with an Anthropic key.
+* reports, only with an Anthropic key and never about simulated matches.
 
 A problem in here is logged and never touches the live scores.
 """
@@ -90,7 +90,8 @@ class MatchPages:
         self._sitemap: tuple[datetime, str] | None = None
         self._tasks: list[asyncio.Task[None]] = []
         self._writer = writer
-        if writer is None and settings.anthropic_api_key.get_secret_value().strip():
+        has_key = bool(settings.anthropic_api_key.get_secret_value().strip())
+        if writer is None and has_key and not simulated:
             # Imported here, so that the site alone does not need it (memory).
             from backend.pages.report import ReportWriter
 
@@ -128,7 +129,7 @@ class MatchPages:
         if entry.slug != address:
             return Moved(entry.slug)
         live = self._store.matches.get(entry.match.id)
-        if live is not None:
+        if live is not None and live.phase is Phase.LIVE:
             keep_events = entry.match.timeline and not live.timeline
             entry = replace(entry, match=live.with_events_of(entry.match) if keep_events else live)
         others = self.archive.same_day(entry)

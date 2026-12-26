@@ -72,6 +72,9 @@ MAX_REPORT_ATTEMPTS = 3
 MOVED_AT_LEAST = timedelta(hours=12)
 """A smaller change of the kickoff time is no new date, even across midnight."""
 
+DATE_OPEN = "date_open"
+"""In the column `status` instead of the match status while the date is not known."""
+
 _HIDDEN_FIELDS = tuple(name for name, field in Match.model_fields.items() if field.exclude)
 
 Row = dict[str, Any]
@@ -87,7 +90,7 @@ class ArchivedMatch:
     slug: str
     indexable: bool
     moved_from: datetime | None
-    """The date it was first planned for, if it got a new one."""
+    """The date it was first planned for, if it got a new one or lost it."""
     report: str | None
 
 
@@ -159,6 +162,13 @@ class Archive:
         known = _decode(row["state"]) if row else None
         if known and known.timeline and not match.timeline and match.phase is not Phase.UPCOMING:
             match = match.with_events_of(known)
+        if known and _names_no_date(match):
+            match = match.model_copy(
+                update={
+                    "kickoff": known.kickoff,
+                    "kickoff_known": known.kickoff_known and match.kickoff_known,
+                }
+            )
         check = _iso(next_check(match, now, checked=checked))
         if row and match == known:
             if checked:
@@ -179,7 +189,7 @@ class Archive:
             "top": league.top,
             "day": day.isoformat(),
             "kickoff": _iso(match.kickoff),
-            "status": match.status.value,
+            "status": match.status.value if match.kickoff_known else DATE_OPEN,
             "home": match.home.name,
             "away": match.away.name,
             "score": f"{match.score.home}:{match.score.away}" if shown else "",
@@ -216,11 +226,12 @@ class Archive:
         if (
             first is None
             and known.phase is Phase.UPCOMING
-            and abs(match.kickoff - known.kickoff) >= MOVED_AT_LEAST
+            and known.kickoff_known
+            and (not match.kickoff_known or abs(match.kickoff - known.kickoff) >= MOVED_AT_LEAST)
         ):
             first = _iso(known.kickoff)
-        if first is None:
-            return None
+        if first is None or not match.kickoff_known:
+            return first
         old_day = datetime.fromisoformat(first).astimezone(self._zone).date()
         return first if old_day != match.kickoff.astimezone(self._zone).date() else None
 
@@ -243,15 +254,19 @@ class Archive:
         )
 
     def same_day(self, entry: ArchivedMatch, limit: int = 12) -> list[PageLink]:
-        """Other listed matches of the same league and day."""
+        """Other listed matches of the same league and day, none while the date is open."""
+        if not entry.match.kickoff_known:
+            return []
         day = entry.match.kickoff.astimezone(self._zone).date()
         rows = self._all(
             "SELECT slug, home, away, score FROM matches"
             " WHERE day = ? AND league = ? AND visible = 1 AND id <> ?"
+            " AND status <> ?"
             " ORDER BY kickoff, id LIMIT ?",
             day.isoformat(),
             entry.league.key,
             entry.match.id,
+            DATE_OPEN,
             limit,
         )
         return [PageLink(**row) for row in rows]
@@ -295,15 +310,15 @@ class Archive:
 
     def hide_stale(self, now: datetime) -> None:
         """Take matches off the search engines that should be over but have no result."""
-        over = (MatchStatus.FINISHED, MatchStatus.CANCELLED, MatchStatus.POSTPONED)
+        keep = (MatchStatus.FINISHED, MatchStatus.CANCELLED, MatchStatus.POSTPONED, DATE_OPEN)
         with self._open() as db:
             db.execute(
                 "UPDATE matches SET visible = 0 WHERE visible = 1 AND kickoff < ?"
-                " AND day >= ? AND status NOT IN (?, ?, ?)",
+                " AND day >= ? AND status NOT IN (?, ?, ?, ?)",
                 (
                     _iso(now - STALE_AFTER),
                     (now - 30 * STALE_AFTER).date().isoformat(),  # keeps the scan short
-                    *(status.value for status in over),
+                    *keep,
                 ),
             )
 
@@ -405,6 +420,14 @@ class Archive:
                 raise
             self._connection = connection
         return self._connection
+
+
+def _names_no_date(match: Match) -> bool:
+    """The kickoff the provider sends with such a match is no new date."""
+    return not match.kickoff_known or match.status in (
+        MatchStatus.POSTPONED,
+        MatchStatus.CANCELLED,
+    )
 
 
 def _iso(moment: datetime | None) -> str | None:

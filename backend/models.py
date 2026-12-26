@@ -207,6 +207,9 @@ class Match(Frozen):
     score_known: bool = Field(default=True, exclude=True)
     """False if the match is over but the provider has no result; `score` is 0:0 then.
     Not sent to browsers."""
+    kickoff_known: bool = Field(default=True, exclude=True)
+    """False while the date is open; `kickoff` is only a placeholder then. Not sent to
+    browsers."""
     venue: Venue | None = Field(default=None, exclude=True)
     """Stadium, if the provider has it. For the match page only, not sent to browsers."""
     red_cards: Score = Score()

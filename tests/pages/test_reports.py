@@ -11,10 +11,12 @@ import pytest
 
 from backend.config import Settings
 from backend.leagues import TOP_LEAGUES_BY_KEY
+from backend.main import create_app
 from backend.models import MatchStatus, Score, Side, TimelineEvent, TimelineKind
 from backend.pages.report import ReportUnavailable, ReportWriter
 from backend.pages.report_facts import facts_for, problem_with
-from tests.pages.conftest import LOWER, PATH, Site, finished, fixture, goal
+from backend.providers import MockProvider
+from tests.pages.conftest import LOWER, PATH, START, Site, finished, fixture, goal
 
 TEXT = (
     "Borussia Dortmund hat gegen RB Leipzig mit 2:1 gewonnen. A. Muster traf in der 12. Minute "
@@ -57,6 +59,14 @@ def test_a_key_switches_the_reports_on() -> None:
     assert Site(anthropic_api_key="  ").pages._writer is None
 
 
+async def test_no_report_about_simulated_matches() -> None:
+    settings = Settings(_env_file=None, anthropic_api_key="key")  # type: ignore[call-arg, arg-type]
+    pages = create_app(settings, MockProvider(seed=4), start_poller=False).state.lastgoals.pages
+    pages.archive.save([finished()], TOP_LEAGUES_BY_KEY, START)
+    pages._clock = lambda: START + timedelta(hours=1)
+    assert await pages.write_report() is False
+
+
 async def test_report_is_written_once_after_the_match_and_kept(site: Site) -> None:
     writer = with_writer(site)
     await site.show(finished(league=LOWER.key))
@@ -79,6 +89,7 @@ async def test_report_is_written_once_after_the_match_and_kept(site: Site) -> No
         finished(score=Score(), timeline=()),
         finished(timeline=()),  # goals, but nothing is known about them
         finished(timeline=(goal(12),)),  # only one of three
+        finished(timeline=(goal(12), goal(50, Side.AWAY), goal(88, Side.AWAY))),  # 1:2, not 2:1
         finished(status=MatchStatus.CANCELLED),
     ],
 )
