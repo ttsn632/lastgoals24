@@ -59,6 +59,9 @@ class PageText {
     unicode: true,
   );
   static const _place = r'\p{L}[\p{L}\p{M}.()]*(?:(?:\s+|-|\s*/\s*)[\p{L}\p{M}.()]+)*';
+
+  /// Postcode and town, also with a country. 1800 to 1999 is no postcode here but a founding
+  /// year, as in "1860 München". Privacy comes first: "48213 Bodø/Glimt" is taken for a town.
   static final _town = RegExp(
     r'^(?:[A-Z]{1,3}-)?(?!1[89]\d\d\s)\d{4,5}\s+'
     '$_place(?:\\s*,\\s*$_place)?\$',

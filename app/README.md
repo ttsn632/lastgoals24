@@ -94,7 +94,7 @@ Der Nutzer meldet sich im eingebauten Browser selbst beim Anbieter an und öffne
 
 - Gelesen wird nur sichtbarer Text, auch aus Shadow-DOM und eingebetteten Seiten derselben Adresse. Eingebettete Seiten fremder Adressen gibt der Browser nicht frei. Dort hilft ein Screenshot.
 - Eingabefelder, Cookies und Passwörter liest das Skript nie. Ist ein Passwortfeld zu sehen, liest es gar nichts.
-- Zeilen mit Kundennummer, Kontostand, Namen-Feldern oder nur Postleitzahl und Ort sowie E-Mail-Adressen und IBANs entfernt die App vor dem Senden (`lib/logic/slip_text.dart`).
+- Zeilen mit Kundennummer, Kontostand, Namen-Feldern oder nur Postleitzahl und Ort (auch mit Land) sowie E-Mail-Adressen und IBANs entfernt die App vor dem Senden (`lib/logic/slip_text.dart`).
 - Tipico, bwin und Oddset öffnen direkt „Meine Wetten“. bet365, Interwetten und Betano öffnen die Startseite, weil es dort keine bestätigte Adresse für diese Seite gibt. Eine selbst eingegebene Adresse öffnet sich so, wie sie eingegeben wurde. Die Adressen stehen in `lib/logic/bookmakers.dart` und sollten vor jedem Release mit einem echten Konto geprüft werden.
 
 ## Anmelde-Link
