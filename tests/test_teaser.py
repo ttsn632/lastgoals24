@@ -323,18 +323,72 @@ def listed(minute: int, *goals: Goal) -> Match:
     )
 
 
-@pytest.mark.parametrize("side", [HOME, AWAY])
-def test_a_shown_goal_with_other_minute_and_scorer_is_no_new_goal(side: Side) -> None:
-    corrected = OLISE.model_copy(update={"side": side})
+def test_a_shown_goal_with_other_minute_and_scorer_is_no_new_goal() -> None:
     store = make_store(listed(60, KANE))
-    batch = store.apply([listed(60, corrected)], NOW)
+    assert told(store.apply([listed(60, OLISE)], NOW)) == []
     assert not store.chances
-    assert store.matches["m1"].goals == (corrected,)
-    credited = [
-        (EventType.GOAL_CANCELLED, "Kane", 0, 0),
-        (EventType.GOAL, "Olise", 0, 1),
-    ]
-    assert told(batch) == ([] if side is HOME else credited)
+    assert store.matches["m1"].goals == (OLISE,)
+
+
+@pytest.mark.parametrize("minute", [13, 57, 59, 60, 61])
+def test_a_goal_of_the_other_team_is_teased_when_a_shown_one_is_taken_back(minute: int) -> None:
+    kane = Goal(side=HOME, minute=57, scorer="Kane")
+    after = listed(61, Goal(side=AWAY, minute=minute, scorer="Neu"))
+    store = make_store(listed(60, kane))
+    assert told(store.apply([after], NOW)) == [(EventType.GOAL_CANCELLED, "Kane", 0, 0)]
+    assert teasers(store) == {"m1": AWAY}
+    assert told(store.apply([after], at(6))) == [(EventType.GOAL, "Neu", 0, 1)]
+    assert store.matches["m1"] == after
+
+
+BREAKS = [
+    (MatchStatus.HALF_TIME, 45, MatchStatus.SECOND_HALF),
+    (MatchStatus.EXTRA_TIME_BREAK, 90, MatchStatus.EXTRA_TIME),
+    (MatchStatus.EXTRA_TIME_BREAK, 105, MatchStatus.EXTRA_TIME),
+    (MatchStatus.PENALTIES, 120, MatchStatus.PENALTIES),
+]
+
+
+def in_stoppage_time(minute: int) -> tuple[Goal, Goal]:
+    """A goal in stoppage time, and the same one with other minute and scorer."""
+    return (
+        Goal(side=HOME, minute=minute, added_time=2, scorer="Kane"),
+        Goal(side=HOME, minute=minute, added_time=3, scorer="Olise"),
+    )
+
+
+@pytest.mark.parametrize(("status", "minute", "_after"), BREAKS)
+def test_a_goal_in_stoppage_time_corrected_in_the_break_is_no_new_goal(
+    status: MatchStatus, minute: int, _after: MatchStatus
+) -> None:
+    kane, olise = in_stoppage_time(minute)
+    store = make_store(listed(minute, kane).model_copy(update={"status": status}))
+    corrected = listed(minute, olise).model_copy(update={"status": status})
+    assert told(store.apply([corrected], NOW)) == []
+    assert not store.chances
+    assert store.matches["m1"] == corrected
+
+
+@pytest.mark.parametrize("teased_before", [False, True])
+@pytest.mark.parametrize(("status", "minute", "after"), BREAKS[:3])
+def test_only_the_goal_after_the_break_is_teased_next_to_a_corrected_one(
+    status: MatchStatus, minute: int, after: MatchStatus, teased_before: bool
+) -> None:
+    kane, olise = in_stoppage_time(minute)
+    new = Goal(side=HOME, minute=minute + 1, scorer="Neu")
+    store = make_store(listed(minute, kane).model_copy(update={"status": status}))
+    if teased_before:
+        store.apply([listed(minute, kane, new).model_copy(update={"status": status})], at(-3))
+    match = listed(minute + 1, olise, new).model_copy(update={"status": after})
+    store.apply([match], NOW)
+    assert teasers(store) == {"m1": HOME}
+    assert store.matches["m1"].score == Score(home=1)
+    assert not store.recent_goals
+    batch = store.apply([match], at(6))
+    assert (EventType.GOAL, "Neu", 2, 0) in told(batch)
+    assert EventType.GOAL_CANCELLED not in kinds(batch)
+    assert len(store.recent_goals) == 1
+    assert store.matches["m1"] == match
 
 
 @pytest.mark.parametrize(("side", "score"), [(HOME, (2, 0)), (AWAY, (1, 1))])

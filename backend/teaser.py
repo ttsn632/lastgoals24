@@ -13,6 +13,7 @@ Like the diff engine this module is *pure*: no I/O and no clock, see
 
 from __future__ import annotations
 
+import math
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
@@ -32,6 +33,8 @@ from backend.models import (
 )
 
 _GOAL_KINDS = (TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL)
+_NO_PLAY = (MatchStatus.HALF_TIME, MatchStatus.EXTRA_TIME_BREAK, MatchStatus.PENALTIES)
+"""No goal can fall now, so all stoppage time of the current minute is over."""
 
 
 def tease_goals(
@@ -93,8 +96,8 @@ def _without_teaser(shown: Match, reported: Match, actual: Match) -> Score:
     """The shown score with the changes that are not new goals and thus need no teaser.
 
     These are shown goals taken back (VAR) and shown goals credited to the other team.
-    If the goal details do not tell a new goal from a corrected or credited one, it
-    counts as the known goal.
+    A credited goal keeps its moment. Without details of the lost goal or of the other
+    team's new one, that one counts as credited.
     """
     kept: dict[Side, int] = {}
     credited: dict[Side, int] = {}
@@ -105,7 +108,7 @@ def _without_teaser(shown: Match, reported: Match, actual: Match) -> Score:
         lost = count - kept[side]
 
         _, new = _pair(_counted(reported, other), _counted(actual, other), *_same_goal(reported))
-        unpaired, unexplained = _pair(gone, new, partial(_is_not_newer, reported))
+        unpaired, unexplained = _pair(gone, new, _is_same_moment)
         moved = len(gone) - len(unpaired) + min(lost - len(gone), len(unexplained))
         gained = max(0, actual.score.get(other) - reported.score.get(other))
         credited[other] = min(moved if new else lost, gained)
@@ -145,12 +148,17 @@ def _is_unnamed(goal: Goal, other: Goal) -> bool:
     return goal.scorer is None or other.scorer is None
 
 
+def _is_same_moment(goal: Goal, other: Goal) -> bool:
+    return _is_same_time(goal, other) and (_is_same_scorer(goal, other) or _is_unnamed(goal, other))
+
+
 def _is_not_newer(reported: Match, goal: Goal, other: Goal) -> bool:
     """False if `other` fell after `goal` and not before the minute of `reported`."""
     if reported.minute is None:
         return True
     time = (other.minute, other.added_time or 0)
-    clock = (reported.minute, reported.added_time or 0)
+    added_time = math.inf if reported.status in _NO_PLAY else reported.added_time or 0
+    clock = (reported.minute, added_time)
     return time <= (goal.minute, goal.added_time or 0) or time < clock
 
 
