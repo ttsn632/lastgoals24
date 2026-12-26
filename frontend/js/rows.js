@@ -38,6 +38,8 @@ export class MatchRow {
     this.halftime = h("span", { class: "m-ht" });
     // The middle opens the match detail ("Spielstatistik").
     this.button = h("button", { type: "button", class: "m-score" }, this.score, this.halftime);
+    // Reserved for a short live note on phones, e.g. "Gefährlicher Angriff"; takes no space while empty.
+    this.hint = h("span", { class: "m-hint", role: "cell" });
     this.node = h(
       "div",
       { class: "match", role: "row" },
@@ -46,6 +48,7 @@ export class MatchRow {
       this.teams.home.cell,
       h("span", { class: "m-middle", role: "cell" }, this.button),
       this.teams.away.cell,
+      this.hint,
     );
     this.score.addEventListener("animationend", (e) => {
       if (e.animationName === "score-pop") this.stopGoalMotion(); // the longest of the goal animations
@@ -74,7 +77,9 @@ export class MatchRow {
 
     const status = statusLabel(match);
     const kickoff = formatKickoff(match.kickoff);
-    setText(this.time, status || kickoff);
+    const time = status || kickoff;
+    setText(this.time, time);
+    setClass(this.time, `m-minute${time.length > 5 ? " long" : ""}`); // "90+12'", "Unterbr.": smaller on phones
     setText(this.kickoff, status ? kickoff : "");
     setAttr(this.timeCell, "title", `Anstoß: ${formatKickoffLong(match.kickoff)}`);
 

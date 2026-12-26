@@ -8,7 +8,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 
 ## Funktionen
 
-- **Spielliste:** jedes Spiel ist eine eigene Karte in einer Zeile, alle durchgehend untereinander mit demselben kleinen Abstand, ohne Liga-Kopfzeilen. Links steht ein Block in Liga-Farbe mit Länderkürzel (FIFA-Code, z. B. `GER`, `KSA`) und Liga-Kürzel (`BL1`, `PL`), daneben Spielminute inkl. Nachspielzeit (`45+2'`) oder Anstoßzeit, dann Heim mit Wappen, Spielstand groß in der Mitte mit kleinem Halbzeitstand darunter, Auswärts mit Wappen und rote Karten als kleines Icon. Der volle Liganame steht im Tooltip und in der Spielstatistik. Das Kürzel einer Nicht-Top-Liga entsteht aus ihrem Namen (`frontend/js/codes.js`); welche Spielklasse eine Liga ist, liefert API-Football nicht. Top-Ligen haben feste Farben; alle anderen Ligen bekommen eine neutrale, pro Liga stabile Farbe aus einer kleinen Palette (lesbar mit weißer Schrift). Gelbe Karten stehen nicht in der Zeile, nur in der Spielstatistik.
+- **Spielliste:** jedes Spiel ist eine eigene Karte in einer Zeile, alle durchgehend untereinander mit demselben kleinen Abstand, ohne Liga-Kopfzeilen. Links steht ein Block in Liga-Farbe mit Länderkürzel (FIFA-Code, z. B. `GER`, `KSA`) und Liga-Kürzel (`BL1`, `PL`), daneben Spielminute inkl. Nachspielzeit (`45+2'`) oder Anstoßzeit, dann Heim mit Wappen, Spielstand groß in der Mitte mit kleinem Halbzeitstand darunter, Auswärts mit Wappen und rote Karten als kleines Icon. Am Handy (bis 600 px) steht die Minute oder Anstoßzeit rechts in einer Spalte, die so breit ist wie der Liga-Block links; so sitzt der Spielstand genau in der Mitte der Karte. Der volle Liganame steht im Tooltip und in der Spielstatistik. Das Kürzel einer Nicht-Top-Liga entsteht aus ihrem Namen (`frontend/js/codes.js`); welche Spielklasse eine Liga ist, liefert API-Football nicht. Top-Ligen haben feste Farben; alle anderen Ligen bekommen eine neutrale, pro Liga stabile Farbe aus einer kleinen Palette (lesbar mit weißer Schrift). Gelbe Karten stehen nicht in der Zeile, nur in der Spielstatistik.
 - **Kurze Teamnamen am Handy:** Bis 600 px Breite zeigen die Spielliste und „Letzte Tore“ gekürzte Namen (`frontend/js/names.js`), z. B. „Bayern“, „M'gladbach“ oder „Man Utd“, damit ab 360 px beide Teams lesbar sind. Die Live-Abfrage von API-Football liefert keine Kurznamen; sie entstehen aus einer kleinen Ausnahmen-Tabelle und Regeln (Zusätze wie FC oder Jahreszahlen fallen weg). Passt ein Name trotzdem nicht, wird nur seine Schrift kleiner (11 px); reicht auch das nicht, bricht er auf zwei Zeilen um. Der volle Name steht im Tooltip und in der Spielstatistik.
 - **Tor in der Liste:** Die neue Ziffer rollt herein und der Spielstand poppt kurz auf. Danach bleibt er 60 Sekunden grün hinterlegt und der Name des treffenden Teams hervorgehoben. Bei `prefers-reduced-motion` ändert sich nur die Farbe.
 - **Flüssige Updates:** Neue Daten bauen die Liste nie neu auf. Zeilen bleiben pro Spiel bestehen, nur geänderte Felder werden geschrieben. Scrollposition, Fokus und offene Dialoge bleiben erhalten.
@@ -71,6 +71,14 @@ curl -X POST "http://localhost:8000/api/dev/goal?match_id=mock-bl1-1-0"
 ```
 
 Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animation am Spielstand und Eintrag in „Letzte Tore“.
+
+Für „Gefährlicher Angriff“ sind eine Hinweiszeile unter dem Spiel (`.m-hint`, nur am Handy) und ein sanftes rotes Pulsieren der Karte (`.match--danger`) vorbereitet, aber noch nirgends aktiv. Zum Ansehen im Mock-Modus in der Browser-Konsole eingeben; die Farbe bleibt, bis sich die Zeile das nächste Mal ändert:
+
+```js
+const row = document.querySelector(".match");
+row.classList.add("match--danger");
+row.querySelector(".m-hint").textContent = "Gefährlicher Angriff Warriors";
+```
 
 ## Echte Daten (API-Football)
 
@@ -257,6 +265,7 @@ lastgoals24/
 ```bash
 uv run pytest                      # Backend: Diff-Engine, Sortierung, Store, Mock, API, SSE
 node --test tests/js/*.test.mjs    # Frontend: Logik, Patchen der Liste, Resync und Bedienung
+                                   # (layout.test.mjs misst in Headless-Chrome; ohne Chrome übersprungen, Pfad: CHROME_PATH)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
