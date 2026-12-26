@@ -243,6 +243,7 @@ lastgoals24/
 │       ├── mock.py        # Mock-Daten-Generator
 │       ├── mock_data.py   # simulierte Nicht-Top-Ligen, Teams je Liga, erfundene Torschützen
 │       └── api_football.py
+├── app/                   # App für iPhone und Android (Flutter), siehe app/README.md
 ├── frontend/              # statische Dateien, kein Build-Schritt
 │   ├── index.html
 │   ├── css/theme.css      # alle Farben, Schriften, Radien, Schatten (Design-Tokens)
