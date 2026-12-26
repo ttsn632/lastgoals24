@@ -107,8 +107,6 @@ class PageText(BaseModel):
     """The visible text of a bookmaker's page with a slip, sent by the app."""
 
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
-    bookmaker: Annotated[str, Field(max_length=80)] = ""
-    """Whose page it is. Used if the text does not name the company."""
 
 
 class DraftSlip(BaseModel):
@@ -224,13 +222,11 @@ class Accounts:
         user: Row,
         read: Callable[[Assistant], Awaitable[ScannedSlip]],
         not_found: str,
-        bookmaker: str = "",
     ) -> DraftSlip:
         """Let Claude read a slip, as one use of the daily limit.
 
         Args:
             not_found: Message for the user if there is no slip.
-            bookmaker: Used if the slip names no company.
         """
         assistant = self._use(user["id"], SCAN, self.settings.scan_daily_limit)
         try:
@@ -245,8 +241,6 @@ class Accounts:
                 f"Auf dem Schein stehen {len(scanned.tips)} Tipps. "
                 f"Lastgoals24 kann höchstens {MAX_TIPS} Tipps je Schein auswerten.",
             )
-        if not (scanned.bookmaker or "").strip():
-            scanned.bookmaker = bookmaker
         return await self._draft(scanned)
 
     async def _draft(self, scanned: ScannedSlip) -> DraftSlip:
@@ -420,7 +414,7 @@ class Accounts:
             if not text:
                 raise HTTPException(422, not_found)
             return await self._read_slip(
-                user, lambda assistant: assistant.read_page(text), not_found, page.bookmaker
+                user, lambda assistant: assistant.read_page(text), not_found
             )
 
         @router.get("/slips")

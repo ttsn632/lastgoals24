@@ -376,24 +376,6 @@ async def test_a_page_is_sent_to_claude_without_customer_data(site: Site) -> Non
         assert secret not in sent
 
 
-@pytest.mark.parametrize(
-    ("read", "hint", "expected"),
-    [
-        (None, "tipico", "Tipico"),
-        ("bwin", "tipico", "bwin"),
-        (None, None, "Wettbüro/Papierschein"),
-    ],
-)
-async def test_the_bookmaker_hint_fills_a_gap(
-    site: Site, read: str | None, hint: str | None, expected: str
-) -> None:
-    site.claude.says(scanned(bookmaker=read))
-    page = {"text": "Einsatz 10,00 €"} | ({"bookmaker": hint} if hint else {})
-    async with site.user() as http:
-        draft = (await http.post("/api/app/slips/scan-text", json=page)).json()
-    assert draft["bookmaker"] == expected
-
-
 async def test_photos_and_pages_share_the_daily_limit(make_site: Callable[..., Site]) -> None:
     site = make_site(scan_daily_limit=2)
     page = {"text": "Einsatz 10,00 €"}

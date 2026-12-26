@@ -37,6 +37,21 @@ SLIP = "Ticket 48213-77\nArsenal – Chelsea\nTipp 1 1,85\nEinsatz 10,00 €"
         "Kundennummer:\r\n\r\n123456",
         "Name\nMax Muster",
         "Anschrift\nAm Markt 5\n61231 Bad Nauheim",
+        "120,50 €\nGuthaben",
+        "120,50\n€\nGuthaben",
+        "120,50 € Guthaben",
+        "99,00 € Kontostand",
+        "Guthaben\nEUR\n120,50",
+        "Guthaben\n120,50\nEUR",
+        "Guthaben (EUR)\n1.120,50",
+        "987654\nKundennummer",
+        "Benutzer\nKontostand\n99,00 €",
+        "61231 Bad Nauheim",
+        "D-60311 Frankfurt am Main",
+        "15230 Frankfurt (Oder)",
+        "63065 Offenbach",
+        "1010 Wien",
+        "CH-9000 St. Gallen",
     ],
 )
 def test_lines_on_the_customer_are_dropped(line: str) -> None:
@@ -52,6 +67,7 @@ def test_lines_on_the_customer_are_dropped(line: str) -> None:
         ("Musterstraße 7c", "…"),
         ("Musterstr. 7, 61231 Bad Nauheim", "…"),
         ("Frankfurter Straße 12\n61231 Bad Nauheim", "…"),
+        ("Bahnhofstrasse 5, 8001 Zürich", "…"),
     ],
 )
 def test_patterns_are_blacked_out(line: str, expected: str) -> None:
@@ -67,6 +83,11 @@ def test_the_slip_stays_complete() -> None:
         "Ticketnummer: 367374",
         "Schein-ID 48213",
         "48213 Kombi",
+        "48213 Einzelwette",
+        "1000 EUR",
+        "1860 München",
+        "1899 Hoffenheim",
+        "2026 Arsenal 1,85",
         "Union Berlin – Hertha BSC",
         "Bodø/Glimt – Molde",
         "Norwegen 2",
@@ -78,12 +99,52 @@ def test_the_slip_stays_complete() -> None:
     assert without_customer_data("\n".join(lines)) == "\n".join(lines)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Kontostand 99,00 €\n48213 Kombi", "48213 Kombi"),
+        ("Guthaben\nTicket 48213-77", "Ticket 48213-77"),
+        ("Kundennummer\nTicket 48213-77", "Ticket 48213-77"),
+        ("Name\nTicket 48213-77", "Ticket 48213-77"),
+        ("Ticketnummer\n48213\nGuthaben", "Ticketnummer\n48213"),
+        ("Ticketnummer\n48213\nKundennummer", "Ticketnummer\n48213"),
+        ("Einsatz\n10,00 €\nGuthaben", "Einsatz\n10,00 €"),
+        ("Einsatz\n10,00 €\nKontostand\n99,00 €", "Einsatz\n10,00 €"),
+        ("Chelsea\n1,85\nKontostand\n99,00 €\nEinsatz\n10,00 €", "Chelsea\n1,85\nEinsatz\n10,00 €"),
+        ("120,50 €\nGuthaben\n10,00 €\nEinsatz", "10,00 €\nEinsatz"),
+        ("120,50 € Guthaben\n10,00 €\nEinsatz", "10,00 €\nEinsatz"),
+    ],
+)
+def test_a_label_takes_only_its_own_value(text: str, expected: str) -> None:
+    assert without_customer_data(text) == expected
+
+
 def test_nothing_may_be_left() -> None:
     assert without_customer_data("Kontostand\n99,00 €\n") == ""
 
 
 @pytest.mark.parametrize(
-    "part", ["a", "mein", "mein-", "-", "konto-", ", ", "a.", "A1", "DE12", "@a", "a a", "a@a."]
+    "part",
+    [
+        "a",
+        "mein",
+        "mein-",
+        "-",
+        "konto-",
+        ", ",
+        "a.",
+        "A1",
+        "DE12",
+        "@a",
+        "a a",
+        "a@a.",
+        "1",
+        "1.",
+        "1 ",
+        ";1",
+        "1234 a",
+        "quote",
+    ],
 )
 def test_hostile_text_is_handled_quickly(part: str) -> None:
     start = time.perf_counter()

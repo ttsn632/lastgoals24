@@ -165,7 +165,7 @@ Ablauf:
 | GET | `/app/login?token=` | App: Anmelde-Link der Mail, öffnet die App, sonst eine kurze Hinweisseite |
 | DELETE | `/api/app/account` | App: Konto mit allen Daten löschen |
 | POST | `/api/app/slips/scan` | App: Foto auslesen (Bild als Request-Body), speichert nichts |
-| POST | `/api/app/slips/scan-text` | App: Text einer Anbieter-Seite auslesen (`{"text": …, "bookmaker": …}`, höchstens 20.000 Zeichen, Anbieter optional), speichert nichts |
+| POST | `/api/app/slips/scan-text` | App: Text einer Anbieter-Seite auslesen (`{"text": …}`, höchstens 20.000 Zeichen), speichert nichts |
 | GET, POST | `/api/app/slips` | App: eigene Scheine mit aktuellem Stand, Schein speichern |
 | PATCH, DELETE | `/api/app/slips/{id}` | App: Name, Anbieter oder Ticketnummer ändern, Schein löschen |
 | PATCH | `/api/app/tips/{id}` | App: Spiel zuordnen oder Ergebnis eintragen |
