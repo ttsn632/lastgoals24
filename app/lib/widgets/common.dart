@@ -211,6 +211,7 @@ class _ActionButtonState extends State<ActionButton> {
   String _error = '';
 
   Future<void> _run() async {
+    if (_busy) return; // a second tap before the next frame
     setState(() {
       _busy = true;
       _error = '';

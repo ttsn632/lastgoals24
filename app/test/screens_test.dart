@@ -750,6 +750,28 @@ void main() {
       });
     }
 
+    testWidgets('sends the slip once for two taps in one frame', (tester) async {
+      final server = FakeServer();
+      final answer = Completer<http.Response>();
+      server.answers['POST /api/app/slips'] = (_) => answer.future;
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, DraftScreen(draft: complete()));
+      await tester.tap(save);
+      await tester.tap(save); // no frame in between
+      await tester.pump();
+      final sent = server.requests.where(
+        (r) => r.method == 'POST' && r.url.path == '/api/app/slips',
+      );
+      expect(sent, hasLength(1));
+
+      answer.complete(FakeServer.json({'detail': 'Gerade überlastet.'}, 503));
+      await tester.pumpAndSettle();
+      expect(find.text('Gerade überlastet.'), findsOneWidget);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(sent, hasLength(2));
+    });
+
     testWidgets('locks the draft until there is an answer', (tester) async {
       final semantics = tester.ensureSemantics();
       final server = FakeServer();
