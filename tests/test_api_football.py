@@ -667,6 +667,19 @@ def test_only_a_played_out_score_counts_for_bets(
     assert first(parse_fixtures_response(data)).score_counts is counts
 
 
+@pytest.mark.parametrize(
+    ("short", "awarded"), [("WO", True), ("AWD", True), ("AET", False), ("PEN", False)]
+)
+def test_only_walkovers_and_awards_are_awarded(short: str, awarded: bool) -> None:
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    fixture["fixture"]["status"]["short"] = short
+    fixture["score"]["fulltime"] = {"home": None, "away": None}
+    match = first(parse_fixtures_response(data))
+    assert match.awarded is awarded
+    assert "awarded" not in match.model_dump()
+
+
 async def test_other_days_and_single_matches_for_bet_slips() -> None:
     asked: list[dict[str, str]] = []
 

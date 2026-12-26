@@ -261,6 +261,64 @@ def test_var_takes_back_a_shown_goal_while_the_next_is_teased(
     assert store.matches["m1"] == left
 
 
+@pytest.mark.parametrize(("side", "score"), [(HOME, (1, 0)), (AWAY, (0, 1))])
+@pytest.mark.parametrize("waiting", [(), (32,)])
+def test_a_goal_in_the_same_poll_as_a_goal_taken_back_is_teased(
+    side: Side, score: tuple[int, int], waiting: tuple[int, ...]
+) -> None:
+    store = make_store(goals_of((HOME, 30)))
+    after = goals_of((side, 31), *((side, minute) for minute in waiting))
+    batch = store.apply([after], NOW)
+    assert told(batch) == [(EventType.GOAL_CANCELLED, "P30", 0, 0)]
+    assert_shows(store)
+    assert teasers(store) == {"m1": side}
+    assert batch is not None
+    assert "P31" not in batch.model_dump_json()
+    assert told(store.apply([after], at(6))) == [(EventType.GOAL, "P31", *score)]
+    for minute in waiting:
+        assert teasers(store) == {"m1": side}
+        [(kind, player, *_)] = told(store.apply([after], at(12)))
+        assert (kind, player) == (EventType.GOAL, f"P{minute}")
+    assert store.matches["m1"] == after
+    assert not store.chances
+
+
+def test_a_new_goal_is_teased_next_to_one_credited_to_the_other_team() -> None:
+    store = make_store(goals_of((HOME, 30)))
+    after = goals_of((AWAY, 30), (AWAY, 31))
+    assert told(store.apply([after], NOW)) == [
+        (EventType.GOAL_CANCELLED, "P30", 0, 0),
+        (EventType.GOAL, "P30", 0, 1),
+    ]
+    assert_shows(store, 30)
+    assert teasers(store) == {"m1": AWAY}
+    assert told(store.apply([after], at(6))) == [(EventType.GOAL, "P31", 0, 2)]
+
+
+@pytest.mark.parametrize("teased_before", [False, True])
+def test_a_goal_after_90_minutes_is_teased_without_a_score_after_90_minutes(
+    teased_before: bool,
+) -> None:
+    clock = {"minute": 119, "status": MatchStatus.EXTRA_TIME, "score_counts": False}
+    over = goals_of((HOME, 119), minute=None, status=MatchStatus.FINISHED, score_counts=False)
+    store = make_store(make_match(**clock))
+    if teased_before:
+        store.apply([goals_of((HOME, 119), **clock)], at(-2))
+    store.apply([over], NOW)
+    assert teasers(store) == {"m1": HOME}
+    assert store.matches["m1"].score == Score()
+    assert kinds(store.apply([over], at(6))) == [EventType.GOAL, EventType.FULL_TIME]
+
+
+def test_an_award_ends_a_running_teaser() -> None:
+    store = make_store()
+    store.apply([scored()], NOW)
+    awarded = scored(3, 0, status=MatchStatus.FINISHED, minute=None, awarded=True)
+    store.apply([awarded], at(3))
+    assert not store.chances
+    assert store.matches["m1"] == awarded
+
+
 @pytest.mark.parametrize(
     "clock",
     [
@@ -288,10 +346,27 @@ def test_a_goal_reported_late_is_teased_too(clock: dict[str, Any]) -> None:
             make_match(status=MatchStatus.SCHEDULED, minute=None),
             scored(3, 0, status=MatchStatus.FINISHED, minute=None),
         ),
-        (make_match(), scored(3, 0, status=MatchStatus.FINISHED, minute=None, score_counts=False)),
+        (make_match(), scored(3, 0, status=MatchStatus.FINISHED, minute=None, awarded=True)),
         (scored(1, 0), scored(0, 1)),
+        (goals_of((HOME, 30)), goals_of((AWAY, 30))),
+        (goals_of((HOME, 30)), scored(0, 1)),
+        (scored(1, 0), goals_of((AWAY, 30))),
+        (goals_of((HOME, 30)), scored(goals=(Goal(side=HOME, minute=30, scorer="Neu"),))),
+        (goals_of((HOME, 30)), scored(goals=(Goal(side=HOME, minute=32, scorer="P30"),))),
+        (goals_of((HOME, 30)), scored()),
     ],
-    ids=["after the match", "walkover", "awarded after kickoff", "goal moved to the other team"],
+    ids=[
+        "after the match",
+        "walkover",
+        "awarded after kickoff",
+        "goal moved to the other team",
+        "goal with details moved to the other team",
+        "goal moved, details gone",
+        "goal moved, details new",
+        "other scorer",
+        "other minute",
+        "details gone",
+    ],
 )
 def test_corrections_are_no_chances(before: Match, after: Match) -> None:
     store = make_store(before)

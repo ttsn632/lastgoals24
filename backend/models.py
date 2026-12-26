@@ -194,6 +194,9 @@ class Match(Frozen):
     score_counts: bool = Field(default=True, exclude=True)
     """False if the score after 90 minutes is unknown or was not played out (walkover,
     awarded). Such a match settles no bets; not sent to browsers."""
+    awarded: bool = Field(default=False, exclude=True)
+    """True for a walkover or an awarded result: its score was decided, not played out.
+    Not sent to browsers."""
     red_cards: Score = Score()
     goals: tuple[Goal, ...] = ()
     """Goal details in chronological order, if the provider has them."""

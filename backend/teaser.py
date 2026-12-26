@@ -13,10 +13,11 @@ Like the diff engine this module is *pure*: no I/O and no clock, see
 
 from __future__ import annotations
 
+import operator
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 
-from backend.diff_engine import goals_missing_from, new_goals
+from backend.diff_engine import new_goals
 from backend.models import (
     Chance,
     Goal,
@@ -60,9 +61,8 @@ def tease_goals(
         chance = chances.get(match_id)
         if not _is_played_out(before, match, chance):
             continue
-        score = before.score
+        score = _without_teaser(before, reported[match_id], match)
         if chance is not None:
-            score = _without_goals_taken_back(before, reported[match_id], match)
             is_ahead = match.score.get(chance.side) > score.get(chance.side)
             if is_ahead and now >= chance.ends_at and score == before.score:
                 score = score.with_side(chance.side, score.get(chance.side) + 1)
@@ -80,32 +80,93 @@ def tease_goals(
 
 
 def _is_played_out(shown: Match, actual: Match, running: Chance | None) -> bool:
-    """False if a different score is a correction or a walkover instead of new goals."""
-    if actual.phase is Phase.FINISHED and not actual.score_counts:
+    """False if a different score is an award or a late correction instead of new goals."""
+    if actual.awarded:
         return False
-    if running is not None:
-        return True
-    if shown.phase is Phase.FINISHED or Phase.LIVE not in (shown.phase, actual.phase):
-        return False
-    return all(actual.score.get(side) >= shown.score.get(side) for side in Side)
+    return running is not None or (
+        shown.phase is not Phase.FINISHED and Phase.LIVE in (shown.phase, actual.phase)
+    )
 
 
-def _without_goals_taken_back(shown: Match, reported: Match, actual: Match) -> Score:
-    """The shown score without the shown goals that `actual` no longer has (VAR).
+def _without_teaser(shown: Match, reported: Match, actual: Match) -> Score:
+    """The shown score with the changes that are not new goals and thus need no teaser.
 
-    The first goals of a side are the shown ones, the others are still waiting. If the
-    goal details do not tell which goal is gone, it is a waiting one.
+    These are shown goals taken back (VAR) and shown goals credited to the other team.
+    If the goal details do not tell a new goal of the other team from a credited one,
+    it counts as credited.
     """
-    score = shown.score
-    for side in Side:
+    kept: dict[Side, int] = {}
+    credited: dict[Side, int] = {}
+    for side, other in ((Side.HOME, Side.AWAY), (Side.AWAY, Side.HOME)):
         count = shown.score.get(side)
-        dropped = reported.score.get(side) - actual.score.get(side)
-        taken_back = 0
-        if len(goals_missing_from(reported.goals, actual.goals, side)) == dropped:
-            goals = tuple(goal for goal in reported.goals if goal.side is side)
-            taken_back = len(goals_missing_from(goals[:count], actual.goals, side))
-        score = score.with_side(side, min(count - taken_back, actual.score.get(side)))
-    return score
+        gone = [goal for index, goal in _goals_taken_back(reported, actual, side) if index < count]
+        kept[side] = min(count - len(gone), actual.score.get(side))
+        lost = count - kept[side]
+
+        _, new = _pair(_counted(reported, other), _counted(actual, other), *_SAME_GOAL)
+        unpaired, unexplained = _pair(gone, new, _is_same_moment)
+        moved = len(gone) - len(unpaired) + min(lost - len(gone), len(unexplained))
+        gained = max(0, actual.score.get(other) - reported.score.get(other))
+        credited[other] = min(moved if new else lost, gained)
+    return Score(
+        home=min(kept[Side.HOME] + credited[Side.HOME], actual.score.home),
+        away=min(kept[Side.AWAY] + credited[Side.AWAY], actual.score.away),
+    )
+
+
+def _goals_taken_back(reported: Match, actual: Match, side: Side) -> list[tuple[int, Goal]]:
+    """The goals of `side` that `actual` no longer has, each with its place in `reported`.
+
+    The first goals of a side are the shown ones, the others are still waiting. Empty if
+    the goal details do not tell which goal is gone.
+    """
+    after = _counted(actual, side)
+    gone, _ = _pair(_counted(reported, side), after, *_SAME_GOAL)
+    dropped = reported.score.get(side) - actual.score.get(side)
+    is_complete = len(after) == actual.score.get(side)
+    return gone if is_complete or len(gone) == dropped else []
+
+
+def _counted(match: Match, side: Side) -> list[Goal]:
+    """The listed goals of `side` that are in the score."""
+    return [goal for goal in match.goals if goal.side is side][: match.score.get(side)]
+
+
+def _is_same_time(goal: Goal, other: Goal) -> bool:
+    return (goal.minute, goal.added_time) == (other.minute, other.added_time)
+
+
+def _is_same_scorer(goal: Goal, other: Goal) -> bool:
+    return goal.scorer is not None and goal.scorer == other.scorer
+
+
+def _is_unnamed(goal: Goal, other: Goal) -> bool:
+    return goal.scorer is None or other.scorer is None
+
+
+def _is_same_moment(goal: Goal, other: Goal) -> bool:
+    return _is_same_time(goal, other) and (_is_same_scorer(goal, other) or _is_unnamed(goal, other))
+
+
+_SAME_GOAL = (operator.eq, _is_same_time, _is_same_scorer, _is_unnamed)
+"""When two listed goals of a team are one goal, maybe with corrected details; best first."""
+
+
+def _pair(
+    goals: Iterable[Goal], others: Iterable[Goal], *rules: Callable[[Goal, Goal], bool]
+) -> tuple[list[tuple[int, Goal]], list[Goal]]:
+    """Pair up goals by `rules`, best rule first. Returns what is left of `goals` and `others`."""
+    left, right = list(enumerate(goals)), list(others)
+    for rule in rules:
+        unpaired = []
+        for index, goal in left:
+            partner = next((other for other in right if rule(goal, other)), None)
+            if partner is None:
+                unpaired.append((index, goal))
+            else:
+                right.remove(partner)
+        left = unpaired
+    return left, right
 
 
 def _at_score(shown: Match, actual: Match, score: Score) -> Match:
