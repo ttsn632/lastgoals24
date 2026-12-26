@@ -581,6 +581,110 @@ void main() {
     expect(find.text('Und jetzt?'), findsOneWidget); // back in the input
   });
 
+  group('the earlier conversation', () {
+    Json message(String role, String text) => {
+      'role': role,
+      'text': text,
+      'note': '',
+      'slips': <Object>[],
+    };
+    final earlier = [message('user', 'Alte Frage'), message('assistant', 'Alte Antwort')];
+    const question = 'Welche Scheine sind offen?';
+
+    testWidgets('can be loaded again, and nothing is lost or doubled', (tester) async {
+      final server = FakeServer();
+      server.answers['GET /api/app/chat'] = (_) => http.Response('', 503);
+      server.answers['POST /api/app/chat'] = (_) =>
+          FakeServer.json(message('assistant', 'Keiner.'));
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const AssistantTab());
+      final retry = find.text('Nochmal laden');
+      expect(retry, findsOneWidget);
+
+      await tester.tap(find.text('Offene Scheine'));
+      await tester.pumpAndSettle();
+      expect(find.text('Keiner.'), findsOneWidget);
+      expect(retry, findsOneWidget); // still missing
+      await tester.enterText(find.byType(TextField), 'Halb getippt');
+
+      server.answers['GET /api/app/chat'] = (_) => FakeServer.json([
+        ...earlier,
+        message('user', question),
+        message('assistant', 'Keiner.'),
+      ]);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(retry, findsNothing);
+      for (final text in [
+        'Alte Frage',
+        'Alte Antwort',
+        question,
+        'Keiner.',
+        'Halb getippt',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(find.byTooltip('Unterhaltung löschen'), findsOneWidget);
+    });
+
+    testWidgets('comes before a question asked meanwhile', (tester) async {
+      final history = Completer<http.Response>();
+      final server = FakeServer();
+      server.answers['GET /api/app/chat'] = (_) => history.future;
+      server.answers['POST /api/app/chat'] = (_) =>
+          FakeServer.json(message('assistant', 'Keiner.'));
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const AssistantTab());
+      await tester.tap(find.text('Offene Scheine'));
+      await tester.pump();
+      expect(find.text(question), findsOneWidget);
+
+      history.complete(FakeServer.json(earlier));
+      await tester.pumpAndSettle();
+      final heights = [
+        for (final text in ['Alte Frage', 'Alte Antwort', question, 'Keiner.'])
+          tester.getTopLeft(find.text(text)).dy,
+      ];
+      expect(heights, [...heights]..sort());
+    });
+  });
+
+  testWidgets('a void tip does not count in the total odds on paper', (tester) async {
+    Json tip(int id, String status, double? odds) =>
+        tipJson(id, 'A', 'B', '1', status, odds: odds);
+    for (final (odds, total) in [(3.0, '2,50'), (null, '2,50')]) {
+      final server = FakeServer(
+        slips: [
+          slipJson(tips: [tip(1, 'open', 2.5), tip(2, 'void', odds)]),
+        ],
+      );
+      final account = await loadedAccount(tester, server);
+      await pumpApp(tester, account, const SlipDetail(id: 1));
+      await tester.tap(find.text('Papier'));
+      await tester.pumpAndSettle();
+      final row = find.ancestor(of: find.text('GESAMTQUOTE'), matching: find.byType(Row));
+      expect(find.descendant(of: row.first, matching: find.text(total)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('typed odds keep three decimals, amounts their thousands', (tester) async {
+    final draft = DraftSlip();
+    final account = await loadedAccount(tester, FakeServer());
+    await pumpApp(
+      tester,
+      account,
+      DraftScreen(draft: draft),
+      size: const Size(390, 2000),
+    );
+    for (final typed in ['1.833', '1,833']) {
+      await tester.enterText(find.widgetWithText(TextField, 'Quote'), typed);
+      expect(draft.tips.single.odds, 1.833, reason: typed);
+    }
+    await tester.enterText(find.widgetWithText(TextField, 'Einsatz in €'), '1.000');
+    expect(draft.stakeCents, 100000);
+  });
+
   testWidgets('without a Firebase project push stays off', (tester) async {
     final account = await loadedAccount(tester, FakeServer());
     await pumpApp(tester, account, const NotificationsScreen());

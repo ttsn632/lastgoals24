@@ -358,7 +358,7 @@ class _TipCard extends StatelessWidget {
                     Text(
                       [
                         'Tipp ${tip.label}',
-                        if (tip.odds != null) 'Quote ${amount(tip.odds!)}',
+                        if (tip.odds != null) 'Quote ${oddsText(tip.odds!)}',
                         tipClock(tip),
                       ].join(' · '),
                       style: const TextStyle(fontSize: 12, color: Palette.text),

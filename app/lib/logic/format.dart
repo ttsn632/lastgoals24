@@ -42,7 +42,16 @@ String amount(double value) {
   return '$grouped,$decimals';
 }
 
-/// Typed numbers in German or English style: "1.234,50 €" -> 1234.5; null if it is none.
+/// Odds with their third decimal, if they have one: 1.85 -> "1,85", 1.833 -> "1,833".
+/// [parseOdds] reads it back.
+String oddsText(double odds) =>
+    odds.toStringAsFixed(3).replaceFirst(RegExp(r'0$'), '').replaceFirst('.', ',');
+
+/// Typed odds, null if it is no number. A comma or a dot is always the decimal separator:
+/// "1.833" is not a thousand as in an amount.
+double? parseOdds(String text) => _decimal(text.trim().replaceAll(',', '.'));
+
+/// Typed amounts in German or English style: "1.234,50 €" -> 1234.5; null if it is none.
 double? parseNumber(String text) {
   var value = text.replaceAll(RegExp(r'[€\s]'), '');
   if (value.contains(',')) {
@@ -50,8 +59,11 @@ double? parseNumber(String text) {
   } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(value)) {
     value = value.replaceAll('.', '');
   }
-  return RegExp(r'^\d+(\.\d+)?$').hasMatch(value) ? double.parse(value) : null;
+  return _decimal(value);
 }
+
+double? _decimal(String text) =>
+    RegExp(r'^\d+(\.\d+)?$').hasMatch(text) ? double.parse(text) : null;
 
 /// 2.5 -> "2,5"
 String lineText(double line) => line.toString().replaceAll('.', ',');

@@ -301,7 +301,7 @@ class _DraftScreenState extends State<DraftScreen> {
           flex: 0,
           child: Text(betLabel(tip), style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
-        if (tip.odds != null) Text(amount(tip.odds!)),
+        if (tip.odds != null) Text(oddsText(tip.odds!)),
       ],
     );
   }
@@ -517,10 +517,10 @@ class _TipFieldsState extends State<_TipFields> {
             ),
           _Field(
             label: 'Quote',
-            value: tip.odds == null || tip.odds!.isNaN ? '' : amount(tip.odds!),
+            value: tip.odds == null || tip.odds!.isNaN ? '' : oddsText(tip.odds!),
             number: true,
             onChanged: (text) =>
-                tip.odds = text.trim().isEmpty ? null : parseNumber(text) ?? double.nan,
+                tip.odds = text.trim().isEmpty ? null : parseOdds(text) ?? double.nan,
           ),
           Row(
             children: [

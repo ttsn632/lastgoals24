@@ -86,7 +86,7 @@ class PaperSlip extends StatelessWidget {
       pen.tool == PenTool.none ? null : run;
 
   Widget _print() {
-    final odds = slip.tips.map((tip) => tip.odds);
+    final odds = slip.tips.map((tip) => tip.status == TipStatus.voided ? 1.0 : tip.odds);
     final total = odds.contains(null)
         ? null
         : odds.fold(1.0, (product, value) => product * value!);
@@ -172,7 +172,7 @@ class PaperSlip extends StatelessWidget {
     return Semantics(
       label:
           '${tip.match}, Tipp ${tip.label}, ${tipState(tip)}, $live'
-          '${tip.odds == null ? '' : ', Quote ${amount(tip.odds!)}'}',
+          '${tip.odds == null ? '' : ', Quote ${oddsText(tip.odds!)}'}',
       excludeSemantics: true,
       child: SizedBox(
         height: 40,
@@ -186,7 +186,7 @@ class PaperSlip extends StatelessWidget {
                 children: [
                   _line(
                     '${tip.home} - ${tip.away}',
-                    tip.odds == null ? '' : amount(tip.odds!),
+                    tip.odds == null ? '' : oddsText(tip.odds!),
                     style: _bold,
                     struck: tip.status == TipStatus.lost,
                   ),

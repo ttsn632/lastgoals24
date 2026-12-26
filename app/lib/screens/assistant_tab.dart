@@ -54,10 +54,17 @@ class _ChatState extends State<_Chat> {
   bool _waiting = false;
   String _error = '';
 
+  /// The request for the earlier conversation while it runs.
+  Future<void>? _loading;
+  bool _loaded = false;
+
+  /// Why the earlier conversation is missing.
+  String _historyError = '';
+
   @override
   void initState() {
     super.initState();
-    if (AccountScope.read(context).account!.chat.available) _loadHistory();
+    _loadHistory();
   }
 
   @override
@@ -67,11 +74,28 @@ class _ChatState extends State<_Chat> {
     super.dispose();
   }
 
-  Future<void> _loadHistory() => _guard(() async {
-    final history = await AccountScope.read(context).request((api) => api.chat());
-    if (mounted) setState(() => _messages = [...history, ..._messages]);
-    _toEnd();
+  void _loadHistory() => setState(() {
+    _historyError = '';
+    _loading = _fetchHistory();
   });
+
+  /// Never runs next to a question, so the server's list has every answer shown so far. Only
+  /// a question that waits for this is not in it.
+  Future<void> _fetchHistory() async {
+    try {
+      final history = await AccountScope.read(context).request((api) => api.chat());
+      if (!mounted || _loaded) return;
+      setState(() {
+        _messages = [...history, if (_waiting) _messages.last];
+        _loaded = true;
+      });
+      _toEnd();
+    } on ApiException catch (error) {
+      if (mounted && !_loaded) setState(() => _historyError = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = null);
+    }
+  }
 
   Future<void> _guard(Future<void> Function() run) async {
     setState(() => _error = '');
@@ -103,6 +127,8 @@ class _ChatState extends State<_Chat> {
     });
     _input.clear();
     _toEnd();
+    await _loading;
+    if (!mounted) return;
     await _guard(() async {
       try {
         final answer = await account.request((api) => api.ask(question));
@@ -131,7 +157,12 @@ class _ChatState extends State<_Chat> {
     if (!yes || !mounted) return;
     await _guard(() async {
       await AccountScope.read(context).request((api) => api.clearChat());
-      if (mounted) setState(() => _messages = const []);
+      if (!mounted) return;
+      setState(() {
+        _messages = const [];
+        _loaded = true;
+        _historyError = '';
+      });
     });
   }
 
@@ -164,7 +195,7 @@ class _ChatState extends State<_Chat> {
       appBar: AppBar(
         title: const Text('Dein Assistent'),
         actions: [
-          if (_messages.isNotEmpty && !_waiting)
+          if (_messages.isNotEmpty && !_waiting && _loading == null)
             IconButton(
               tooltip: 'Unterhaltung löschen',
               icon: const Icon(Icons.delete_outline),
@@ -196,6 +227,21 @@ class _ChatState extends State<_Chat> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 8,
                 children: [
+                  if (_historyError.isNotEmpty)
+                    Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: ErrorText(
+                            'Deine bisherige Unterhaltung fehlt hier. $_historyError',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _waiting ? null : _loadHistory,
+                          child: const Text('Nochmal laden'),
+                        ),
+                      ],
+                    ),
                   if (_error.isNotEmpty) ErrorText(_error),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,

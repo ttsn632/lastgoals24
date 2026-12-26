@@ -35,6 +35,24 @@ void main() {
       expect(parseNumber(''), isNull);
       expect(parseNumber('-5'), isNull);
     });
+
+    test('odds may have three decimals', () {
+      expect(parseOdds('1.833'), 1.833);
+      expect(parseOdds(' 1,833 '), 1.833);
+      expect(parseOdds('12'), 12);
+      for (final bad in ['1.234,50', '1.2.3', '1,', 'zwei', '']) {
+        expect(parseOdds(bad), isNull, reason: bad);
+      }
+      for (final (odds, text) in [
+        (1.833, '1,833'),
+        (1.85, '1,85'),
+        (2.0, '2,00'),
+        (1500.0, '1500,00'),
+      ]) {
+        expect(oddsText(odds), text);
+        expect(parseOdds(text), odds);
+      }
+    });
   });
 
   test('kickoffs show the day unless it is today', () {
