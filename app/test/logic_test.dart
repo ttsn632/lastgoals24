@@ -154,6 +154,23 @@ $slipPage''').cleaned;
       }
     });
 
+    test('loses postcode and town, but not the line after them', () {
+      for (final line in [
+        '61231 Bad Nauheim',
+        '1010 Wien',
+        'D-61231 Bad Nauheim',
+        'A-1010 Wien',
+        '3100 St. Pölten',
+        '15230 Frankfurt (Oder)',
+        '76530 Baden-Baden',
+        '18055 Rostock',
+        '35435 Wettenberg',
+        '91443 Scheinfeld',
+      ]) {
+        expect(page('$line\n$slipPage').cleaned, slipPage, reason: line);
+      }
+    });
+
     test('keeps everything that belongs to the slip', () {
       const lines = [
         'Mein Einsatz: 10,00 €',
@@ -168,6 +185,16 @@ $slipPage''').cleaned;
         'Union Berlin – Hertha BSC',
         'Bodø/Glimt – Molde',
         'Ibanez trifft',
+        '48213 Kombi',
+        '48213 Einzelwette',
+        '48213 System-Wette',
+        '1000 EUR',
+        '1899 Hoffenheim',
+        '1860 München',
+        '1846 Ulm',
+        '4711 Bayern - Dortmund',
+        '48213 Arsenal 1,85',
+        '48213 Arsenal 2:1',
       ];
       expect(page(lines.join('\n')).cleaned, lines.join('\n'));
     });

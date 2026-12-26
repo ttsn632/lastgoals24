@@ -58,6 +58,17 @@ class PageText {
     caseSensitive: false,
     unicode: true,
   );
+  static final _town = RegExp(
+    r'^(?:[A-Z]{1,3}-)?(?!1[89]\d\d\s)\d{4,5}\s+'
+    r'\p{L}[\p{L}\p{M}.()]*(?:(?:\s+|-)[\p{L}\p{M}.()]+)*$',
+    unicode: true,
+  );
+  static final _slipWord = RegExp(
+    r'(?<!\p{L})(?:(?:kombi|einzel|system)(?:wette)?|wette|(?:wett)?schein|ticket|quote|'
+    r'tipp|einsatz|gewinn|auszahlung|euro?)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
   static final _mail = RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+');
   static final _iban = RegExp(
     r'\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b',
@@ -78,6 +89,7 @@ class PageText {
         skipNext = _privateLabelOnly.hasMatch(line);
         continue;
       }
+      if (_town.hasMatch(line) && !_slipWord.hasMatch(line)) continue;
       kept.add(line.replaceAll(_mail, '…').replaceAll(_iban, '…'));
     }
     final result = kept.join('\n');
