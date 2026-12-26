@@ -11,6 +11,9 @@ dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.4",
     "tzdata>=2024.1",
+    "anthropic>=2.25.0",
+    "pillow>=13.0.0",
+    "pi-heif>=1.4.0",
 ]
 
 [dependency-groups]
@@ -42,3 +45,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 python_version = "3.12"
 strict = true
 packages = ["backend"]
+
+[[tool.mypy.overrides]]
+module = "pi_heif"  # ships no type information
+ignore_missing_imports = true

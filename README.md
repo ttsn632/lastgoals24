@@ -48,7 +48,7 @@ Ohne uv geht es mit einer normalen virtuellen Umgebung:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata
+pip install fastapi "uvicorn[standard]" httpx pydantic pydantic-settings tzdata anthropic pillow pi-heif
 python -m backend --reload
 ```
 
@@ -78,7 +78,36 @@ Das Tor erscheint sofort in allen offenen Browserfenstern, mit Sound, Tor-Animat
 2. `API_FOOTBALL_KEY=...` eintragen (der Key bleibt auf dem Server, der Browser sieht ihn nie).
 3. Server neu starten. `GET /api/health` zeigt dann `"provider": "api_football"`.
 
-Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
+Der `ApiFootballProvider` (`backend/providers/api_football.py`) fragt mit einer einzigen Abfrage alle laufenden Spiele weltweit ab (`/fixtures?live=all`), lädt alle 10 Minuten die Tagesliste ohne Liga-Filter (`/fixtures?date=<heute>&timezone=Europe/Berlin`) und holt Spiele, die aus der Live-Liste fallen, gesammelt nach (bis zu 20 je Abfrage, für den Abpfiff). Beim Tageswechsel bleiben laufende Spiele stehen, gerade beendete, bis `FINISHED_VISIBLE_MINUTES` abgelaufen ist. Ligen außerhalb der Top-Ligen legt eine `LeagueRegistry` (`backend/leagues.py`) aus der Antwort an: Name, Land, Liga-ID, Logo und Ländercode für die Flagge. Vor dem Livegang sollte das Mapping mit echten Antworten geprüft werden, besonders Eigentore und VAR-Ereignisse. Rechnung für das Tageslimit: tagsüber 4 Live-Abfragen pro Minute, nachts 1, zusammen etwa 4.700 pro Tag, dazu 144 Abrufe der Tagesliste und höchstens eine Nachhol-Abfrage pro Poll, in dem Spiele enden (weltweit grob einige Hundert am Tag), sowie höchstens eine Abfrage pro Tag für jedes Spiel ohne Ereignisse, dessen Spielstatistik jemand öffnet. Mit `ENABLE_ACCOUNTS` kommen für Wettscheine höchstens 30 Abfragen pro Stunde für andere Tage und 30 für fehlende Ergebnisse dazu (für die ganze Seite, zusammen höchstens 1.440 am Tag). Das passt in die 7.500 Abfragen pro Tag des Pro-Tarifs.
+
+## API für die App: Konten, Scheine, KI-Assistent
+
+Die Webseite zeigt nur Live-Ergebnisse. Konten, „Meine Scheine“, Schein-Erkennung und KI-Assistent gibt es nur in der Lastgoals24-App. Dieses Backend liefert ihr dafür eine API unter `/api/app`. `ENABLE_ACCOUNTS=true` schaltet sie ein. Die Webseite ist mit und ohne Schalter gleich. Ohne ihn (Standard) gibt es keine Konten-Datenbank und keine zusätzlichen Module im Speicher.
+
+```bash
+ENABLE_ACCOUNTS=true ENABLE_DEV_ENDPOINTS=true uv run python -m backend --reload
+```
+
+Ohne `SMTP_HOST` steht der Anmelde-Link im Server-Log. Im Mock-Modus beginnen die Spiel-IDs bei jedem Start neu, gespeicherte Scheine passen danach also nicht mehr zu den simulierten Spielen. Die Endpunkte stehen unten in der Tabelle und mit allen Feldern in `/docs`.
+
+- **Anmeldung:** Die App schickt die E-Mail-Adresse an `/api/app/account/login-link`. Der Link in der Mail (20 Minuten gültig, einmal benutzbar) lautet `https://lastgoals24.com/app/login?token=…` und öffnet die App. Sie tauscht den Token mit `POST /api/app/account/login` gegen eine Sitzung (`session` in der Antwort). Antwortet der Server mit 409, muss der Nutzer erst „Ich bin 18+“ bestätigen (`"adult": true`). Danach schickt die App `Authorization: Bearer <session>` mit. Es gibt kein Passwort und keine Cookies, gespeichert sind nur Hashes von Link und Sitzung. Limits: 3 Mails je Adresse in 15 Minuten, 10 je IP und Stunde. `DELETE /api/app/account` entfernt sofort alle Daten.
+- **Deep Link:** Damit iOS und Android den Link an die App (`com.lastgoals24.app`) geben, liefert der Server mit `APP_APPLE_TEAM_ID` und `APP_ANDROID_CERT_SHA256` die Zuordnungsdateien unter `/.well-known/`. Ohne App erscheint die kurze Seite „Bitte in der App öffnen“ mit dem Token als Code zum Kopieren. Sie verbraucht den Token nicht. Das Zugriffslog von uvicorn zeigt ihn nicht. Schreibt ein Proxy davor eigene Logs, dort die Abfrageparameter von `/app/login` ausblenden.
+- **Schein erfassen:** Foto oder Screenshot (JPEG, PNG oder HEIC, höchstens 8 MB und 25 Megapixel, übliche Kamera-JPEGs bis 220) oder von Hand. Der Server verkleinert das Bild im Arbeitsspeicher, entfernt Metadaten und lässt es von Claude auslesen. Es landet nie auf der Festplatte. Die Erkennung speichert nichts: Die App zeigt den Entwurf zum Prüfen, und erst `POST /api/app/slips` legt den Schein an. Ein Schein hat höchstens 20 Tipps, größere werden abgelehnt. Systemwetten und mehrere Einzelwetten auf einem Schein werden nicht unterstützt.
+- **Zuordnung:** Tipps werden über Teamnamen (normalisiert, unscharf) und Anstoß einem Spiel zugeordnet, im Zweifel lieber gar nicht. Steht auf dem Schein nur ein Datum ohne Uhrzeit, wird erst dieser Tag und dann der Tag davor und danach durchsucht. Bleibt der Tipp ohne Spiel, wird nur das Datum gespeichert, keine erfundene Uhrzeit. Passt nichts, wählt der Nutzer das Spiel selbst (`/api/app/fixtures`). Andere Tage kommen aus `/fixtures?date=` und werden sechs Stunden gemerkt (nur 7 Tage zurück bis 30 Tage voraus). Ist das Stundenlimit für diese Abfragen erreicht, bleiben Tipps ohne Spiel, und die Spielauswahl bittet, es später noch mal zu versuchen.
+- **Auswertung:** 1X2, Doppelte Chance, Über/Unter x,5 und „Beide treffen“, jeweils nach 90 Minuten ohne Verlängerung (`backend/accounts/evaluate.py`, reine Funktionen). Andere Wetten bleiben als Text stehen, ihr Ergebnis trägt der Nutzer selbst ein. Dasselbe gilt für Spiele, die am grünen Tisch entschieden wurden oder ohne Ergebnis nach 90 Minuten geliefert werden. Ein stornierter Tipp senkt den möglichen Gewinn um seine Quote.
+- **Anbieter:** Jeder Schein trägt den Wettanbieter (aus dem Foto erkannt, sonst „Wettbüro/Papierschein“), seine Herkunft (`photo`, `manual` oder `account` für „aus dem Wettkonto“) und die Ticketnummer, falls sie lesbar war. Schreibweisen werden vereinheitlicht (`backend/accounts/bookmakers.py`), damit die App nach Anbieter filtern kann. Name, Anbieter und Ticketnummer lassen sich auch nach dem Speichern ändern (`PATCH /api/app/slips/{id}`). Es sind nur Namen, keine Links oder Logos.
+- **Live:** Die App hört den öffentlichen SSE-Strom `/api/stream` mit und lädt `/api/app/slips` neu, wenn sich ein Spiel eines eigenen Scheins ändert. Fehlt ein Spiel im Strom (zum Beispiel nach einem Ausfall über den Spieltag hinaus), holt der Server das Ergebnis selbst, ohne es im Strom zu melden. Solange ein angepfiffener Tipp offen ist, sollte die App deshalb zusätzlich etwa jede Minute nachsehen.
+- **Assistent:** Claude mit drei Werkzeugen (`list_slips`, `month_summary`, `live_match`), die der Server immer nur mit den Daten des angemeldeten Nutzers beantwortet. Er gibt keine Wett-Tipps oder Prognosen.
+
+Vor dem Einschalten im Betrieb:
+
+1. `PUBLIC_BASE_URL`, `SMTP_*`, `ANTHROPIC_API_KEY`, `APP_APPLE_TEAM_ID` und `APP_ANDROID_CERT_SHA256` setzen (alle Einstellungen stehen in `.env.example`).
+2. Dafür sorgen, dass der Host aus `PUBLIC_BASE_URL` diese drei Pfade an das Backend gibt: `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json`. Die beiden Zuordnungsdateien müssen direkt per HTTPS kommen, ohne Weiterleitung (auch nicht auf `www`). Sonst öffnet der Link in der Mail weder die App noch die Seite mit dem Code. Am einfachsten liefert das Backend die ganze Seite aus (siehe Deployment).
+3. `CLIENT_IP_HEADER` setzen, hinter Cloudflare `CF-Connecting-IP`. Sonst teilen sich alle Nutzer ein gemeinsames Limit für Anmelde-Mails. Der Server darf dann nur über den Proxy erreichbar sein, weil sich der Header sonst fälschen lässt.
+4. `/app/data` als Docker-Volume einbinden (siehe Deployment) und sichern. Darin liegt die SQLite-Datei.
+5. Datenschutzerklärung in `frontend/index.html` prüfen, zum Beispiel den Mail-Anbieter ergänzen, und mit Anthropic und dem Mail-Anbieter die Auftragsverarbeitung klären.
+
+Die API braucht rund 65 MB mehr Arbeitsspeicher. Beim Auslesen eines großen Fotos kommen kurzzeitig rund 150 MB dazu (gemessen mit einem PNG mit 25 Megapixeln, es wird immer nur ein Foto gleichzeitig verkleinert).
 
 ## Architektur
 
@@ -130,7 +159,19 @@ Ablauf:
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
 | GET | `/api/stats` | Besucherzahlen, nur mit `STATS_TOKEN` (sonst 404) |
 | POST | `/api/dev/goal` | nur Mock-Modus mit `ENABLE_DEV_ENDPOINTS=true`: sofort ein Tor erzeugen |
+| GET | `/api/app/account` | App: angemeldeter Nutzer (`email`, sonst `null`), Tageskontingente und bekannte Wettanbieter |
+| POST | `/api/app/account/login-link`, `/login`, `/logout` | App: Anmelde-Mail, Anmelden (409: erst 18+ bestätigen), Abmelden |
+| GET | `/app/login?token=` | App: Anmelde-Link der Mail, öffnet die App, sonst eine kurze Hinweisseite |
+| DELETE | `/api/app/account` | App: Konto mit allen Daten löschen |
+| POST | `/api/app/slips/scan` | App: Foto auslesen (Bild als Request-Body), speichert nichts |
+| GET, POST | `/api/app/slips` | App: eigene Scheine mit aktuellem Stand, Schein speichern |
+| PATCH, DELETE | `/api/app/slips/{id}` | App: Name, Anbieter oder Ticketnummer ändern, Schein löschen |
+| PATCH | `/api/app/tips/{id}` | App: Spiel zuordnen oder Ergebnis eintragen |
+| GET | `/api/app/fixtures?day=&q=` | App: Spiele eines Tages zum Zuordnen |
+| GET, POST, DELETE | `/api/app/chat` | App: Chatverlauf, Frage stellen, Verlauf löschen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
+
+Die mit „App“ markierten Endpunkte gibt es nur mit `ENABLE_ACCOUNTS=true`. Bis auf die Anmeldung verlangen sie `Authorization: Bearer <session>`.
 
 Taucht eine neue Liga auf (oder kommt ihr Logo dazu), steht sie im Feld `leagues` derselben Nachricht. Jede `changes`-Nachricht trägt eine fortlaufende `version` und die SSE-ID `<stream>:<version>`. Verbindet sich ein Browser neu, schickt er `Last-Event-ID` und bekommt die verpassten Änderungen nachgeliefert. Passt etwas nicht zusammen (Lücke oder Server-Neustart), lädt er den kompletten Stand neu.
 
@@ -181,6 +222,19 @@ lastgoals24/
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
 │   ├── schedule.py        # Tag-/Nacht-Intervall
+│   ├── accounts/          # API für die App, nur mit ENABLE_ACCOUNTS geladen
+│   │   ├── routes.py      # Endpunkte, verbindet die Teile
+│   │   ├── database.py    # SQLite
+│   │   ├── auth.py        # Anmelde-Links, Sitzungen, Limits
+│   │   ├── mail.py        # Versand per SMTP
+│   │   ├── app_links.py   # Anmelde-Link, der die App öffnet, und Hinweisseite
+│   │   ├── bookmakers.py  # einheitliche Namen der Wettanbieter
+│   │   ├── slips.py       # Scheine und Monatssumme
+│   │   ├── evaluate.py    # reine Funktionen: Status von Tipp und Schein
+│   │   ├── matching.py    # reine Funktionen: Tipp -> Spiel über Teamnamen
+│   │   ├── fixtures.py    # Spiele anderer Tage, Ergebnisse nachhalten
+│   │   ├── images.py      # Fotos verkleinern, Metadaten entfernen
+│   │   └── ai.py          # Claude: Foto lesen, Assistent mit Werkzeugen
 │   └── providers/
 │       ├── base.py        # Provider-Schnittstelle
 │       ├── mock.py        # Mock-Daten-Generator
@@ -233,13 +287,20 @@ Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.tx
 docker build -t lastgoals24 .
 docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
   -v lastgoals24-data:/app/data -e STATS_TOKEN=dein-token \
-  -e API_FOOTBALL_KEY=dein-key -e CORS_ORIGINS=https://lastgoals24.com lastgoals24
+  -e API_FOOTBALL_KEY=dein-key lastgoals24
 ```
 
-Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy:
+Mit eingeschalteter App-API die Einstellungen aus einer Datei lesen und die Datenbank in ein Volume legen:
+
+```bash
+docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
+  --env-file .env -v lastgoals24-data:/app/data lastgoals24
+```
+
+Davor sitzt ein Reverse-Proxy mit HTTPS, z. B. Caddy. Das Backend liefert hier die ganze Seite aus, also auch den Anmelde-Link der App und die Zuordnungsdateien:
 
 ```text
-api.lastgoals24.com {
+lastgoals24.com {
     reverse_proxy 127.0.0.1:8000 {
         flush_interval -1   # SSE sofort durchreichen, nicht puffern
     }
@@ -248,11 +309,12 @@ api.lastgoals24.com {
 
 Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server setzt zusätzlich `X-Accel-Buffering: no`).
 
-**Frontend separat (z. B. Cloudflare Pages):** Der Ordner `frontend/` ist eine fertige statische Seite ohne Build-Schritt.
+**Frontend separat (z. B. Cloudflare Pages):** Der Ordner `frontend/` ist eine fertige statische Seite ohne Build-Schritt. Das Backend läuft dann unter einer eigenen Adresse, im Caddy-Beispiel steht `api.lastgoals24.com` statt `lastgoals24.com`.
 
 1. In `frontend/index.html` die Backend-Adresse eintragen: `<meta name="lg24-api-base" content="https://api.lastgoals24.com">`.
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
 3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
+4. Nur mit `ENABLE_ACCOUNTS=true`: Auf der Frontend-Domain (dem Host aus `PUBLIC_BASE_URL`) `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json` per Proxy an das Backend geben, nicht per Weiterleitung. Das statische Hosting allein antwortet dort mit 404, und die Anmeldung in der App geht nicht. Kann das Hosting das nicht, das Backend die ganze Seite ausliefern lassen.
 
 Die Versions-Query an JS und CSS (`?v=<hash>`, damit Browser nach einem Deploy keine alten und neuen Module mischen) ergänzt das Backend beim Ausliefern. Bei separatem Hosting fehlt sie; dort müssen JS und CSS mit `Cache-Control: no-cache` ausgeliefert werden.
 
@@ -260,4 +322,4 @@ Ohne diese Schritte (leeres `lg24-api-base`) liefert das Backend das Frontend se
 
 ## Noch nicht enthalten
 
-Werbung, das eigentliche Hosting, kostenpflichtiger API-Zugang und Benutzerkonten.
+Werbung, das eigentliche Hosting und kostenpflichtiger API-Zugang.

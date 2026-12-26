@@ -289,6 +289,9 @@ class MockProvider(MatchProvider):
         """Return all fixtures of the current rounds at the current simulated time."""
         return self.snapshot()
 
+    async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
+        return [match for match in self.snapshot() if match.id in match_ids]
+
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()
 

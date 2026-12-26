@@ -188,6 +188,12 @@ class Match(Frozen):
     away: Team
     score: Score = Score()
     halftime_score: Score | None = None
+    fulltime_score: Score | None = Field(default=None, exclude=True)
+    """Score after 90 minutes, if the provider has it. Differs from `score` after extra
+    time. Bets are settled with it; not sent to browsers."""
+    score_counts: bool = Field(default=True, exclude=True)
+    """False if the score after 90 minutes is unknown or was not played out (walkover,
+    awarded). Such a match settles no bets; not sent to browsers."""
     red_cards: Score = Score()
     goals: tuple[Goal, ...] = ()
     """Goal details in chronological order, if the provider has them."""

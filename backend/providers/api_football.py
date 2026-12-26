@@ -29,7 +29,7 @@ from __future__ import annotations
 import logging
 import time as time_module
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -75,6 +75,9 @@ STATUS_MAP: dict[str, MatchStatus] = {
     "AWD": MatchStatus.FINISHED,
     "WO": MatchStatus.FINISHED,
 }
+
+NOT_PLAYED_OUT = frozenset({"AWD", "WO"})
+BEYOND_90_MINUTES = frozenset({"ET", "BT", "P", "AET", "PEN"})
 
 MAX_IDS_PER_REQUEST = 20
 
@@ -152,6 +155,16 @@ class ApiFootballProvider(MatchProvider):
                 self._day_fixtures[match_id] = _with_events_of(known, loaded)
                 return self._day_fixtures[match_id]
         return None
+
+    async def fetch_day(self, day: date) -> list[Match]:
+        """One request; the caller caches (see `backend.accounts.fixtures`)."""
+        return await self._get_fixtures({"date": day.isoformat(), "timezone": self._timezone})
+
+    async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
+        """One request per 20 matches."""
+        return await self._get_by_ids(
+            [i for i in match_ids if i.startswith("af-") and i[3:].isdigit()]
+        )
 
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()
@@ -288,8 +301,14 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
     home_id = item["teams"]["home"]["id"]
     events = item.get("events") or []
     halftime = (item.get("score") or {}).get("halftime") or {}
+    fulltime = (item.get("score") or {}).get("fulltime") or {}
     goals = item.get("goals") or {}
     score = Score(home=goals.get("home") or 0, away=goals.get("away") or 0)
+    fulltime_score = (
+        Score(home=fulltime["home"], away=fulltime["away"])
+        if fulltime.get("home") is not None and fulltime.get("away") is not None
+        else None
+    )
     return Match(
         id=f"af-{fixture['id']}",
         league=league.key,
@@ -305,9 +324,24 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
             if halftime.get("home") is not None
             else None
         ),
+        fulltime_score=fulltime_score,
+        score_counts=_score_counts(status_info.get("short"), status, goals, fulltime_score),
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id, score),
         timeline=map_timeline(events, home_id, score),
+    )
+
+
+def _score_counts(
+    short: str | None, status: MatchStatus, goals: dict[str, Any], fulltime_score: Score | None
+) -> bool:
+    """See `Match.score_counts`."""
+    if short in NOT_PLAYED_OUT:
+        return False
+    if short in BEYOND_90_MINUTES:
+        return fulltime_score is not None
+    return status is not MatchStatus.FINISHED or (
+        goals.get("home") is not None and goals.get("away") is not None
     )
 
 
