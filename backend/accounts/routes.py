@@ -15,9 +15,10 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -34,6 +35,7 @@ from backend.accounts.page_text import without_customer_data
 from backend.accounts.slips import (
     MAX_TICKET,
     MAX_TIPS,
+    DraftChanged,
     FixtureView,
     SlipBook,
     SlipInput,
@@ -423,10 +425,26 @@ class Accounts:
             return book.list(user["id"])
 
         @router.post("/slips", status_code=201)
-        async def add_slip(slip: SlipInput, user: User) -> SlipView:
-            if book.is_full(user["id"]):
-                raise HTTPException(409, "Dein Konto ist voll. Lösche bitte alte Scheine.")
-            return await book.add(user["id"], slip)
+        async def add_slip(
+            slip: SlipInput,
+            user: User,
+            idempotency_key: Annotated[UUID | None, Header()] = None,
+        ) -> SlipView:
+            """Store a slip. The same draft sent again with its key within 24 hours, because
+            the answer got lost, gets the stored slip instead of a second one.
+            """
+            try:
+                if idempotency_key and (known := book.saved(user["id"], slip, idempotency_key)):
+                    return known
+                if book.is_full(user["id"]):
+                    raise HTTPException(409, "Dein Konto ist voll. Lösche bitte alte Scheine.")
+                return await book.add(user["id"], slip, idempotency_key)
+            except DraftChanged as error:
+                raise HTTPException(
+                    409,
+                    "Dieser Schein ist schon gespeichert, ohne deine letzten Änderungen. Du "
+                    "findest ihn unter „Meine Scheine“.",
+                ) from error
 
         @router.patch("/slips/{slip_id}")
         async def change_slip(slip_id: int, labels: SlipLabels, user: User) -> SlipView:

@@ -7,11 +7,13 @@ the HTTP API and the assistant's tools go through it.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -191,6 +193,10 @@ class MonthSummary(BaseModel):
 SlipFilter = Literal["open", "won", "lost", "void", "all"]
 
 
+class DraftChanged(Exception):
+    """The key belongs to a stored slip, but the draft sent with it is a different one."""
+
+
 class SlipBook:
     """Reads and writes the slips of one user at a time."""
 
@@ -206,8 +212,27 @@ class SlipBook:
         self._zone = ZoneInfo(timezone)
         self._clock = clock
 
-    async def add(self, user_id: int, slip: SlipInput) -> SlipView:
-        """File a slip; tips without a chosen fixture are assigned if one clearly fits."""
+    def saved(self, user_id: int, slip: SlipInput, key: UUID) -> SlipView | None:
+        """The slip that was already filed with this key, None if there is none.
+
+        Raises:
+            DraftChanged: if the key was used for a slip with other contents.
+        """
+        row = self._database.slip_key(user_id, str(key), self._clock())
+        if row is None:
+            return None
+        if row["digest"] != _digest(slip):
+            raise DraftChanged
+        return self.get(user_id, row["slip_id"])
+
+    async def add(self, user_id: int, slip: SlipInput, key: UUID | None = None) -> SlipView:
+        """File a slip; tips without a chosen fixture are assigned if one clearly fits.
+
+        With a key, a slip that was already filed with it is returned instead of a second one.
+
+        Raises:
+            DraftChanged: if the key was used for a slip with other contents.
+        """
         matches: list[Match | None] = []
         for tip in slip.tips:
             match = None
@@ -228,7 +253,18 @@ class SlipBook:
             for tip, match in zip(slip.tips, matches, strict=True)
         ]
         row = slip.model_dump(exclude={"tips"}) | {"name": slip.name or _default_name(tips)}
-        slip_id = self._database.add_slip(user_id, row, tips, self._clock())
+        # The same draft may have been filed while this one waited for its matches. Nothing
+        # is awaited from here to the insert, so no other request gets in between.
+        if key and (known := self.saved(user_id, slip, key)):
+            return known
+        slip_id = self._database.add_slip(
+            user_id,
+            row,
+            tips,
+            self._clock(),
+            key=str(key) if key else None,
+            digest=_digest(slip),
+        )
         await self._fixtures.follow([match for match in matches if match])
         view = self.get(user_id, slip_id)
         assert view is not None  # just added
@@ -317,6 +353,10 @@ class SlipBook:
 
     def _day(self, moment: datetime) -> date:
         return moment.astimezone(self._zone).date()
+
+
+def _digest(slip: SlipInput) -> str:
+    return hashlib.sha256(slip.model_dump_json().encode()).hexdigest()
 
 
 def bet_label(bet: Bet, text: str = "") -> str:

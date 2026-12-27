@@ -186,7 +186,16 @@ class AccountModel extends ChangeNotifier {
 
   Future<Slip> add(DraftSlip draft) async {
     final session = api.session;
-    final slip = await request((api) => api.addSlip(draft));
+    final Slip slip;
+    try {
+      slip = await request((api) => api.addSlip(draft));
+    } on ApiException catch (error) {
+      // It may be stored although the answer got lost (0), or was before (409): show it.
+      if (error.status == 0 || error.status == 409) {
+        refresh().ignore();
+      }
+      rethrow;
+    }
     if (session == api.session) _change([slip, ..._without(slip.id)]);
     return slip;
   }

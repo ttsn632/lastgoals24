@@ -157,6 +157,29 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    for (final keyboard in [0.0, 300.0]) {
+      testWidgets('leaves the button to save free (keyboard: $keyboard)', (tester) async {
+        final draft = DraftSlip(
+          stakeCents: 1000,
+          payoutCents: 5090,
+          tips: [DraftTip(home: 'Heim', away: 'Gast')],
+        );
+        await start(tester, onTop: DraftScreen(draft: draft));
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 2);
+        await tester.pump();
+        final save = find.widgetWithText(FilledButton, 'Schein speichern');
+        expect(news.hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(find.byType(SnackBar)).bottom,
+          lessThanOrEqualTo(tester.getRect(save).top),
+        );
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.byType(DraftScreen), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('leads to the slips from every screen', (tester) async {
       await start(tester, onTop: const SettingsScreen());
       await tester.tap(find.text('Ansehen').hitTestable());
@@ -749,6 +772,27 @@ void main() {
         expect(sent(), 2);
       });
     }
+
+    testWidgets('sends the same key again after a lost answer', (tester) async {
+      final server = FakeServer();
+      server.answers['POST /api/app/slips'] = (_) =>
+          throw http.ClientException('Connection closed while receiving data');
+      final account = await loadedAccount(tester, server);
+      Iterable<String?> keys() => server.requests
+          .where((r) => r.method == 'POST' && r.url.path == '/api/app/slips')
+          .map((r) => r.headers['Idempotency-Key']);
+      await pumpApp(tester, account, DraftScreen(draft: complete()));
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Keine Verbindung zum Server'), findsOneWidget);
+      server.answers.remove('POST /api/app/slips');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(keys(), hasLength(2));
+      expect(keys().toSet().single, matches(RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-')));
+      expect(find.byType(DraftScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('sends the slip once for two taps in one frame', (tester) async {
       final server = FakeServer();

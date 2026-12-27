@@ -125,7 +125,12 @@ class Api {
   }
 
   Future<Slip> addSlip(DraftSlip slip) async {
-    final answer = await _send('POST', '/api/app/slips', json: slip.toJson());
+    final answer = await _send(
+      'POST',
+      '/api/app/slips',
+      json: slip.toJson(),
+      headers: {'Idempotency-Key': slip.key},
+    );
     return _parse(() => Slip.fromJson(answer as Json));
   }
 
@@ -230,6 +235,7 @@ class Api {
     Json? json,
     Uint8List? bytes,
     Map<String, String>? query,
+    Map<String, String> headers = const {},
     Duration timeout = _timeout,
   }) async {
     final request =
@@ -237,7 +243,8 @@ class Api {
           ..followRedirects =
               false // never carry the session elsewhere
           ..headers['Accept'] = 'application/json'
-          ..headers['User-Agent'] = 'Lastgoals24-App';
+          ..headers['User-Agent'] = 'Lastgoals24-App'
+          ..headers.addAll(headers);
     if (_session != null) request.headers['Authorization'] = 'Bearer $_session';
     if (json != null) {
       request.headers['Content-Type'] = 'application/json';

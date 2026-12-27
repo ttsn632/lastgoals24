@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 
+from backend.accounts import slips
 from backend.accounts.bookmakers import canonical_bookmaker
 from backend.accounts.fixtures import REQUESTS_PER_HOUR
 from backend.models import Match, MatchStatus, Score, Team
@@ -494,3 +500,128 @@ async def test_only_the_owner_changes_a_slip(site: Site) -> None:
 )
 def test_bookmakers_have_one_spelling(printed: str, name: str) -> None:
     assert canonical_bookmaker(printed) == name
+
+
+def key(value: UUID) -> dict[str, str]:
+    return {"Idempotency-Key": str(value)}
+
+
+async def test_saving_again_after_a_lost_answer_keeps_one_slip(site: Site) -> None:
+    await site.poll(game("m1", "Arsenal", "Chelsea"))
+    async with site.user() as http:
+        body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+        first = await http.post("/api/app/slips", json=body, headers=draft)
+        again = await http.post("/api/app/slips", json=body, headers=draft)
+        assert (first.status_code, again.status_code) == (201, 201)
+        assert again.json() == first.json()
+        assert len((await http.get("/api/app/slips")).json()) == 1
+
+        # The same bet again on purpose is another draft, and older apps send no key.
+        await http.post("/api/app/slips", json=body, headers=key(uuid4()))
+        await http.post("/api/app/slips", json=body)
+        await http.post("/api/app/slips", json=body)
+        assert len((await http.get("/api/app/slips")).json()) == 4
+
+
+async def test_saving_again_while_the_first_try_still_runs(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The app gives up after 20 seconds, the server may still be looking for the match."""
+    both_wait = asyncio.Barrier(2)
+
+    async def slow(*_: Any) -> None:
+        await both_wait.wait()
+
+    monkeypatch.setattr(site.accounts.fixtures, "assign", slow)
+    async with site.user() as http:
+        body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+        async with asyncio.timeout(5):
+            first, again = await asyncio.gather(
+                *(http.post("/api/app/slips", json=body, headers=draft) for _ in range(2))
+            )
+        assert first.json()["id"] == again.json()["id"]
+        assert len((await http.get("/api/app/slips")).json()) == 1
+
+
+async def test_a_changed_draft_is_not_taken_for_the_stored_slip(site: Site) -> None:
+    async with site.user() as http:
+        body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+        await http.post("/api/app/slips", json=body, headers=draft)
+        changed = await http.post(
+            "/api/app/slips", json=body | {"stake_cents": 2000}, headers=draft
+        )
+        assert changed.status_code == 409
+        assert "schon gespeichert" in changed.json()["detail"]
+        [view] = (await http.get("/api/app/slips")).json()
+        assert view["stake_cents"] == 1000
+
+
+async def test_a_key_counts_for_one_user_and_one_day(site: Site) -> None:
+    body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+    async with site.user() as http, site.user("b@example.com") as other:
+        mine = (await http.post("/api/app/slips", json=body, headers=draft)).json()
+        theirs = (await other.post("/api/app/slips", json=body, headers=draft)).json()
+        assert mine["id"] != theirs["id"]
+
+        site.clock.advance(hours=23, minutes=59)
+        again = (await http.post("/api/app/slips", json=body, headers=draft)).json()
+        assert again["id"] == mine["id"]
+        site.clock.advance(minutes=1)
+        later = (await http.post("/api/app/slips", json=body, headers=draft)).json()
+        assert later["id"] != mine["id"]
+
+
+async def test_a_deleted_slip_can_be_saved_again(site: Site) -> None:
+    async with site.user() as http:
+        body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+        view = (await http.post("/api/app/slips", json=body, headers=draft)).json()
+        await http.delete(f"/api/app/slips/{view['id']}")
+        again = await http.post("/api/app/slips", json=body, headers=draft)
+        assert again.status_code == 201
+        [kept] = (await http.get("/api/app/slips")).json()
+        assert kept["id"] == again.json()["id"]
+
+
+async def test_the_last_slip_that_fits_can_be_asked_for_again(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(slips, "MAX_SLIPS", 1)
+    async with site.user() as http:
+        body, draft = slip(tip("Arsenal", "Chelsea")), key(uuid4())
+        first = await http.post("/api/app/slips", json=body, headers=draft)
+        again = await http.post("/api/app/slips", json=body, headers=draft)
+        assert again.json() == first.json()
+        full = await http.post("/api/app/slips", json=body, headers=key(uuid4()))
+        assert full.status_code == 409
+        assert "voll" in full.json()["detail"]
+
+
+async def test_a_key_has_to_be_a_uuid(site: Site) -> None:
+    async with site.user() as http:
+        body = slip(tip("Arsenal", "Chelsea"))
+        bad = await http.post("/api/app/slips", json=body, headers={"Idempotency-Key": "x"})
+        assert bad.status_code == 422
+        assert (await http.get("/api/app/slips")).json() == []
+
+
+async def test_a_database_from_before_the_keys_is_upgraded(
+    make_site: Callable[..., Site], tmp_path: Path
+) -> None:
+    body = slip(tip("Arsenal", "Chelsea"))
+    async with make_site().user() as http:
+        await http.post("/api/app/slips", json=body)
+        session = http.headers["Authorization"]
+    old = sqlite3.connect(tmp_path / "app.sqlite")
+    old.executescript("DROP TABLE slip_keys; PRAGMA user_version = 3;")
+    old.close()
+
+    for _ in range(2):  # the upgrade, then a start with nothing to do
+        async with make_site().visitor() as http:
+            http.headers["Authorization"] = session
+            assert len((await http.get("/api/app/slips")).json()) == 1
+    async with make_site().visitor() as http:
+        http.headers["Authorization"] = session
+        draft = key(uuid4())
+        for _ in range(2):
+            await http.post("/api/app/slips", json=body, headers=draft)
+        assert len((await http.get("/api/app/slips")).json()) == 2
