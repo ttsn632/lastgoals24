@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineEvent, TimelineKind
 from backend.pages.countries import COUNTRIES_DE
-from backend.pages.lifecycle import GOAL_KINDS, MATCH_LASTS, goals_match_score
+from backend.pages.lifecycle import GOAL_KINDS, MATCH_LASTS, goals_match_score, was_abandoned
 from backend.pages.slugs import short_names
 
 SITE_NAME = "Lastgoals24"
@@ -102,13 +102,6 @@ def shootout_score(match: Match) -> Score | None:
         return None
     home = sum(kick.side is Side.HOME for kick in kicks)
     return Score(home=home, away=len(kicks) - home)
-
-
-def was_abandoned(match: Match) -> bool:
-    """The provider reports abandoned matches as cancelled; these have been running."""
-    return match.status is MatchStatus.CANCELLED and (
-        bool(match.timeline) or match.score != Score() or match.halftime_score is not None
-    )
 
 
 def has_score(match: Match) -> bool:

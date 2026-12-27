@@ -196,7 +196,8 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 | beendet | bleibt dauerhaft online | ja |
 | verschoben | „Verschoben“. Steht der neue Termin fest, leitet die alte Adresse per 301 auf die neue | wie vor Anpfiff |
 | Termin offen (Status `TBD`) | „Termin noch offen“, ohne den Platzhalter der API. Die Adresse bleibt, bis ein echter Termin feststeht | wie vor Anpfiff |
-| abgesagt, abgebrochen oder ganz ohne Daten | Status | nein (`noindex`) |
+| abgebrochen, mit Daten | „Abgebrochen“ mit Spielstand, Torschützen und Verlauf, ohne Spielbericht | ja |
+| vor Anpfiff abgesagt oder ganz ohne Daten | Status | nein (`noindex`) |
 
 - **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
 - **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank, die Übersicht höchstens alle 10 Minuten neu. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.

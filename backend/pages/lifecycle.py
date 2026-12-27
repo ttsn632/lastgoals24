@@ -1,8 +1,8 @@
 """Rules over the life of a match page. Pure functions, the time is a parameter.
 
 Search engines may list a page from kickoff on, whatever the league. Before kickoff only
-the top leagues are listed. Cancelled matches and matches without any data never are; their
-pages exist, but say `noindex`.
+the top leagues are listed. Abandoned matches stay listed. Matches called off before kickoff
+and matches without any data never are; their pages exist, but say `noindex`.
 """
 
 from __future__ import annotations
@@ -26,10 +26,17 @@ POSTPONED_GIVE_UP = timedelta(days=300)
 GOAL_KINDS = frozenset({TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL})
 
 
+def was_abandoned(match: Match) -> bool:
+    """The provider reports abandoned matches as cancelled; these have been running."""
+    return match.status is MatchStatus.CANCELLED and (
+        bool(match.timeline) or match.score != Score() or match.halftime_score is not None
+    )
+
+
 def is_indexable(match: Match, league: League, now: datetime) -> bool:
     """May search engines list the page?"""
     if match.status is MatchStatus.CANCELLED:
-        return False
+        return was_abandoned(match)
     if match.phase is Phase.FINISHED:
         return match.score_known or bool(match.timeline)
     if match.status is MatchStatus.POSTPONED or not match.kickoff_known:

@@ -139,7 +139,8 @@ async def test_events_survive_data_without_events(site: Site) -> None:
         (finished(timeline=()), True),  # a result is data
         (finished(timeline=(), score=Score(), score_known=False), False),
         (fixture(status=MatchStatus.CANCELLED), False),
-        (finished(status=MatchStatus.CANCELLED), False),
+        (finished(status=MatchStatus.CANCELLED), True),  # abandoned
+        (finished(status=MatchStatus.CANCELLED, league=LOWER.key), True),
     ],
 )
 async def test_what_search_engines_may_list(site: Site, match: Match, listed: bool) -> None:
@@ -255,6 +256,28 @@ async def test_new_kickoff_time_on_the_same_day_is_not_postponed(site: Site) -> 
     await site.show(fixture(kickoff=START + timedelta(hours=3)))
     html = await site.html(PATH)
     assert "18:00 Uhr" in html and "Verschoben" not in html
+
+
+@pytest.mark.parametrize("league", ["bl1", LOWER.key])
+async def test_abandoned_match_stays_listed_but_one_called_off_does_not(
+    site: Site, league: str
+) -> None:
+    running = {"league": league, "score": Score(home=1), "timeline": (goal(12),)}
+    called_off = fixture(id="af-2", home=Team(name="SC Freiburg"), league=league)
+    await site.show(fixture(status=MatchStatus.SECOND_HALF, minute=70, **running), called_off)
+    assert PATH in await sitemap_paths(site)
+
+    cancelled = called_off.model_copy(update={"status": MatchStatus.CANCELLED})
+    await site.show(fixture(status=MatchStatus.CANCELLED, **running), cancelled)
+    site.clock.now += timedelta(days=2)
+    await site.pages.sync_once()
+    html = await site.html(PATH)
+    assert "Abgebrochen" in html and "<b>1:0</b>" in html
+    assert robots(html) == "index, follow"
+    html = await site.html("/spiel/freiburg-leipzig-2026-12-26")
+    assert "Abgesagt" in html
+    assert robots(html) == "noindex, follow"
+    assert await sitemap_paths(site) == {PATH}
 
 
 async def test_cancelled_and_abandoned(site: Site) -> None:
