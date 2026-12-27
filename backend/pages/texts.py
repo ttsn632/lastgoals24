@@ -17,7 +17,8 @@ from backend.pages.lifecycle import (
     GOAL_KINDS,
     MATCH_LASTS,
     goals_match_score,
-    has_kicked_off,
+    has_score,
+    is_planned_again,
     was_abandoned,
 )
 from backend.pages.slugs import short_names
@@ -109,24 +110,23 @@ def shootout_score(match: Match) -> Score | None:
     return Score(home=home, away=len(kicks) - home)
 
 
-def has_score(match: Match) -> bool:
-    """Is there a score to show?"""
-    if match.status is MatchStatus.CANCELLED:
-        return was_abandoned(match) and match.score_known
-    return match.phase is Phase.LIVE or (match.phase is Phase.FINISHED and match.score_known)
-
-
 def status_text(match: Match, now: datetime, *, current: bool) -> str:
     """The line below the score.
 
     Args:
         current: `match` is in the live data. Otherwise it is only what was known last.
     """
+    if is_planned_again(match):
+        return "Unterbrochen – Fortsetzung geplant"
     if match.status is MatchStatus.POSTPONED:
         return "Verschoben"
     if match.status is MatchStatus.CANCELLED:
+        if match.score_outdated:
+            return "Abgebrochen, letzter bekannter Stand"
         return "Abgebrochen" if was_abandoned(match) else "Abgesagt"
     if match.phase is Phase.FINISHED:
+        if match.score_outdated:
+            return "Beendet, Ergebnis nicht bekannt, letzter bekannter Stand"
         if not match.score_known:
             return "Beendet, Ergebnis nicht bekannt"
         if (shootout := shootout_score(match)) is not None:
@@ -134,9 +134,7 @@ def status_text(match: Match, now: datetime, *, current: bool) -> str:
         if match.fulltime_score is not None and match.fulltime_score != match.score:
             return "Beendet nach Verlängerung"
         return "Beendet"
-    if match.status is MatchStatus.INTERRUPTED or (
-        match.phase is Phase.UPCOMING and has_kicked_off(match)
-    ):
+    if match.status is MatchStatus.INTERRUPTED:
         return "Unterbrochen"
     if not match.kickoff_known:
         return "Termin noch offen"
@@ -156,12 +154,14 @@ def page_title(match: Match, zone: ZoneInfo) -> str:
     """E.g. "Dortmund – Leipzig 2:1 (26.12.2026) · Live-Ticker & Ergebnis · Lastgoals24"."""
     teams = " – ".join(short_names(match.home.name, match.away.name))
     date = f" ({short_date(match.kickoff, zone)})" if match.kickoff_known else ""
+    if is_planned_again(match):
+        return f"{teams} unterbrochen{date} · {SITE_NAME}"
     if match.status is MatchStatus.POSTPONED:
         return f"{teams} verschoben{date} · {SITE_NAME}"
     if match.status is MatchStatus.CANCELLED:
         word = "abgebrochen" if was_abandoned(match) else "abgesagt"
         return f"{teams} {word}{date} · {SITE_NAME}"
-    result = f" {score_text(match.score)}" if has_score(match) else ""
+    result = f" {score_text(match.score)}" if has_score(match) and not match.score_outdated else ""
     return f"{teams}{result}{date} · Live-Ticker & Ergebnis · {SITE_NAME}"
 
 
@@ -172,6 +172,10 @@ def page_description(match: Match, league: League, zone: ZoneInfo, *, current: b
         current: See `status_text`.
     """
     teams = f"{match.home.name} gegen {match.away.name}"
+    if is_planned_again(match):
+        at = f" beim Stand von {score_text(match.score)}" if has_score(match) else ""
+        text = f"{teams} ({league.name}) wurde{at} unterbrochen."
+        return f"{text} Die Fortsetzung ist geplant."
     if match.status is MatchStatus.POSTPONED:
         text = f"{teams} ({league.name}) ist verschoben."
         return f"{text} Hier steht der neue Termin, sobald er fest ist."
@@ -189,12 +193,13 @@ def page_description(match: Match, league: League, zone: ZoneInfo, *, current: b
         )
     if not has_score(match):
         return f"{teams}, {league.name} am {short_date(match.kickoff, zone)}."
-    if match.phase is Phase.FINISHED:
+    if match.phase is Phase.FINISHED and not match.score_outdated:
         state = " endet"
     elif match.status is MatchStatus.INTERRUPTED:
         state = ", unterbrochen beim Stand von"
     else:
-        state = " steht es live" if current else ", letzter bekannter Stand"
+        live = current and match.phase is Phase.LIVE
+        state = " steht es live" if live else ", letzter bekannter Stand"
     text = f"{teams}{state} {score_text(match.score)}"
     if match.halftime_score is not None:
         text += f" (Halbzeit {score_text(match.halftime_score)})"

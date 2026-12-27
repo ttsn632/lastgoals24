@@ -18,6 +18,7 @@ from backend.config import Settings
 from backend.models import Match, MatchStatus, Phase, Side, Team, TimelineEvent, TimelineKind
 from backend.pages import texts
 from backend.pages.archive import ArchivedMatch, PageLink
+from backend.pages.lifecycle import has_score, is_planned_again
 from backend.providers.api_football import is_allowed_logo_url
 from backend.security import content_security_policy
 from backend.static_files import add_version, asset_version
@@ -130,23 +131,25 @@ class Renderer:
             home=self._team(match.home),
             away=self._team(match.away),
             red_cards=match.red_cards,
-            score=texts.score_text(match.score) if texts.has_score(match) else "–:–",
+            score=texts.score_text(match.score) if has_score(match) else "–:–",
             status=texts.status_text(match, now, current=current),
             halftime=texts.score_text(match.halftime_score)
-            if match.halftime_score and texts.has_score(match)
+            if match.halftime_score and has_score(match)
             else "",
             kickoff=texts.long_date(match.kickoff, self._zone),
             kickoff_iso=match.kickoff.astimezone(self._zone).isoformat(),
             kickoff_known=match.kickoff_known,
-            postponed=match.status is MatchStatus.POSTPONED,
+            postponed=match.status is MatchStatus.POSTPONED and not is_planned_again(match),
             cancelled=match.status is MatchStatus.CANCELLED,
-            upcoming=match.phase is Phase.UPCOMING,
+            upcoming=match.phase is Phase.UPCOMING and not is_planned_again(match),
             moved=moved,
             venue=", ".join(filter(None, (match.venue.name, match.venue.city)))
             if match.venue
             else "",
             goals=texts.goal_texts(match),
-            report=entry.report if match.status is MatchStatus.FINISHED else None,
+            report=entry.report
+            if match.status is MatchStatus.FINISHED and not match.score_outdated
+            else None,
             timeline=_timeline_rows(match),
             timeline_empty="Noch keine Ereignisse."
             if match.phase is Phase.LIVE and not match.events_missing

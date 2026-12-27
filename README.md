@@ -192,12 +192,13 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 | --- | --- | --- |
 | Top-Liga, nächste 7 Tage | Vorschau mit Anstoß | ja |
 | andere Liga vor Anpfiff | Vorschau, sobald das Spiel in der Tagesliste steht | nein |
-| ab Anpfiff, alle Ligen | Spielstand, Torschützen, Verlauf | ja, dauerhaft, auch wenn nie ein Ergebnis kommt |
-| beendet | bleibt dauerhaft online | ja |
+| ab Anpfiff, alle Ligen | Spielstand, Torschützen, Verlauf | ja, dauerhaft, sobald ein Spielstand (auch 0:0) oder ein Ereignis bekannt ist |
+| beendet | bleibt dauerhaft online. Fehlt das Ergebnis, steht dort der letzte bekannte Stand, ohne Spielbericht | ja, mit Spielstand oder Ereignis |
 | verschoben | „Verschoben“. Steht der neue Termin fest, leitet die alte Adresse per 301 auf die neue | nein, bis der neue Termin feststeht, dann wie vor Anpfiff |
 | Termin offen (Status `TBD`) | „Termin noch offen“, ohne den Platzhalter der API. Die Adresse bleibt, bis ein echter Termin feststeht | wie vor Anpfiff, nach einer Verschiebung nein |
-| nach Anpfiff unterbrochen oder abgebrochen | „Unterbrochen“ oder „Abgebrochen“ mit Spielstand, Torschützen und Verlauf, ohne Spielbericht | ja, auch ohne Tore |
-| vor Anpfiff abgesagt oder einen Tag nach dem Termin noch ganz ohne Daten | Status | nein (`noindex`) |
+| nach Anpfiff unterbrochen oder abgebrochen | „Unterbrochen“ oder „Abgebrochen“ mit Spielstand, Torschützen und Verlauf, ohne Spielbericht | ja, mit Spielstand (auch 0:0) oder Ereignis |
+| unterbrochen und neu angesetzt | „Unterbrochen – Fortsetzung geplant“ mit dem letzten bekannten Stand, bis das Spiel weitergeht | ja, mit Spielstand oder Ereignis |
+| vor Anpfiff abgesagt, beendet ohne Spielstand und Ereignisse oder einen Tag nach dem Termin noch ohne Daten | Status | nein (`noindex`) |
 
 - **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
 - **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank, die Übersicht höchstens alle 10 Minuten neu. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.

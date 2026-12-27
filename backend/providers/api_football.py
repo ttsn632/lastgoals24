@@ -317,8 +317,7 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         fulltime_score=fulltime_score,
         score_counts=_score_counts(status_info.get("short"), status, goals, fulltime_score),
         awarded=status_info.get("short") in NOT_PLAYED_OUT,
-        score_known=(status is not MatchStatus.FINISHED and status_info.get("short") != "ABD")
-        or (goals.get("home") is not None and goals.get("away") is not None),
+        score_known=goals.get("home") is not None and goals.get("away") is not None,
         kickoff_known=status_info.get("short") != "TBD",
         kicked_off=bool(status_info.get("elapsed")) or status_info.get("short") == "ABD",
         venue=_venue(fixture.get("venue")),

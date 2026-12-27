@@ -1,8 +1,9 @@
 """Rules over the life of a match page. Pure functions, the time is a parameter.
 
 Search engines may list a page from kickoff on, whatever the league and whatever happens to
-the match then. Before kickoff only the top leagues are listed. Matches called off or postponed
-before kickoff and matches without any data are not; their pages exist, but say `noindex`.
+the match then, if there is a score or an event to show. Before kickoff only the top leagues are
+listed. Matches called off or postponed before kickoff and matches without any data are not;
+their pages exist, but say `noindex`.
 """
 
 from __future__ import annotations
@@ -42,16 +43,56 @@ def was_abandoned(match: Match) -> bool:
     return match.status is MatchStatus.CANCELLED and has_kicked_off(match)
 
 
+def is_planned_again(match: Match) -> bool:
+    """Was the match interrupted and is to be continued or replayed?"""
+    return match.phase is Phase.UPCOMING and has_kicked_off(match)
+
+
+def has_score(match: Match) -> bool:
+    """Is there a score to show?"""
+    return match.score_known and (match.status is MatchStatus.FINISHED or has_kicked_off(match))
+
+
+def has_data(match: Match) -> bool:
+    """Is there anything to show about the course of the match?"""
+    return has_score(match) or bool(match.timeline)
+
+
+def with_last_known(match: Match, known: Match) -> Match:
+    """`match`, but what is missing in it does not replace what was known before."""
+    replayed = (
+        is_planned_again(known)
+        and match.phase is not Phase.UPCOMING
+        and match.score_known
+        and (match.score.home < known.score.home or match.score.away < known.score.away)
+    )
+    if known.timeline and not match.timeline and not replayed:
+        match = match.with_events_of(known)
+    planned_without_goals = match.phase is Phase.UPCOMING and match.score == Score()
+    if has_score(known) and (not match.score_known or planned_without_goals):
+        still_final = known.status is match.status is MatchStatus.FINISHED
+        match = match.model_copy(
+            update={
+                "score": known.score,
+                "score_known": True,
+                "score_outdated": known.score_outdated or not still_final,
+                "halftime_score": match.halftime_score or known.halftime_score,
+                "fulltime_score": match.fulltime_score or known.fulltime_score,
+            }
+        )
+    return match.model_copy(update={"kicked_off": match.kicked_off or has_kicked_off(known)})
+
+
 def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) -> bool:
     """May search engines list the page?
 
     Args:
         moved: The match lost the date it was planned for, or got a new one.
     """
-    if has_kicked_off(match):
+    if has_data(match):
         return True
-    if match.phase is Phase.FINISHED:
-        return match.status is MatchStatus.FINISHED and match.score_known
+    if has_kicked_off(match) or match.phase is Phase.FINISHED:
+        return False
     if match.status is MatchStatus.POSTPONED or (moved and not match.kickoff_known):
         return False
     return league.top and now - match.kickoff <= STALE_AFTER
@@ -92,5 +133,8 @@ def goals_match_score(match: Match) -> bool:
 def wants_report(match: Match) -> bool:
     """Is there enough to write about? Without the events of the goals there is not."""
     return (
-        match.status is MatchStatus.FINISHED and match.score != Score() and goals_match_score(match)
+        match.status is MatchStatus.FINISHED
+        and not match.score_outdated
+        and match.score != Score()
+        and goals_match_score(match)
     )

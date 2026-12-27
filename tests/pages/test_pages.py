@@ -361,6 +361,89 @@ async def test_goalless_abandoned_match_is_not_called_off(site: Site) -> None:
     assert await sitemap_paths(site) == {PATH}
 
 
+EMPTY = {"score": Score(), "halftime_score": None, "score_known": False, "timeline": ()}
+
+
+async def test_final_minute_alone_is_no_data(site: Site) -> None:
+    await site.show(finished(kicked_off=True, league=LOWER.key, **EMPTY))
+    html = await site.html(PATH)
+    assert "Ergebnis nicht bekannt" in html
+    assert robots(html) == "noindex, follow"
+    assert await sitemap_paths(site) == set()
+
+
+SUSPENDED = {"score": Score(home=1), "timeline": (goal(12, player="E. Erster"),)}
+
+
+@pytest.mark.parametrize("sent_score", [{"score_known": False}, {}])
+async def test_planned_again_keeps_the_last_known_state_until_it_goes_on(
+    site: Site, sent_score: dict[str, bool]
+) -> None:
+    await site.show(fixture(status=MatchStatus.INTERRUPTED, league=LOWER.key, **SUSPENDED))
+    for status in (MatchStatus.POSTPONED, MatchStatus.SCHEDULED):
+        await site.show(fixture(status=status, league=LOWER.key, **sent_score))
+        site.clock.now += timedelta(days=2)
+        await site.pages.sync_once()
+        html = await site.html(PATH)
+        assert "Unterbrochen – Fortsetzung geplant" in html and "Verschoben" not in html
+        assert "wurde beim Stand von 1:0 unterbrochen" in html
+        assert html.count("<b>1:0</b>") == 2  # the score and the goal
+        assert html.count("E. Erster") == 2  # scorers and timeline
+        assert robots(html) == "index, follow"
+        assert await sitemap_paths(site) == {PATH}
+
+    goals = (*SUSPENDED["timeline"], goal(80, Side.AWAY, "Z. Zweiter"))
+    running = {"score": Score(home=1, away=1), "timeline": goals, "league": LOWER.key}
+    await site.show(fixture(status=MatchStatus.SECOND_HALF, minute=81, **running))
+    html = await site.html(PATH)
+    assert "Live, 81" in html and "Z. Zweiter" in html and "Fortsetzung" not in html
+
+
+async def test_replay_starts_from_nil_nil(site: Site) -> None:
+    await site.show(fixture(status=MatchStatus.INTERRUPTED, **SUSPENDED))
+    await site.show(fixture(score_known=False))
+    await site.show(fixture(status=MatchStatus.FIRST_HALF, minute=3))
+    html = await site.html(PATH)
+    assert "<b>0:0</b>" in html and "E. Erster" not in html
+
+
+@pytest.mark.parametrize(
+    ("status", "label"),
+    [
+        (MatchStatus.CANCELLED, "Abgebrochen, letzter bekannter Stand"),
+        (MatchStatus.FINISHED, "Beendet, Ergebnis nicht bekannt, letzter bekannter Stand"),
+    ],
+)
+async def test_last_known_score_is_not_called_the_result(
+    site: Site, status: MatchStatus, label: str
+) -> None:
+    await site.show(fixture(status=MatchStatus.INTERRUPTED, **SUSPENDED))
+    await site.show(fixture(status=status, **EMPTY))
+    html = await site.html(PATH)
+    assert label in html and "<b>1:0</b>" in html and "E. Erster" in html
+    assert "<b>0:0</b>" not in html and "endet 1:0" not in html and "1:0" not in title(html)
+    assert robots(html) == "index, follow"
+    assert site.pages.archive.next_report(site.clock.now + timedelta(days=1)) is None
+
+    await site.show(finished())
+    html = await site.html(PATH)
+    assert "endet 2:1" in html and "letzter bekannter Stand" not in html
+
+
+async def test_live_score_survives_a_poll_without_goals(site: Site) -> None:
+    await site.show(fixture(status=MatchStatus.SECOND_HALF, minute=60, **SUSPENDED))
+    await site.show(fixture(status=MatchStatus.SECOND_HALF, minute=61, score_known=False))
+    html = await site.html(PATH)
+    assert "Live, 61" in html and "<b>1:0</b>" in html and "E. Erster" in html
+
+
+async def test_known_result_survives_an_answer_without_one(site: Site) -> None:
+    await site.show(finished())
+    await site.show(finished(**EMPTY))
+    html = await site.html(PATH)
+    assert "endet 2:1" in html and "letzter bekannter Stand" not in html
+
+
 async def test_started_match_stays_listed_when_it_is_planned_again(site: Site) -> None:
     await site.show(fixture(status=MatchStatus.INTERRUPTED, league=LOWER.key))
     for status in (MatchStatus.POSTPONED, MatchStatus.SCHEDULED):

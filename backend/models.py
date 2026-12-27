@@ -205,7 +205,9 @@ class Match(Frozen):
     """True for a walkover or an awarded result: its score was decided, not played out.
     Not sent to browsers."""
     score_known: bool = Field(default=True, exclude=True)
-    """False if the match is over but the provider has no result; `score` is 0:0 then.
+    """False if the provider has no score; `score` is 0:0 then. Not sent to browsers."""
+    score_outdated: bool = Field(default=False, exclude=True)
+    """Set by the archive: `score` is the last one known, the provider has none any more.
     Not sent to browsers."""
     kickoff_known: bool = Field(default=True, exclude=True)
     """False while the date is open; `kickoff` is only a placeholder then. Not sent to

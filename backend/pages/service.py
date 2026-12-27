@@ -131,8 +131,8 @@ class MatchPages:
             return Moved(entry.slug)
         live = self._store.matches.get(entry.match.id)
         if live is not None and live.phase is Phase.LIVE:
-            keep_events = entry.match.timeline and not live.timeline
-            entry = replace(entry, match=live.with_events_of(entry.match) if keep_events else live)
+            running = live.model_dump(include={"status", "minute", "added_time"})
+            entry = replace(entry, match=entry.match.model_copy(update=running))
         others = self.archive.same_day(entry)
         return self._renderer.match_page(
             entry, self._clock(), current=live is not None, others=others

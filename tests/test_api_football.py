@@ -716,7 +716,7 @@ def test_kicked_off(short: str, elapsed: int | None, kicked_off: bool) -> None:
     item["goals"] = {"home": None, "away": None}
     match = first(parse_fixtures_response(data))
     assert match.kicked_off is kicked_off
-    assert match.score_known is (short != "ABD")
+    assert not match.score_known
     assert "kicked_off" not in match.model_dump()  # not for browsers
 
 

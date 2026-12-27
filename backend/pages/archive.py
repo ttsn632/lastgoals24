@@ -3,8 +3,8 @@
 Every match the site ever showed stays here, with its events and all addresses its page
 ever had. One connection, used from the event loop only, opened on first use.
 
-A match without events is missing data (the daily list never carries any), so it does not
-replace events that are already known.
+A match without events or score is missing data (the daily list never carries events), so it does
+not replace what is already known (see `lifecycle.with_last_known`).
 """
 
 from __future__ import annotations
@@ -24,10 +24,13 @@ from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase
 from backend.pages.lifecycle import (
     STALE_AFTER,
+    has_data,
     has_kicked_off,
+    has_score,
     is_indexable,
     next_check,
     wants_report,
+    with_last_known,
 )
 from backend.pages.report_facts import facts_key
 from backend.pages.slugs import match_slug
@@ -166,10 +169,9 @@ class Archive:
         match = match.model_copy(update={"minute": None, "added_time": None})
         row = self._one("SELECT * FROM matches WHERE id = ?", match.id)
         known = _decode(row["state"]) if row else None
-        if known and known.timeline and not match.timeline and match.phase is not Phase.UPCOMING:
-            match = match.with_events_of(known)
-        kicked_off = has_kicked_off(match) or (known is not None and has_kicked_off(known))
-        match = match.model_copy(update={"kicked_off": kicked_off})
+        match = match.model_copy(update={"kicked_off": has_kicked_off(match)})
+        if known:
+            match = with_last_known(match, known)
         if known and _names_no_date(match):
             match = match.model_copy(
                 update={
@@ -191,7 +193,6 @@ class Archive:
         report = row["report"] if row and same_facts else None
         attempts = row["report_attempts"] if row and same_facts else 0
         moved_from = self._moved_from(row, known, match)
-        shown = match.phase is not Phase.UPCOMING and match.score_known
         values: Row = {
             "id": match.id,
             "slug": slug,
@@ -203,7 +204,7 @@ class Archive:
             "status": match.status.value if match.kickoff_known else DATE_OPEN,
             "home": match.home.name,
             "away": match.away.name,
-            "score": f"{match.score.home}:{match.score.away}" if shown else "",
+            "score": f"{match.score.home}:{match.score.away}" if has_score(match) else "",
             "visible": not self._simulated
             and is_indexable(match, league, now, moved=moved_from is not None),
             "updated_at": _iso(now),
@@ -238,6 +239,7 @@ class Archive:
         if (
             first is None
             and known.phase is Phase.UPCOMING
+            and not has_kicked_off(known)
             and known.kickoff_known
             and (not match.kickoff_known or abs(match.kickoff - known.kickoff) >= MOVED_AT_LEAST)
         ):
@@ -330,7 +332,7 @@ class Archive:
             MatchStatus.SCHEDULED.value,
             DATE_OPEN,
         )
-        stale = [(row["id"],) for row in rows if not has_kicked_off(_decode(row["state"]))]
+        stale = [(row["id"],) for row in rows if not has_data(_decode(row["state"]))]
         with self._open() as db:
             db.executemany("UPDATE matches SET visible = 0 WHERE id = ?", stale)
 
