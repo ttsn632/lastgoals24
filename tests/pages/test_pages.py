@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -87,6 +88,22 @@ async def test_life_of_a_top_league_match(site: Site) -> None:
     site.clock.now += timedelta(hours=2)
     await site.show(finished())
     assert "Beendet" in await site.html(PATH)
+
+
+async def test_page_shows_a_teased_goal_together_with_the_live_list(pages_db: Path) -> None:
+    site = Site(goal_teaser_seconds=6)
+    running = {"status": MatchStatus.SECOND_HALF, "minute": 87}
+    before = (goal(12), goal(50, Side.AWAY, "B. Beispiel"))
+    await site.show(fixture(score=Score(home=1, away=1), timeline=before, **running))
+    await site.show(finished())
+    teased = await site.html(PATH)
+    assert "<b>1:1</b>" in teased and "88&#39;" not in teased and "Beendet" not in teased
+
+    site.clock.now += timedelta(seconds=6)
+    await site.show(finished())
+    site.restart()  # the archive has the goal too
+    html = await site.html(PATH)
+    assert "<b>2:1</b>" in html and "Beendet" in html
 
 
 async def test_finished_match_stays_online_after_a_restart(site: Site) -> None:

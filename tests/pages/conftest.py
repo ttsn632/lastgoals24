@@ -76,7 +76,8 @@ class Site:
     def __init__(self, **settings: object) -> None:
         self.clock = Clock()
         self.provider = FakeProvider()
-        self.settings = Settings(_env_file=None, **settings)  # type: ignore[call-arg, arg-type]
+        values = {"goal_teaser_seconds": 0} | settings
+        self.settings = Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
         self.open()
 
     def open(self) -> None:
