@@ -326,6 +326,7 @@ def map_fixture(item: dict[str, Any], *, league: League, include_logos: bool = T
         ),
         fulltime_score=fulltime_score,
         score_counts=_score_counts(status_info.get("short"), status, goals, fulltime_score),
+        awarded=status_info.get("short") in NOT_PLAYED_OUT,
         red_cards=_red_cards(events, home_id),
         goals=_goals(events, home_id, score),
         timeline=map_timeline(events, home_id, score),

@@ -16,7 +16,7 @@ Live-Ergebnisse und Tracker für eigene Wettscheine. Keine Wetten in der App.
 
 ## Werbetext, App Store (170)
 
-Alle Spiele live, jedes Tor sofort. Und deine eigenen Wettscheine immer auf dem aktuellen Stand, als Tabelle oder wie auf Papier.
+Alle Spiele live, jedes Tor mit Ding und Großchance-Hinweis. Und deine eigenen Wettscheine immer auf dem aktuellen Stand, als Tabelle oder wie auf Papier.
 
 ## Beschreibung (4000)
 
@@ -26,7 +26,7 @@ Tracker für eigene Wettscheine, keine Wetten in der App.
 
 LIVE
 • Alle Spiele weltweit mit Spielstand und Minute
-• „Letzte Tore“: jedes Tor sofort, auf Wunsch mit Ton
+• „Letzte Tore“: jedes Tor mit Großchance-Hinweis vorab, auf Wunsch mit Ton
 • Tore, Karten und Wechsel zu jedem Spiel
 
 MEINE SCHEINE

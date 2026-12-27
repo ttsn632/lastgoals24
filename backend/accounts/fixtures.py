@@ -100,7 +100,7 @@ class Fixtures:
     async def on_day(self, day: date) -> DayFixtures:
         """The fixtures of a day; other days than today are requested and cached."""
         today = self.day_of(self._clock())
-        live = [m for m in self._store.matches.values() if self.day_of(m.kickoff) == day]
+        live = [m for m in self._store.actual.values() if self.day_of(m.kickoff) == day]
         if day == today:
             return DayFixtures(live, complete=True)
         if not today - timedelta(days=DAYS_BACK) <= day <= today + timedelta(days=DAYS_AHEAD):
@@ -201,7 +201,7 @@ class Fixtures:
     def states(self, fixture_ids: Iterable[str]) -> dict[str, Match]:
         """Current state by id: from the live list, else as stored."""
         ids = set(fixture_ids)
-        live = {i: self._store.matches[i] for i in ids if i in self._store.matches}
+        live = {i: self._store.actual[i] for i in ids if i in self._store.actual}
         return self._database.fixtures(ids - live.keys()) | live
 
     async def follow(self, matches: Iterable[Match]) -> None:
@@ -219,7 +219,7 @@ class Fixtures:
         now = self._clock()
         live, missing = [], []
         for match, checked_at in self._database.tracked_fixtures(now - timedelta(days=1)):
-            current = self._store.matches.get(match.id)
+            current = self._store.actual.get(match.id)
             if current is not None:
                 live.append(current)
             elif match.phase is not Phase.FINISHED and _is_due(match, checked_at, now):

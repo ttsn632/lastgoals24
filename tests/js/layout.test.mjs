@@ -62,7 +62,7 @@ async function measure() {
     time: box(view.timeCell), minute: box(view.time), league: box(view.block), hint: box(view.hint),
   });
   const empty = views.map((view) => ({ id: view.node.dataset.id, ...boxes(view) }));
-  views[0].hint.textContent = "Gefährlicher Angriff Warriors";
+  views[0].hint.textContent = "⚡ Großchance Warriors";
   const hinted = boxes(views[0]);
 
   // Both pulses: colour at the start and in the middle of a cycle, or the still tint without motion.
@@ -172,7 +172,7 @@ for (const width of PHONES) {
   });
 }
 
-test("on the desktop the time stays between league and home team, without a hint line", options, () => {
+test("on the desktop the time stays between league and home team, the hint line below the teams", options, () => {
   const { rows, hinted } = results[DESKTOP];
   for (const { card, league, time, home, score, away } of rows) {
     assert.equal(card.height, 48);
@@ -180,12 +180,15 @@ test("on the desktop the time stays between league and home team, without a hint
     assert.deepEqual([time.left, home.left, away.right], [league.right, time.right, card.right - 12]);
     near(score.center - card.center, 50, 0.5, "desktop score offset");
   }
-  assert.equal(hinted.hint.height, 0);
-  assert.equal(hinted.card.height, 48);
+  assert.equal(rows[0].hint.height, 0);
+  assert.ok(hinted.hint.height > 0);
+  assert.ok(hinted.hint.top >= hinted.score.bottom && hinted.hint.bottom <= hinted.card.bottom);
+  near(hinted.hint.center, hinted.score.center, 0.5, "desktop hint");
+  assert.deepEqual([hinted.league.height, hinted.league.width], [hinted.card.height, 50]);
 });
 
-test("a dangerous attack pulses only the hint line, or tints it with reduced motion", options, () => {
-  for (const width of PHONES) {
+test("a big chance pulses only the hint line, or tints it with reduced motion", options, () => {
+  for (const width of widths) {
     const { danger, plain } = results[width];
     assert.deepEqual([danger.duration, danger.cycles, danger.start], [1200, "Infinity", "rgba(0, 0, 0, 0)"]);
     assert.notEqual(danger.peak, danger.start);

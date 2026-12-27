@@ -154,6 +154,43 @@ test("a goal rolls in, marks score and scorer for a minute, then the mark goes",
   assert.equal(node.querySelector(".scorer"), null);
 });
 
+test("a big chance is announced below the match, then the goal takes its place", () => {
+  const node = row("live");
+  const hint = node.querySelector(".m-hint");
+  const batch = (extra) => page.send({ stream: "s", version: (version += 1), matches: [], removed: [], events: [], ...extra });
+  const score = () => node.querySelectorAll(".digit").map((d) => d.textContent).join(":");
+  batch({ matches: [match("live", "bl1", "first_half")] });
+  const [tones, toasts, goals] = [page.tonesPlayed(), $("toasts").children.length, $("goals-list").children.length];
+  const unchanged = () => assert.deepEqual([score(), page.tonesPlayed(), $("toasts").children.length, $("goals-list").children.length], ["0:0", tones, toasts, goals]);
+
+  batch({ chances: [{ match_id: "live", side: "away" }, { match_id: "iran", side: "home" }] });
+  assert.equal(hint.textContent, "⚡ Großchance live Gast");
+  assert.ok(hint.classList.contains("match__hint--danger"));
+  assert.equal(row("iran").querySelector(".m-hint").textContent, "⚡ Großchance iran Heim");
+  assert.ok(!node.classList.contains("match--goal"));
+  unchanged();
+  batch({ chances: null }); // no news about teasers: they stay
+  assert.equal(hint.textContent, "⚡ Großchance live Gast");
+
+  // Taken back: the hint goes silently. The other match keeps its own.
+  batch({ chances: [{ match_id: "iran", side: "home" }] });
+  assert.equal(hint.textContent, "");
+  assert.ok(!hint.classList.contains("match__hint--danger"));
+  unchanged();
+
+  batch({ chances: [{ match_id: "live", side: "away" }] });
+  batch({
+    chances: [],
+    matches: [{ ...match("live", "bl1", "first_half"), score: { home: 0, away: 1 } }],
+    events: [{ ...goal("teased"), side: "away", score: { home: 0, away: 1 } }],
+  });
+  assert.equal(hint.textContent, "");
+  assert.equal(score(), "0:1");
+  assert.ok(node.classList.contains("match--goal"));
+  assert.ok(page.tonesPlayed() > tones);
+  assert.equal($("goals-list").children.length, goals + 1);
+});
+
 test("a red card joins 'Letzte Tore' without a sound; known lines stay", () => {
   const before = [...$("goals-list").children];
   const tones = page.tonesPlayed();
@@ -187,7 +224,7 @@ test("coming back to the tab merges the current state without a reload", async (
   const nodes = [...$("ticker").children];
   const { now } = Date;
   Date.now = () => now() + 20_000;
-  server = { version: version + 5, generated_at: new Date(Date.now()).toISOString(), recent_goals: [{ ...goal("missed"), match_id: "iran", side: "away", detected_at: new Date(Date.now()).toISOString() }] };
+  server = { chances: [{ match_id: "live", side: "home" }], version: version + 5, generated_at: new Date(Date.now()).toISOString(), recent_goals: [{ ...goal("missed"), match_id: "iran", side: "away", detected_at: new Date(Date.now()).toISOString() }] };
   version += 5;
   const [requests, tones] = [page.requests.length, page.tonesPlayed()];
   try {
@@ -204,6 +241,7 @@ test("coming back to the tab merges the current state without a reload", async (
   assert.deepEqual($("ticker").children, nodes);
   assert.equal(text(row("live"), "m-minute"), "12'");
   assert.ok(row("iran").classList.contains("goal-fresh"));
+  assert.equal(text(row("live"), "m-hint"), "⚡ Großchance live Heim"); // a teaser that was already running
   assert.ok(page.tonesPlayed() > tones);
   page.requests.length = 1;
 });

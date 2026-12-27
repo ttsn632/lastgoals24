@@ -625,3 +625,17 @@ async def test_a_database_from_before_the_keys_is_upgraded(
         for _ in range(2):
             await http.post("/api/app/slips", json=body, headers=draft)
         assert len((await http.get("/api/app/slips")).json()) == 2
+
+
+async def test_slips_do_not_wait_for_the_goal_teaser(make_site: Callable[..., Site]) -> None:
+    site = make_site(goal_teaser_seconds=12)
+    await site.poll(game("m1", "Arsenal", "Chelsea"))
+    async with site.user() as http:
+        await http.post("/api/app/slips", json=slip(tip("ARSENAL", "CHELSEA")))
+        await site.poll(game("m1", "Arsenal", "Chelsea", (1, 0)))
+        [live] = (await http.get("/api/matches")).json()["matches"]
+        answer = await http.get("/api/app/slips")
+    site.app.state.lastgoals.poller.close()
+    assert live["score"] == {"home": 0, "away": 0}
+    [filed] = answer.json()
+    assert filed["tips"][0]["fixture"]["score"] == {"home": 1, "away": 0}

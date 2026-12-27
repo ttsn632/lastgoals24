@@ -117,13 +117,19 @@ button, input, select { font: inherit; color: inherit; }
 
 .match {
   display: grid;
-  grid-template-columns: 50px 62px minmax(0, 1fr) 76px minmax(0, 1fr) 12px;
+  grid-template: "league time home middle away ." 1fr "league time hint hint hint ." auto / 50px 62px minmax(0, 1fr) 76px minmax(0, 1fr) 12px;
   align-items: center;
-  height: var(--row-height);
+  min-height: var(--row-height);
   background: var(--row);
   border-radius: var(--radius-row); box-shadow: var(--shadow-card);
 }
 .match:hover { background: var(--row-hover); }
+
+.m-league { grid-area: league; }
+.m-time { grid-area: time; }
+.m-home { grid-area: home; }
+.m-middle { grid-area: middle; }
+.m-away { grid-area: away; }
 
 /* Country and league code on the league colour. */
 .m-league {
@@ -139,7 +145,8 @@ button, input, select { font: inherit; color: inherit; }
 .match.is-live .m-minute { color: var(--live-minute); }
 .m-kickoff { font-size: var(--font-size-micro); color: var(--muted); }
 .m-kickoff:empty { display: none; }
-.m-hint { display: none; } /* phones only, see below */
+.m-hint { grid-area: hint; display: block; min-width: 0; margin: 0 2px 3px; padding: 1px 4px; border-radius: var(--radius-badge); text-align: center; font-size: var(--font-size-micro); line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-hint:empty { display: none; }
 
 .m-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .m-home { flex-direction: row-reverse; text-align: right; }
@@ -203,7 +210,7 @@ button, input, select { font: inherit; color: inherit; }
 .match.match--goal { background: var(--row-goal); animation: goal-pulse 0.6s ease-in-out 3; }
 @keyframes goal-pulse { 0%, 100% { background-color: var(--row); } 50% { background-color: var(--row-goal); } }
 
-/* Dangerous attack: only the hint line pulses softly in red. Not used yet. */
+/* Big chance, shown for a few seconds before a goal: only the hint line pulses softly in red. */
 .m-hint.match__hint--danger { background: var(--hint-danger); color: var(--text); animation: danger-pulse 1.2s ease-in-out infinite; }
 @keyframes danger-pulse { 0%, 100% { background-color: transparent; } 50% { background-color: var(--hint-danger); } }
 
@@ -416,15 +423,7 @@ button, input, select { font: inherit; color: inherit; }
   /* League at the left and time at the right are equally wide, so the score is in the middle. */
   .match {
     grid-template: "league home middle away time" 1fr "league hint hint hint time" auto / 38px minmax(0, 1fr) minmax(44px, max-content) minmax(0, 1fr) 38px;
-    height: auto; min-height: var(--row-height);
   }
-  .m-league { grid-area: league; }
-  .m-home { grid-area: home; }
-  .m-middle { grid-area: middle; }
-  .m-away { grid-area: away; }
-  .m-time { grid-area: time; }
-  .m-hint { grid-area: hint; display: block; min-width: 0; margin: 0 2px 3px; padding: 1px 4px; border-radius: var(--radius-badge); text-align: center; font-size: var(--font-size-micro); line-height: 1.2; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .m-hint:empty { display: none; }
   .m-country { letter-spacing: 0; }
   .m-minute { letter-spacing: -0.2px; }
   .m-minute.long { font-size: var(--font-size-micro); letter-spacing: -0.4px; }

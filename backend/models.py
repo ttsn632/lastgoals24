@@ -194,6 +194,9 @@ class Match(Frozen):
     score_counts: bool = Field(default=True, exclude=True)
     """False if the score after 90 minutes is unknown or was not played out (walkover,
     awarded). Such a match settles no bets; not sent to browsers."""
+    awarded: bool = Field(default=False, exclude=True)
+    """True for a walkover or an awarded result: its score was decided, not played out.
+    Not sent to browsers."""
     red_cards: Score = Score()
     goals: tuple[Goal, ...] = ()
     """Goal details in chronological order, if the provider has them."""
@@ -255,6 +258,19 @@ class MatchEvent(Frozen):
     """For `goal` and `red_card`: set later by the store when it was taken back (VAR)."""
 
 
+class Chance(Frozen):
+    """A running goal teaser: "Großchance" for a team whose goal follows shortly.
+
+    See `backend.teaser`. The match itself is still sent as it was before the goal.
+    """
+
+    match_id: str
+    side: Side
+    """The team the goal counts for."""
+    ends_at: datetime = Field(exclude=True)
+    """When the goal is shown; not sent to browsers."""
+
+
 class LeagueBlock(Frozen):
     """A run of consecutive matches of one league."""
 
@@ -275,7 +291,8 @@ class Layout(Frozen):
 
 
 class ChangeBatch(Frozen):
-    """Everything that changed in one poll. Sent to browsers as one SSE message."""
+    """Everything that changed in one poll or when a goal teaser ended. Sent to browsers
+    as one SSE message."""
 
     stream: str
     """Random id of this server process; changes when the server restarts."""
@@ -289,6 +306,8 @@ class ChangeBatch(Frozen):
     events: tuple[MatchEvent, ...] = ()
     layout: Layout | None = None
     """New display order, only present when it changed."""
+    chances: tuple[Chance, ...] | None = None
+    """All running goal teasers, only present when they changed."""
     leagues: tuple[League, ...] = ()
     """Leagues that are new to this snapshot or changed (e.g. a logo arrived), so
     clients can draw the league block of a new match. Sent before it is needed:
