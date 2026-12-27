@@ -22,7 +22,13 @@ from zoneinfo import ZoneInfo
 
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase
-from backend.pages.lifecycle import STALE_AFTER, is_indexable, next_check, wants_report
+from backend.pages.lifecycle import (
+    STALE_AFTER,
+    has_kicked_off,
+    is_indexable,
+    next_check,
+    wants_report,
+)
 from backend.pages.report_facts import facts_key
 from backend.pages.slugs import match_slug
 
@@ -162,6 +168,8 @@ class Archive:
         known = _decode(row["state"]) if row else None
         if known and known.timeline and not match.timeline and match.phase is not Phase.UPCOMING:
             match = match.with_events_of(known)
+        kicked_off = has_kicked_off(match) or (known is not None and has_kicked_off(known))
+        match = match.model_copy(update={"kicked_off": kicked_off})
         if known and _names_no_date(match):
             match = match.model_copy(
                 update={
@@ -182,6 +190,7 @@ class Archive:
         same_facts = row is not None and row["report_key"] == key
         report = row["report"] if row and same_facts else None
         attempts = row["report_attempts"] if row and same_facts else 0
+        moved_from = self._moved_from(row, known, match)
         shown = match.phase is not Phase.UPCOMING and match.score_known
         values: Row = {
             "id": match.id,
@@ -195,10 +204,11 @@ class Archive:
             "home": match.home.name,
             "away": match.away.name,
             "score": f"{match.score.home}:{match.score.away}" if shown else "",
-            "visible": not self._simulated and is_indexable(match, league, now),
+            "visible": not self._simulated
+            and is_indexable(match, league, now, moved=moved_from is not None),
             "updated_at": _iso(now),
             "next_check": check,
-            "moved_from": self._moved_from(row, known, match),
+            "moved_from": moved_from,
             "report": report,
             "report_key": key,
             "report_due": wants_report(match) and report is None and attempts < MAX_REPORT_ATTEMPTS,
@@ -311,18 +321,18 @@ class Archive:
         return [row["id"] for row in rows]
 
     def hide_stale(self, now: datetime) -> None:
-        """Take matches off the search engines that should be over but have no result."""
-        keep = (MatchStatus.FINISHED, MatchStatus.CANCELLED, MatchStatus.POSTPONED, DATE_OPEN)
+        """Take matches off the search engines that should have started but never did."""
+        rows = self._all(
+            "SELECT id, state FROM matches WHERE visible = 1 AND kickoff < ?"
+            " AND day >= ? AND status IN (?, ?)",
+            _iso(now - STALE_AFTER),
+            (now - 30 * STALE_AFTER).date().isoformat(),  # keeps the scan short
+            MatchStatus.SCHEDULED.value,
+            DATE_OPEN,
+        )
+        stale = [(row["id"],) for row in rows if not has_kicked_off(_decode(row["state"]))]
         with self._open() as db:
-            db.execute(
-                "UPDATE matches SET visible = 0 WHERE visible = 1 AND kickoff < ?"
-                " AND day >= ? AND status NOT IN (?, ?, ?, ?)",
-                (
-                    _iso(now - STALE_AFTER),
-                    (now - 30 * STALE_AFTER).date().isoformat(),  # keeps the scan short
-                    *keep,
-                ),
-            )
+            db.executemany("UPDATE matches SET visible = 0 WHERE id = ?", stale)
 
     # --- Sitemap ------------------------------------------------------------------
 

@@ -116,7 +116,9 @@ async def test_finished_match_stays_online_after_a_restart(site: Site) -> None:
     await site.show()  # the match is long gone from the live data
     assert await site.html(PATH) == before
     entry = site.pages.archive.find("af-1")
-    assert entry is not None and entry.match == match.model_copy(update={"minute": None})
+    assert entry is not None and entry.match == match.model_copy(
+        update={"minute": None, "kicked_off": True}
+    )
     assert PATH in await sitemap_paths(site)
 
 
@@ -132,13 +134,14 @@ async def test_events_survive_data_without_events(site: Site) -> None:
     [
         (fixture(), True),
         (fixture(league=LOWER.key), False),
-        (fixture(status=MatchStatus.POSTPONED), True),
+        (fixture(status=MatchStatus.POSTPONED), False),
         (fixture(status=MatchStatus.POSTPONED, league=LOWER.key), False),
         (fixture(status=MatchStatus.FIRST_HALF, league=LOWER.key), True),
         (finished(league=LOWER.key), True),
         (finished(timeline=()), True),  # a result is data
-        (finished(timeline=(), score=Score(), score_known=False), False),
+        (finished(timeline=(), score=Score(), halftime_score=None, score_known=False), False),
         (fixture(status=MatchStatus.CANCELLED), False),
+        (fixture(status=MatchStatus.CANCELLED, kicked_off=True, league=LOWER.key), True),
         (finished(status=MatchStatus.CANCELLED), True),  # abandoned
         (finished(status=MatchStatus.CANCELLED, league=LOWER.key), True),
     ],
@@ -165,6 +168,8 @@ async def test_postponed_match_shows_its_new_date_and_the_old_address_leads_ther
     assert "Verschoben" in html and "Der neue Termin steht noch nicht fest" in html
     assert title(html).startswith("Dortmund – Leipzig verschoben (26.12.2026)")
     assert structured(html)["eventStatus"] == "https://schema.org/EventPostponed"
+    assert robots(html) == "noindex, follow"
+    assert await sitemap_paths(site) == set()
 
     # Weeks later the provider names a date. Nobody but the daily recheck would notice.
     site.restart()
@@ -183,6 +188,7 @@ async def test_postponed_match_shows_its_new_date_and_the_old_address_leads_ther
     data = structured(html)
     assert data["eventStatus"] == "https://schema.org/EventRescheduled"
     assert data["previousStartDate"] == "2026-12-26T15:30:00+01:00"
+    assert robots(html) == "index, follow"
     assert await sitemap_paths(site) == {moved.headers["location"]}
 
 
@@ -202,8 +208,8 @@ async def test_open_date_is_never_a_new_date(site: Site) -> None:
         assert "Noch kein Ergebnis" not in html
         assert "startDate" not in structured(html)
         assert structured(html)["eventStatus"] == "https://schema.org/EventPostponed"
-        assert robots(html) == "index, follow"
-        assert await sitemap_paths(site) == {PATH}
+        assert robots(html) == "noindex, follow"
+        assert await sitemap_paths(site) == set()
         site.restart()
         site.clock.now += timedelta(days=1, hours=1)
         await site.pages.sync_once()
@@ -234,7 +240,8 @@ async def test_match_that_never_had_a_date(site: Site) -> None:
     assert "26.12.2026" not in html and "Verschoben" not in html
     assert "startDate" not in structured(html)
     assert PATH not in await site.html("/spiel/freiburg-leipzig-2026-12-26")
-    assert "kickoff_known" not in (await site.get("/api/matches")).text
+    text = (await site.get("/api/matches")).text
+    assert "kickoff_known" not in text and "kicked_off" not in text
 
     # The first real date is not a postponement.
     await site.show(fixture(kickoff=START + timedelta(days=2)), other)
@@ -296,16 +303,73 @@ async def test_unknown_result_is_not_shown_as_nil_nil(site: Site) -> None:
     assert "<b>0:0</b>" not in html
 
 
-async def test_match_without_result_disappears_from_search(site: Site) -> None:
-    await site.show(fixture(status=MatchStatus.SECOND_HALF))
+@pytest.mark.parametrize("known_date", [True, False])
+async def test_match_that_never_started_disappears_from_search(
+    site: Site, known_date: bool
+) -> None:
+    await site.show(fixture(kickoff_known=known_date))
+    assert await sitemap_paths(site) == {PATH}
     site.restart()
     site.provider.known.clear()
     site.clock.now += timedelta(days=2)
     await site.pages.sync_once()
     html = await site.html(PATH)
-    assert "Letzter bekannter Stand" in html
     assert robots(html) == "noindex, follow"
     assert await sitemap_paths(site) == set()
+
+
+@pytest.mark.parametrize("league", ["bl1", LOWER.key])
+@pytest.mark.parametrize(
+    ("status", "label", "snippet"),
+    [
+        (MatchStatus.INTERRUPTED, "Unterbrochen", "unterbrochen beim Stand von 1:0"),
+        (MatchStatus.SECOND_HALF, "Letzter bekannter Stand", "letzter bekannter Stand 1:0"),
+    ],
+)
+async def test_started_match_without_an_end_stays_listed(
+    site: Site, league: str, status: MatchStatus, label: str, snippet: str
+) -> None:
+    match = fixture(status=status, league=league, score=Score(home=1), timeline=(goal(12),))
+    await site.show(match)
+    site.restart()
+    if status is not MatchStatus.INTERRUPTED:
+        site.provider.known.clear()  # gone from the provider altogether
+    site.provider.live = []
+    for days in (2, 21):
+        site.clock.now += timedelta(days=days)
+        await site.pages.sync_once()
+        html = await site.html(PATH)
+        assert label in html and snippet in html and "<b>1:0</b>" in html
+        assert "steht es live" not in html
+        assert robots(html) == "index, follow"
+        assert await sitemap_paths(site) == {PATH}
+
+
+async def test_goalless_abandoned_match_is_not_called_off(site: Site) -> None:
+    running = fixture(status=MatchStatus.FIRST_HALF, minute=30, league=LOWER.key)
+    await site.show(running)
+    site.restart()
+    await site.show(fixture(status=MatchStatus.CANCELLED, league=LOWER.key))
+    site.clock.now += timedelta(days=2)
+    await site.pages.sync_once()
+    html = await site.html(PATH)
+    assert "Abgebrochen" in html and "wurde abgebrochen" in html
+    assert title(html).startswith("Dortmund – Leipzig abgebrochen")
+    assert "bgesagt" not in html
+    assert "<b>0:0</b>" in html
+    assert robots(html) == "index, follow"
+    assert await sitemap_paths(site) == {PATH}
+
+
+async def test_started_match_stays_listed_when_it_is_planned_again(site: Site) -> None:
+    await site.show(fixture(status=MatchStatus.INTERRUPTED, league=LOWER.key))
+    for status in (MatchStatus.POSTPONED, MatchStatus.SCHEDULED):
+        await site.show(fixture(status=status, league=LOWER.key))
+        site.clock.now += timedelta(days=2)
+        await site.pages.sync_once()
+        assert robots(await site.html(PATH)) == "index, follow"
+        assert await sitemap_paths(site) == {PATH}
+    assert "Unterbrochen" in await site.html(PATH)
 
 
 async def test_same_teams_twice_on_a_day_get_two_addresses(site: Site) -> None:

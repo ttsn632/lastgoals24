@@ -698,6 +698,28 @@ def test_stadium_and_missing_result_for_the_match_page() -> None:
     assert not {"venue", "score_known"} & match.model_dump().keys()  # not for browsers
 
 
+@pytest.mark.parametrize(
+    ("short", "elapsed", "kicked_off"),
+    [
+        ("NS", None, False),
+        ("PST", None, False),
+        ("CANC", None, False),
+        ("CANC", 30, True),
+        ("ABD", None, True),
+        ("SUSP", 30, True),
+    ],
+)
+def test_kicked_off(short: str, elapsed: int | None, kicked_off: bool) -> None:
+    data = bundesliga_only()
+    item = data["response"][0]
+    item["fixture"]["status"] = {"short": short, "elapsed": elapsed}
+    item["goals"] = {"home": None, "away": None}
+    match = first(parse_fixtures_response(data))
+    assert match.kicked_off is kicked_off
+    assert match.score_known is (short != "ABD")
+    assert "kicked_off" not in match.model_dump()  # not for browsers
+
+
 def test_open_date() -> None:
     data = bundesliga_only()
     status = data["response"][0]["fixture"]["status"]

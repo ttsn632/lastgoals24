@@ -13,7 +13,13 @@ from zoneinfo import ZoneInfo
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineEvent, TimelineKind
 from backend.pages.countries import COUNTRIES_DE
-from backend.pages.lifecycle import GOAL_KINDS, MATCH_LASTS, goals_match_score, was_abandoned
+from backend.pages.lifecycle import (
+    GOAL_KINDS,
+    MATCH_LASTS,
+    goals_match_score,
+    has_kicked_off,
+    was_abandoned,
+)
 from backend.pages.slugs import short_names
 
 SITE_NAME = "Lastgoals24"
@@ -59,7 +65,6 @@ _LIVE_LABELS = {
     MatchStatus.HALF_TIME: "Halbzeit",
     MatchStatus.EXTRA_TIME_BREAK: "Pause",
     MatchStatus.PENALTIES: "Elfmeterschießen",
-    MatchStatus.INTERRUPTED: "Unterbrochen",
 }
 
 
@@ -107,7 +112,7 @@ def shootout_score(match: Match) -> Score | None:
 def has_score(match: Match) -> bool:
     """Is there a score to show?"""
     if match.status is MatchStatus.CANCELLED:
-        return was_abandoned(match)
+        return was_abandoned(match) and match.score_known
     return match.phase is Phase.LIVE or (match.phase is Phase.FINISHED and match.score_known)
 
 
@@ -129,6 +134,10 @@ def status_text(match: Match, now: datetime, *, current: bool) -> str:
         if match.fulltime_score is not None and match.fulltime_score != match.score:
             return "Beendet nach Verlängerung"
         return "Beendet"
+    if match.status is MatchStatus.INTERRUPTED or (
+        match.phase is Phase.UPCOMING and has_kicked_off(match)
+    ):
+        return "Unterbrochen"
     if not match.kickoff_known:
         return "Termin noch offen"
     if match.phase is Phase.UPCOMING:
@@ -156,8 +165,12 @@ def page_title(match: Match, zone: ZoneInfo) -> str:
     return f"{teams}{result}{date} · Live-Ticker & Ergebnis · {SITE_NAME}"
 
 
-def page_description(match: Match, league: League, zone: ZoneInfo) -> str:
-    """The snippet below the title in search results."""
+def page_description(match: Match, league: League, zone: ZoneInfo, *, current: bool) -> str:
+    """The snippet below the title in search results.
+
+    Args:
+        current: See `status_text`.
+    """
     teams = f"{match.home.name} gegen {match.away.name}"
     if match.status is MatchStatus.POSTPONED:
         text = f"{teams} ({league.name}) ist verschoben."
@@ -176,8 +189,13 @@ def page_description(match: Match, league: League, zone: ZoneInfo) -> str:
         )
     if not has_score(match):
         return f"{teams}, {league.name} am {short_date(match.kickoff, zone)}."
-    verb = "endet" if match.phase is Phase.FINISHED else "steht es live"
-    text = f"{teams} {verb} {score_text(match.score)}"
+    if match.phase is Phase.FINISHED:
+        state = " endet"
+    elif match.status is MatchStatus.INTERRUPTED:
+        state = ", unterbrochen beim Stand von"
+    else:
+        state = " steht es live" if current else ", letzter bekannter Stand"
+    text = f"{teams}{state} {score_text(match.score)}"
     if match.halftime_score is not None:
         text += f" (Halbzeit {score_text(match.halftime_score)})"
     text += f", {league.name} am {short_date(match.kickoff, zone)}."

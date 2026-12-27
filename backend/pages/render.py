@@ -103,7 +103,7 @@ class Renderer:
         match, league = entry.match, entry.league
         url = f"{self._site_url}/spiel/{entry.slug}"
         title = texts.page_title(match, self._zone)
-        description = texts.page_description(match, league, self._zone)
+        description = texts.page_description(match, league, self._zone, current=current)
         style = _style(match, league.color)
         moved = (
             texts.moved_text(entry.moved_from, match, self._zone)

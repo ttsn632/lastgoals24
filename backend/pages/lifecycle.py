@@ -1,8 +1,8 @@
 """Rules over the life of a match page. Pure functions, the time is a parameter.
 
-Search engines may list a page from kickoff on, whatever the league. Before kickoff only
-the top leagues are listed. Abandoned matches stay listed. Matches called off before kickoff
-and matches without any data never are; their pages exist, but say `noindex`.
+Search engines may list a page from kickoff on, whatever the league and whatever happens to
+the match then. Before kickoff only the top leagues are listed. Matches called off or postponed
+before kickoff and matches without any data are not; their pages exist, but say `noindex`.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineKind
 
 STALE_AFTER = timedelta(days=1)
-"""A match that should be over for this long, but has no result, counts as without data."""
+"""A match that should have started this long ago, but never did, counts as without data."""
 
 RECHECK_SOON = timedelta(minutes=10)
 MATCH_LASTS = timedelta(hours=3)
@@ -26,24 +26,35 @@ POSTPONED_GIVE_UP = timedelta(days=300)
 GOAL_KINDS = frozenset({TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL})
 
 
-def was_abandoned(match: Match) -> bool:
-    """The provider reports abandoned matches as cancelled; these have been running."""
-    return match.status is MatchStatus.CANCELLED and (
-        bool(match.timeline) or match.score != Score() or match.halftime_score is not None
+def has_kicked_off(match: Match) -> bool:
+    """Has the match started, whatever became of it?"""
+    return (
+        match.kicked_off
+        or match.phase is Phase.LIVE
+        or bool(match.timeline)
+        or match.score != Score()
+        or match.halftime_score is not None
     )
 
 
-def is_indexable(match: Match, league: League, now: datetime) -> bool:
-    """May search engines list the page?"""
-    if match.status is MatchStatus.CANCELLED:
-        return was_abandoned(match)
+def was_abandoned(match: Match) -> bool:
+    """The provider reports abandoned matches as cancelled; these have been running."""
+    return match.status is MatchStatus.CANCELLED and has_kicked_off(match)
+
+
+def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) -> bool:
+    """May search engines list the page?
+
+    Args:
+        moved: The match lost the date it was planned for, or got a new one.
+    """
+    if has_kicked_off(match):
+        return True
     if match.phase is Phase.FINISHED:
-        return match.score_known or bool(match.timeline)
-    if match.status is MatchStatus.POSTPONED or not match.kickoff_known:
-        return league.top
-    if now - match.kickoff > STALE_AFTER:
+        return match.status is MatchStatus.FINISHED and match.score_known
+    if match.status is MatchStatus.POSTPONED or (moved and not match.kickoff_known):
         return False
-    return league.top or match.phase is Phase.LIVE
+    return league.top and now - match.kickoff <= STALE_AFTER
 
 
 def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None:
