@@ -680,6 +680,56 @@ def test_only_walkovers_and_awards_are_awarded(short: str, awarded: bool) -> Non
     assert "awarded" not in match.model_dump()
 
 
+def test_stadium_and_missing_result_for_the_match_page() -> None:
+    data = bundesliga_only()
+    fixture = data["response"][0]
+    assert first(parse_fixtures_response(data)).venue is None
+    fixture["fixture"]["venue"] = {"id": 1, "name": "Allianz Arena", "city": "München"}
+    match = first(parse_fixtures_response(data))
+    assert match.venue is not None
+    assert (match.venue.name, match.venue.city) == ("Allianz Arena", "München")
+    assert match.score_known
+    fixture["fixture"]["venue"] = {"id": None, "name": None, "city": None}
+    fixture["fixture"]["status"]["short"] = "FT"
+    fixture["goals"] = {"home": None, "away": None}
+    match = first(parse_fixtures_response(data))
+    assert match.venue is None
+    assert not match.score_known
+    assert not {"venue", "score_known"} & match.model_dump().keys()  # not for browsers
+
+
+@pytest.mark.parametrize(
+    ("short", "elapsed", "kicked_off"),
+    [
+        ("NS", None, False),
+        ("PST", None, False),
+        ("CANC", None, False),
+        ("CANC", 30, True),
+        ("ABD", None, True),
+        ("SUSP", 30, True),
+    ],
+)
+def test_kicked_off(short: str, elapsed: int | None, kicked_off: bool) -> None:
+    data = bundesliga_only()
+    item = data["response"][0]
+    item["fixture"]["status"] = {"short": short, "elapsed": elapsed}
+    item["goals"] = {"home": None, "away": None}
+    match = first(parse_fixtures_response(data))
+    assert match.kicked_off is kicked_off
+    assert not match.score_known
+    assert "kicked_off" not in match.model_dump()  # not for browsers
+
+
+def test_open_date() -> None:
+    data = bundesliga_only()
+    status = data["response"][0]["fixture"]["status"]
+    for short, known in (("NS", True), ("PST", True), ("TBD", False)):
+        status["short"] = short
+        match = first(parse_fixtures_response(data))
+        assert match.kickoff_known is known
+        assert "kickoff_known" not in match.model_dump()  # not for browsers
+
+
 async def test_other_days_and_single_matches_for_bet_slips() -> None:
     asked: list[dict[str, str]] = []
 

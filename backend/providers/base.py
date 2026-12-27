@@ -39,7 +39,7 @@ class MatchProvider(ABC):
         return None
 
     async def fetch_day(self, day: date) -> list[Match]:
-        """All matches of a calendar day, for assigning bet slips. Default: none.
+        """All matches of a calendar day, for match pages and bet slips. Default: none.
 
         Raises:
             ProviderError: if the data could not be fetched.

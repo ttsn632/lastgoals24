@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% macro crest(team, side) %}
+{% if team.logo %}
+<img class="crest" src="{{ team.logo }}" alt="Wappen {{ team.name }}" width="44" height="44" referrerpolicy="no-referrer" decoding="async">
+{% else %}
+<span class="crest crest-badge mp-badge-{{ side }}" aria-hidden="true">{{ team.initials }}</span>
+{% endif %}
+{% endmacro %}
+
+{% macro cards(number) %}
+{% if number %}
+<span class="mp-cards"><span class="rc" role="img" aria-label="{{ number }}× Rote Karte"></span>{% if number > 1 %}<span class="rc-n">×{{ number }}</span>{% endif %}</span>
+{% endif %}
+{% endmacro %}
+
+{% macro event(entry) %}
+{% if entry %}
+<div class="md-event{{ ' cancelled' if entry.cancelled }}">
+  <span class="tl-icon tl-{{ entry.icon }}" role="img" title="{{ entry.label }}" aria-label="{{ entry.label }}"></span>
+  <span class="tl-text"><span class="tl-title">{{ entry.title }}</span>{% for line in entry.lines %}<span class="tl-line">{{ line }}</span>{% endfor %}</span>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% block head %}
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ description }}">
+  <meta name="robots" content="{{ 'index, follow' if indexable else 'noindex, follow' }}">
+  <link rel="canonical" href="{{ url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Lastgoals24">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ url }}">
+  <meta property="og:image" content="{{ image }}">
+  <meta name="twitter:card" content="summary">
+  <style>{{ style }}</style>
+  <script type="application/ld+json">{{ structured_data }}</script>
+{% if follow %}
+  <script type="module" src="/js/match.js"></script>
+{% endif %}
+{% endblock %}
+
+{% block main %}
+  <main class="wrap match-page" id="match-page" data-match-id="{{ match_id }}"{% if follow %} data-follow{% endif %}>
+    <article class="mp-card">
+      <div class="md-league">
+        {% if league_logo %}<img class="league-logo" src="{{ league_logo }}" alt="" width="16" height="16" referrerpolicy="no-referrer" decoding="async">{% endif %}
+        <span class="league-name">{{ league.name }}</span>
+        <span class="country">{{ country }}</span>
+      </div>
+      <h1 class="mp-title">{{ home.name }} – {{ away.name }}</h1>
+      <div class="mp-teams is-{{ phase }}">
+        <div class="mp-team">{{ crest(home, "home") }}<span>{{ home.name }}</span>{{ cards(red_cards.home) }}</div>
+        <div class="mp-score"><b>{{ score }}</b>{% if halftime %}<small>Halbzeit {{ halftime }}</small>{% endif %}</div>
+        <div class="mp-team">{{ crest(away, "away") }}<span>{{ away.name }}</span>{{ cards(red_cards.away) }}</div>
+      </div>
+      <p class="mp-status is-{{ phase }}{{ ' is-postponed' if postponed }}">{{ status }}</p>
+      <p class="mp-meta">
+      {% if postponed and kickoff_known %}
+        Geplant war: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>. Der neue Termin steht noch nicht fest.
+      {% elif kickoff_known %}
+        Anstoß: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>
+      {% elif not cancelled %}
+        Anstoß: Termin noch offen
+      {% endif %}
+      {% if venue %}<br>Stadion: {{ venue }}{% endif %}
+      </p>
+      {% if moved %}<p class="mp-moved">{{ moved }}</p>{% endif %}
+    </article>
+
+    {% if goals %}
+    <section class="mp-card mp-section">
+      <h2>Torschützen</h2>
+      <ol class="mp-goals">
+      {% for goal in goals %}
+        <li class="is-{{ goal.side }}">{% if goal.score %}<b>{{ goal.score }}</b> {% endif %}<span>{{ goal.scorer }}{% if goal.note %} ({{ goal.note }}){% endif %}</span> <small>{{ goal.minute }}</small></li>
+      {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+
+    {% if report %}
+    <section class="mp-card mp-section">
+      <h2>Spielbericht</h2>
+      <p>{{ report }}</p>
+      <p class="mp-note">Spielbericht automatisch aus Spieldaten erstellt.</p>
+    </section>
+    {% endif %}
+
+    {% if not upcoming %}
+    <section class="mp-card mp-section">
+      <h2>Spielverlauf</h2>
+      {% if timeline %}
+      <ol class="md-timeline">
+      {% for row in timeline %}
+      {% if row.heading %}
+        <li class="md-break">{{ row.heading }}</li>
+      {% else %}
+        <li class="md-row">
+          <div class="md-side md-side-home">{{ event(row.home) }}</div>
+          <span class="md-minute">{{ row.middle }}</span>
+          <div class="md-side md-side-away">{{ event(row.away) }}</div>
+        </li>
+      {% endif %}
+      {% endfor %}
+      </ol>
+      {% else %}
+      <p class="mp-note">{{ timeline_empty }}</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if others %}
+    <section class="mp-card mp-section">
+      <h2>{{ league.name }} am {{ day }}</h2>
+      <ul class="mp-others">
+      {% for other in others %}
+        <li><a href="/spiel/{{ other.slug }}"><span>{{ other.home }} – {{ other.away }}</span> <b>{{ other.score or "–:–" }}</b></a></li>
+      {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </main>
+{% endblock %}

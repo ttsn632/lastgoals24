@@ -24,8 +24,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY backend ./backend
 COPY frontend ./frontend
 
-# /app/data holds the visitor statistics and, with ENABLE_ACCOUNTS, the account database;
-# mount a volume there to keep them.
+# /app/data holds the match pages, the visitor statistics and, with ENABLE_ACCOUNTS, the
+# account database; mount a volume there to keep them.
 RUN useradd --system --no-create-home lastgoals \
     && install -d -o lastgoals -m 700 /app/data
 USER lastgoals

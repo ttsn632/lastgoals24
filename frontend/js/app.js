@@ -84,7 +84,7 @@ function updateVisibleLeagues() {
   ui.leagues = visibleLeagueKeys(state, ui.filter);
 }
 
-const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow() });
+const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow({ pageUrl: (id) => api(`/spiel/${encodeURIComponent(id)}`) }) });
 let highlightTimer = null;
 
 function renderTicker() {
@@ -207,7 +207,8 @@ function renderAll() {
 
 // --- Match detail ("Spielstatistik") ---------------------------------------------
 //
-// Opened by the score in the middle of a match row. Shows the match's timeline
+// Opened by the score in the middle of a match row (the team names link to the
+// match page). Shows the match's timeline
 // (goals, cards incl. yellow, substitutions, VAR, missed penalties), which the
 // live data already carries; updated live like everything else. Matches that were
 // over before the server started have none: the backend loads them on demand.

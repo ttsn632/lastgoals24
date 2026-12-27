@@ -27,12 +27,18 @@ class Poller:
         broadcaster: Broadcaster,
         settings: Settings,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        on_change: Callable[[Iterable[Match]], None] | None = None,
     ) -> None:
+        """
+        Args:
+            on_change: Called with the new and changed matches of every poll.
+        """
         self.provider = provider
         self.store = store
         self.broadcaster = broadcaster
         self.settings = settings
         self._clock = clock
+        self._on_change = on_change
         self._lock = asyncio.Lock()
         self._goal_timer: asyncio.TimerHandle | None = None
         """Runs while goals are being teased, see `_show_teased_goals`."""
@@ -75,6 +81,8 @@ class Poller:
     def _publish(self, matches: Iterable[Match], now: datetime) -> ChangeBatch | None:
         batch = self.store.apply(matches, now, self.provider.leagues())
         if batch is not None:
+            if self._on_change is not None:
+                self._on_change(batch.matches)
             self.broadcaster.publish(batch)
         self._schedule_teased_goals()
         return batch

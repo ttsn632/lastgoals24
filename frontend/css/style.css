@@ -150,7 +150,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .m-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .m-home { flex-direction: row-reverse; text-align: right; }
-.m-name { padding: 2px 5px; border-radius: var(--radius-score); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-name { padding: 2px 5px; border-radius: var(--radius-score); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+a.m-name:hover { text-decoration: underline; }
 .m-short { display: none; }
 .m-crest { display: inline-flex; flex: none; }
 .m-cards { display: inline-flex; align-items: center; gap: 2px; flex: none; }

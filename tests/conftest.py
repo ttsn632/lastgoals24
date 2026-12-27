@@ -22,6 +22,14 @@ def stats_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+@pytest.fixture(autouse=True)
+def pages_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Likewise for the match pages."""
+    path = tmp_path / "pages" / "pages.sqlite"
+    monkeypatch.setenv("SEO_DB_PATH", str(path))
+    return path
+
+
 def make_match(**overrides: Any) -> Match:
     """A live Bundesliga match at 0:0 in the 30th minute, with overrides."""
     values: dict[str, Any] = {
