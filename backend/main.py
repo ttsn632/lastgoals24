@@ -16,10 +16,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated
+from urllib.parse import parse_qsl, quote, urlencode
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
@@ -34,7 +36,7 @@ from backend.poller import Poller
 from backend.providers import MatchProvider, MockProvider, ProviderError, create_provider
 from backend.security import content_security_policy
 from backend.static_files import VersionedStaticFiles
-from backend.stats import StatsResponse, VisitorStats, client_ip
+from backend.stats import IpNetwork, StatsResponse, VisitorStats, client_ip, in_networks
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
 
 if TYPE_CHECKING:
@@ -43,6 +45,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger("lastgoals24")
 
 SSE_RETRY_MS = 3000
+INTERN_COOKIE = "lg24_intern"
+"""Marks a browser as one of our own, set with `?intern`. The value is the same for all."""
+INTERN_COOKIE_SECONDS = 400 * 24 * 3600
+"""The longest that browsers allow. Every page view starts it again."""
+HASH_CLEANUP_SECONDS = 60
 API_DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
 
@@ -131,9 +138,16 @@ def create_app(
         broadcaster=broadcaster,
         provider=provider,
         poller=Poller(provider, store, broadcaster, settings, on_change=pages.record),
-        stats=VisitorStats(settings.stats_db_path, settings.timezone),
+        stats=VisitorStats(
+            settings.stats_db_path,
+            settings.timezone,
+            secret=settings.stats_secret.get_secret_value().strip()
+            if settings.stats_secret
+            else "",
+        ),
         pages=pages,
     )
+    excluded_networks = settings.stats_excluded_networks()
 
     accounts: Accounts | None = None
     if settings.enable_accounts:
@@ -145,6 +159,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("Lastgoals24 starting with provider %s", provider.name)
+        cleanup = asyncio.create_task(_delete_expired_hashes(state.stats))
         task: asyncio.Task[None] | None = None
         if start_poller:
             # First poll before serving, so the first visitor sees data at once.
@@ -162,10 +177,11 @@ def create_app(
         try:
             yield
         finally:
-            if task is not None:
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+            for running in (cleanup, task):
+                if running is not None:
+                    running.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await running
             state.poller.close()
             if accounts is not None:
                 await accounts.aclose()
@@ -193,7 +209,7 @@ def create_app(
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        response = await call_next(request)
+        response = _switch_intern(request) or await call_next(request)
         if request.url.path not in API_DOCS_PATHS:  # Swagger UI loads from a CDN
             response.headers.setdefault("Content-Security-Policy", csp)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -207,7 +223,11 @@ def create_app(
             and (_is_page(request) or request.url.path == "/api/matches")
             and response.status_code in (200, 304)
         ):
-            _count_visit(state.stats, request)
+            if _is_own_visit(request, excluded_networks):
+                if INTERN_COOKIE in request.cookies and _is_page(request):
+                    _set_intern_cookie(response, request)
+            else:
+                _count_visit(state.stats, request)
         return response
 
     @app.get("/api/matches", response_model=MatchesResponse)
@@ -242,6 +262,7 @@ def create_app(
 
     @app.get("/api/stream", response_class=EventSourceResponse)
     async def stream(
+        request: Request,
         last_event_id: Annotated[str | None, Header()] = None,
     ) -> AsyncIterator[ServerSentEvent]:
         """Server-Sent Events: one `changes` message per poll that changed anything,
@@ -254,7 +275,7 @@ def create_app(
         the page, which uses it to notice dead connections. Browsers reconnect
         automatically and send `Last-Event-ID`; missed batches are then replayed.
         """
-        subscription = broadcaster.subscribe()
+        subscription = broadcaster.subscribe(internal=_is_own_visit(request, excluded_networks))
         try:
             last_sent = store.version
             replay = _replay_for(last_event_id, store, broadcaster)
@@ -269,7 +290,7 @@ def create_app(
                     yield _batch_event(batch)
             while True:
                 # At least once per ping, so viewers staying past midnight count too.
-                state.stats.record_live(broadcaster.subscriber_count)
+                state.stats.record_live(broadcaster.viewer_count)
                 try:
                     async with asyncio.timeout(settings.sse_ping_seconds):
                         item = await subscription.next()
@@ -306,7 +327,9 @@ def create_app(
         if not _has_token(authorization, settings):
             raise HTTPException(status_code=404, detail="Not found")
         return StatsResponse(
-            live_viewers=broadcaster.subscriber_count, days=state.stats.last_days()
+            live_viewers=broadcaster.viewer_count,
+            unique_7d=state.stats.unique_visitors(),
+            days=state.stats.last_days(),
         )
 
     if settings.enable_dev_endpoints and isinstance(provider, MockProvider):
@@ -348,11 +371,56 @@ def _is_page(request: Request) -> bool:
     return path == "/" or (path.startswith("/spiel/") and "x-lg24-refresh" not in request.headers)
 
 
+def _switch_intern(request: Request) -> Response | None:
+    """Handle `?intern` and `?intern=off` on any page: stop or resume counting this browser.
+
+    Redirects to the same address without the parameter, so that nobody passes it on
+    with a copied link.
+    """
+    path = request.url.path
+    if request.method != "GET" or "intern" not in request.query_params or path.startswith("/api/"):
+        return None
+    query = [
+        (key, value)
+        for key, value in parse_qsl(request.url.query, keep_blank_values=True)
+        if key != "intern"
+    ]
+    # Exactly one leading slash: "//host" would lead to another website.
+    target = "/" + quote(request.scope["path"].lstrip("/"))
+    response = RedirectResponse(target + (f"?{urlencode(query)}" if query else ""), 303)
+    if request.query_params["intern"].strip().lower() == "off":
+        response.delete_cookie(INTERN_COOKIE)
+    else:
+        _set_intern_cookie(response, request)
+    return response
+
+
+def _set_intern_cookie(response: Response, request: Request) -> None:
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+    response.set_cookie(
+        INTERN_COOKIE,
+        "1",
+        max_age=INTERN_COOKIE_SECONDS,
+        secure=scheme == "https",
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _client_ip(request: Request) -> str:
+    return client_ip(request.headers, request.client.host if request.client else "")
+
+
+def _is_own_visit(request: Request, excluded: tuple[IpNetwork, ...]) -> bool:
+    """True for our own devices: marked with `?intern` or in `STATS_EXCLUDE_IPS`."""
+    return INTERN_COOKIE in request.cookies or in_networks(_client_ip(request), excluded)
+
+
 def _count_visit(stats: VisitorStats, request: Request) -> None:
     """Count a page load, or a data request as a visit if it is the visitor's first today."""
     is_page = _is_page(request)
     stats.record_visit(
-        ip=client_ip(request.headers, request.client.host if request.client else ""),
+        ip=_client_ip(request),
         user_agent=request.headers.get("user-agent", ""),
         # The referrer of a data request is our own page, not where the visitor came from.
         referrer=request.headers.get("referer", "") if is_page else "",
@@ -388,6 +456,13 @@ def _replay_for(
     if stream != store.stream_id or not raw_version.isdigit():
         return None
     return broadcaster.replay_since(stream, int(raw_version))
+
+
+async def _delete_expired_hashes(stats: VisitorStats) -> None:
+    """Delete old visitor hashes on time, even if nobody visits."""
+    while True:
+        stats.delete_expired_hashes()
+        await asyncio.sleep(HASH_CLEANUP_SECONDS)
 
 
 async def _sleep_then(delay: float, run: Callable[[], Awaitable[None]]) -> None:

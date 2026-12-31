@@ -24,7 +24,9 @@ QueueItem = ChangeBatch | str
 class Subscription:
     """One connected client."""
 
-    def __init__(self, max_queue: int) -> None:
+    def __init__(self, max_queue: int, *, internal: bool = False) -> None:
+        self.internal = internal
+        """One of our own devices, left out of the visitor statistics."""
         self.queue: asyncio.Queue[QueueItem] = asyncio.Queue(maxsize=max_queue)
         self.overflowed = False
 
@@ -62,9 +64,14 @@ class Broadcaster:
         """Number of connected clients."""
         return len(self._subscribers)
 
-    def subscribe(self) -> Subscription:
+    @property
+    def viewer_count(self) -> int:
+        """Number of connected clients without our own devices."""
+        return sum(not subscription.internal for subscription in self._subscribers)
+
+    def subscribe(self, *, internal: bool = False) -> Subscription:
         """Register a new client."""
-        subscription = Subscription(self._max_queue)
+        subscription = Subscription(self._max_queue, internal=internal)
         self._subscribers.add(subscription)
         return subscription
 

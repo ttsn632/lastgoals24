@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
+import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from backend import stats as stats_module
 from backend.config import Settings
-from backend.main import create_app
+from backend.main import INTERN_COOKIE, create_app
 from backend.providers import MockProvider
 from backend.stats import DIRECT, OTHER, VisitorStats, client_ip, is_bot, referrer_domain
 from tests.conftest import NOW
@@ -29,8 +35,8 @@ class Clock:
         return self.now
 
 
-def make_app(token: str | None = TOKEN) -> FastAPI:
-    settings = Settings(_env_file=None, stats_token=token)  # type: ignore[call-arg, arg-type]
+def make_app(token: str | None = TOKEN, **values: Any) -> FastAPI:
+    settings = Settings(_env_file=None, stats_token=token, **values)  # type: ignore[call-arg, arg-type]
     return create_app(settings, MockProvider(seed=1, clock=lambda: NOW), start_poller=False)
 
 
@@ -42,42 +48,158 @@ def browser(app: FastAPI, ip: str = "203.0.113.7", user_agent: str = DESKTOP) ->
     )
 
 
-async def read_stats(app: FastAPI) -> dict[str, object]:
+async def read_all(app: FastAPI) -> dict[str, Any]:
     async with browser(app) as http:
         response = await http.get("/api/stats", headers={"Authorization": f"Bearer {TOKEN}"})
     assert response.status_code == 200
-    data = response.json()
+    return response.json()  # type: ignore[no-any-return]
+
+
+async def read_stats(app: FastAPI) -> dict[str, object]:
+    data = await read_all(app)
     assert len(data["days"]) == 30
     return data["days"][0]  # type: ignore[no-any-return]
 
 
-def test_hash_and_salt_rotate_daily_at_local_midnight(stats_db: Path) -> None:
-    clock = Clock(datetime(2026, 12, 25, 22, 59, tzinfo=UTC))  # 23:59 in Berlin
+def visit(stats: VisitorStats, ip: str = "203.0.113.7", user_agent: str = DESKTOP) -> None:
+    stats.record_visit(ip=ip, user_agent=user_agent)
+
+
+def stored_hashes(path: Path) -> dict[bytes, str]:
+    with closing(sqlite3.connect(path)) as db:
+        return dict(db.execute("SELECT hash, day FROM recent_visitors"))
+
+
+def test_new_and_returning_visitors_within_a_week(stats_db: Path) -> None:
+    clock = Clock(datetime(2026, 12, 22, 12, 0, tzinfo=UTC))  # Tuesday
     stats = VisitorStats(stats_db, "Europe/Berlin", clock)
-    stats.record_visit(ip="203.0.113.7", user_agent=DESKTOP)
-    first_hashes, first_salt = set(stats._seen), stats._salt
-    stats.record_visit(ip="203.0.113.7", user_agent=DESKTOP)
-    assert stats._seen == first_hashes
-    assert stats._salt == first_salt
+    visit(stats)
+    visit(stats)
+    visit(stats, ip="198.51.100.1")
+    clock.now += timedelta(days=2)
+    visit(stats)
+    visit(stats)
+    visit(stats, user_agent=PHONE)
+    clock.now += timedelta(days=1)
+    visit(stats)
 
+    friday, thursday, _, tuesday = stats.last_days()[:4]
+    assert (tuesday.visitors, tuesday.new, tuesday.returning, tuesday.page_views) == (2, 2, 0, 3)
+    assert (thursday.visitors, thursday.new, thursday.returning) == (2, 1, 1)
+    assert (friday.visitors, friday.new, friday.returning) == (1, 0, 1)
+    assert stats.unique_visitors() == 3
+
+
+def test_salt_rotates_every_monday_at_local_midnight(stats_db: Path) -> None:
+    clock = Clock(datetime(2026, 12, 27, 22, 59, tzinfo=UTC))  # Sunday, 23:59 in Berlin
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock, secret="s3cret")
+    saturday, sunday, monday = (date(2026, 12, day) for day in (26, 27, 28))
+    assert stats._week_salt(saturday) == stats._week_salt(sunday) != stats._week_salt(monday)
+
+    visit(stats)
     clock.now += timedelta(minutes=1)
-    stats.record_visit(ip="203.0.113.7", user_agent=DESKTOP)
-    assert stats._salt != first_salt
-    assert len(stats._seen) == 1
-    assert stats._seen.isdisjoint(first_hashes)
-
+    visit(stats)
     today, yesterday = stats.last_days()[:2]
-    assert (today.day, today.visitors, today.page_views) == (date(2026, 12, 26), 1, 1)
-    assert (yesterday.day, yesterday.visitors, yesterday.page_views) == (date(2026, 12, 25), 1, 2)
+    assert (today.day, today.new, today.returning) == (monday, 1, 0)
+    assert (yesterday.day, yesterday.new, yesterday.returning) == (sunday, 1, 0)
+    assert stats.unique_visitors() == 1  # still the same person within 7 days
 
 
-def test_totals_survive_a_restart_and_contain_no_personal_data(stats_db: Path) -> None:
+def test_week_across_new_year_is_one_week(stats_db: Path) -> None:
+    clock = Clock(datetime(2026, 12, 31, 12, 0, tzinfo=UTC))
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock)
+    visit(stats)
+    clock.now += timedelta(days=1)
+    visit(stats)
+    assert (stats.last_days()[0].new, stats.last_days()[0].returning) == (0, 1)
+
+
+def test_hashes_differ_every_day_and_only_the_latest_is_kept(stats_db: Path) -> None:
+    clock = Clock()
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock)
+    visit(stats)
+    first = stored_hashes(stats_db)
+    clock.now += timedelta(days=1)
+    visit(stats)
+    second = stored_hashes(stats_db)
+    assert list(first.values()) == ["2026-12-25"]
+    assert list(second.values()) == ["2026-12-26"]
+    assert first.keys().isdisjoint(second)
+
+
+def test_hashes_are_deleted_after_seven_days(stats_db: Path) -> None:
+    clock = Clock()
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock)
+    visit(stats)
+    [visitor_hash] = stored_hashes(stats_db)
+    clock.now += timedelta(days=6)
+    stats.delete_expired_hashes()
+    assert len(stored_hashes(stats_db)) == stats.unique_visitors() == 1
+
+    clock.now += timedelta(days=1)
+    assert stats.unique_visitors() == 0  # even before the timer runs
+    stats.delete_expired_hashes()
+    assert stored_hashes(stats_db) == {}
+    assert visitor_hash not in all_bytes(stats_db)
+    assert stats.last_days()[7].visitors == 1  # the totals stay
+
+
+def test_hashes_are_deleted_without_any_visitor(stats_db: Path) -> None:
+    old = VisitorStats(stats_db, "Europe/Berlin", Clock(datetime.now(UTC) - timedelta(days=8)))
+    visit(old)
+    old.close()
+    assert len(stored_hashes(stats_db)) == 1
+    with TestClient(make_app()):  # runs the start-up code
+        assert stored_hashes(stats_db) == {}
+
+
+def test_visitor_with_changing_ipv6_address_is_recognised(stats_db: Path) -> None:
+    clock = Clock()
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock)
+    visit(stats, ip="2001:db8:1:2:aaaa::1")
+    clock.now += timedelta(days=1)
+    visit(stats, ip="2001:db8:1:2:bbbb::9")
+    visit(stats, ip="2001:db8:1:3::1")
+    assert (stats.last_days()[0].new, stats.last_days()[0].returning) == (1, 1)
+
+
+def all_bytes(path: Path) -> bytes:
+    """The database file together with its write-ahead log."""
+    return b"".join(file.read_bytes() for file in sorted(path.parent.glob(f"{path.name}*")))
+
+
+@pytest.mark.parametrize("secret", ["", "s3cret-from-env"])
+def test_database_contains_no_personal_data(stats_db: Path, secret: str) -> None:
+    stats = VisitorStats(stats_db, "Europe/Berlin", Clock(), secret=secret)
+    stats.record_visit(
+        ip="203.0.113.7", user_agent=PHONE, referrer="https://www.google.com/search?q=private"
+    )
+    day = date(2026, 12, 25)
+    unkeyed = hashlib.blake2b(f"203.0.113.7\0{PHONE}".encode(), digest_size=16).digest()
+    assert stats._visitor_hash(day, "203.0.113.7", PHONE) in stored_hashes(stats_db)
+    for stored in (all_bytes(stats_db), stats.close() or all_bytes(stats_db)):
+        for private in (b"203.0.113", b"iPhone", b"private", unkeyed):
+            assert private not in stored
+        for key in (stats._secret, stats._week_salt(day)):
+            assert key not in stored
+            assert key.hex().encode() not in stored
+
+
+def test_restart_with_a_secret_recognises_visitors(stats_db: Path) -> None:
+    clock = Clock()
+    for secret, visitors in (("s3cret", 1), ("s3cret", 1), ("", 2)):
+        stats = VisitorStats(stats_db, "Europe/Berlin", clock, secret=secret)
+        visit(stats)
+        assert (stats.last_days()[0].visitors, stats.unique_visitors()) == (visitors, visitors)
+        stats.close()
+
+
+def test_totals_survive_a_restart(stats_db: Path) -> None:
     before = VisitorStats(stats_db, "Europe/Berlin", Clock())
     before.record_visit(
         ip="203.0.113.7", user_agent=PHONE, referrer="https://www.google.com/search?q=secret"
     )
     before.record_live(5)
-    [visitor_hash] = before._seen
     before.close()
 
     after = VisitorStats(stats_db, "Europe/Berlin", Clock())
@@ -88,10 +210,39 @@ def test_totals_survive_a_restart_and_contain_no_personal_data(stats_db: Path) -
     assert today.live_peak == 5
     assert today.referrers == {DIRECT: 1, "google.com": 1}
 
-    after.close()
-    stored = stats_db.read_bytes()
-    for private in (b"203.0.113.7", b"iPhone", b"secret", visitor_hash):
-        assert private not in stored
+
+def test_older_database_keeps_its_totals_and_marks_the_split_as_unknown(stats_db: Path) -> None:
+    stats_db.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(stats_db)) as db:
+        db.executescript(
+            "CREATE TABLE daily (day TEXT PRIMARY KEY, visitors INTEGER NOT NULL DEFAULT 0,"
+            " page_views INTEGER NOT NULL DEFAULT 0, live_peak INTEGER NOT NULL DEFAULT 0);"
+            "INSERT INTO daily VALUES ('2026-12-25', 200, 300, 9), ('2026-12-23', 0, 0, 1);"
+        )
+    clock = Clock()
+    for _ in range(2):  # the second start finds the updated file
+        stats = VisitorStats(stats_db, "Europe/Berlin", clock, secret="s3cret")
+        visit(stats)
+        today, _, idle = stats.last_days()[:3]
+        assert (today.visitors, today.new, today.returning) == (201, None, None)
+        assert (idle.new, idle.returning, idle.live_peak) == (0, 0, 1)
+        stats.close()
+    clock.now += timedelta(days=1)
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock, secret="s3cret")
+    visit(stats)
+    visit(stats, user_agent=PHONE)
+    assert (stats.last_days()[0].new, stats.last_days()[0].returning) == (1, 1)
+
+
+def test_number_of_stored_hashes_is_limited(
+    stats_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stats_module, "MAX_VISITORS_PER_DAY", 2)
+    stats = VisitorStats(stats_db, "Europe/Berlin", Clock())
+    for n in range(4):
+        visit(stats, ip=f"10.0.0.{n}")
+    assert len(stored_hashes(stats_db)) == 2
+    assert (stats.last_days()[0].visitors, stats.last_days()[0].page_views) == (2, 4)
 
 
 def test_live_peak_starts_again_every_day(stats_db: Path) -> None:
@@ -237,3 +388,85 @@ async def test_stats_are_off_without_a_configured_token(token: str | None) -> No
         for authorization in ("", "Bearer ", "Bearer None"):
             response = await http.get("/api/stats", headers={"Authorization": authorization})
             assert response.status_code == 404
+
+
+async def test_endpoint_returns_new_returning_and_unique_visitors() -> None:
+    app = make_app()
+    clock = Clock()
+    app.state.lastgoals.stats._clock = clock
+    async with browser(app) as http, browser(app, user_agent=PHONE) as phone:
+        await http.get("/")
+        clock.now += timedelta(days=1)
+        await http.get("/")
+        await phone.get("/")
+    data = await read_all(app)
+    assert data.keys() == {"live_viewers", "unique_7d", "days"}
+    assert data["unique_7d"] == 2
+    today = data["days"][0]
+    assert today.keys() == {
+        "day", "visitors", "new", "returning", "page_views", "live_peak", "referrers"
+    }  # fmt: skip
+    assert (today["visitors"], today["new"], today["returning"]) == (2, 1, 1)
+
+
+async def test_intern_marks_the_browser_until_it_is_switched_off() -> None:
+    app = make_app()
+    async with browser(app) as http:
+        marked = await http.get("/?intern")
+        assert (marked.status_code, marked.headers["location"]) == (303, "/")
+        cookie = marked.headers["set-cookie"]
+        assert cookie.startswith(f"{INTERN_COOKIE}=1;")
+        assert "HttpOnly" in cookie and "Max-Age=34560000" in cookie and "Secure" not in cookie
+        page = await http.get("/")
+        assert INTERN_COOKIE in page.headers["set-cookie"]  # lasts as long as it is used
+        assert (await http.get("/api/matches")).status_code == 200
+        today = await read_stats(app)
+        assert (today["visitors"], today["page_views"], today["referrers"]) == (0, 0, {})
+
+        off = await http.get("/?intern=off")
+        assert (off.status_code, off.headers["location"]) == (303, "/")
+        assert INTERN_COOKIE not in http.cookies
+        assert "set-cookie" not in (await http.get("/")).headers
+    today = await read_stats(app)
+    assert (today["visitors"], today["page_views"]) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("url", "target"),
+    [
+        ("/spiel/a-b-2026-12-26?intern=1&x=a%20b&y=", "/spiel/a-b-2026-12-26?x=a+b&y="),
+        ("//evil.example/?intern", "/evil.example/"),
+        ("/%5Cevil.example?intern", "/%5Cevil.example"),
+        ("/%0d%0aX-Bad:1?intern", "/%0D%0AX-Bad%3A1"),
+    ],
+)
+async def test_intern_works_on_every_page_and_never_leaves_the_site(url: str, target: str) -> None:
+    async with browser(make_app()) as http:
+        response = await http.get(f"http://test{url}", headers={"X-Forwarded-Proto": "https"})
+    assert (response.status_code, response.headers["location"]) == (303, target)
+    assert "Secure" in response.headers["set-cookie"]
+
+
+async def test_intern_is_ignored_for_the_api() -> None:
+    async with browser(make_app()) as http:
+        response = await http.get("/api/matches?intern")
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+
+
+async def test_excluded_addresses_are_not_counted() -> None:
+    app = make_app(stats_exclude_ips=" 203.0.113.7, 198.51.100.0/24 ,2001:db8:1:2::/64,")
+    own = ["203.0.113.7", "::ffff:203.0.113.7", "198.51.100.200", "2001:db8:1:2:3::4"]
+    others = ["203.0.113.8", "2001:db8:1:3::4", "unknown"]
+    for ip in own + others:
+        async with browser(app, ip="172.17.0.1") as http:
+            page = await http.get("/", headers={"CF-Connecting-IP": ip})
+            assert "set-cookie" not in page.headers
+            await http.get("/api/matches", headers={"CF-Connecting-IP": ip})
+    today = await read_stats(app)
+    assert (today["visitors"], today["page_views"]) == (len(others), len(others))
+
+
+def test_wrong_excluded_address_stops_the_start() -> None:
+    with pytest.raises(ValidationError, match="stats_exclude_ips"):
+        Settings(_env_file=None, stats_exclude_ips="203.0.113.7, home")  # type: ignore[call-arg]

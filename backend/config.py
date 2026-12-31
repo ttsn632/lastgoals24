@@ -11,8 +11,10 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.stats import IpNetwork, parse_networks
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -78,7 +80,13 @@ class Settings(BaseSettings):
     frontend_dir: Path = PROJECT_ROOT / "frontend"
 
     stats_db_path: Path = PROJECT_ROOT / "data" / "stats.sqlite"
-    """SQLite file with the anonymous daily visitor totals."""
+    """SQLite file with the daily visitor totals and the visitor hashes of the last 7 days."""
+    stats_secret: SecretStr | None = None
+    """Secret the weekly salt of the visitor hashes is derived from. Without one a random
+    secret is used until the server stops, so visitors count again after a restart."""
+    stats_exclude_ips: str = ""
+    """Comma-separated IP addresses and networks (CIDR) whose visits are not counted,
+    e.g. "203.0.113.7,2001:db8:1:2::/64"."""
     stats_token: SecretStr | None = None
     """Secret for `GET /api/stats`. Without one the endpoint does not exist (404)."""
 
@@ -122,6 +130,16 @@ class Settings(BaseSettings):
     """Chat messages per user and day."""
     scan_daily_limit: int = Field(default=15, ge=0)
     """Slips read per user and day, from photos and betting accounts together."""
+
+    @field_validator("stats_exclude_ips")
+    @classmethod
+    def _check_networks(cls, value: str) -> str:
+        parse_networks(value)
+        return value
+
+    def stats_excluded_networks(self) -> tuple[IpNetwork, ...]:
+        """`stats_exclude_ips` as networks."""
+        return parse_networks(self.stats_exclude_ips)
 
     def resolved_provider(self) -> ProviderName:
         """Return the concrete provider to use, resolving `auto`.

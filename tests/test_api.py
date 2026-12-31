@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 import httpx
 import pytest
@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from backend.config import Settings
-from backend.main import AppState, create_app
+from backend.main import INTERN_COOKIE, AppState, create_app
 from backend.models import ChangeBatch, Match, MatchStatus, Score, Side, TimelineEvent, TimelineKind
 from backend.providers import ApiFootballProvider, MatchProvider, MockProvider
 from tests.conftest import NOW, make_match
@@ -230,6 +230,32 @@ def test_stream_sends_hello_then_changes(live_server: str) -> None:
     assert batch["version"] == 2
     assert changes["id"] == f"{batch['stream']}:2"
     assert [event["type"] for event in batch["events"]] == ["goal"]
+
+
+def test_own_devices_are_no_live_viewers() -> None:
+    settings = Settings(  # type: ignore[call-arg, arg-type]
+        _env_file=None,
+        stats_token="token",
+        stats_exclude_ips="198.51.100.1",
+        sse_ping_seconds=0.05,
+    )
+    application = create_app(settings, MockProvider(seed=4, clock=lambda: NOW), start_poller=False)
+    own = [{"Cookie": f"{INTERN_COOKIE}=1"}, {"CF-Connecting-IP": "198.51.100.1"}]
+    with (
+        serve(application) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+        ExitStack() as streams,
+    ):
+        open_streams = []  # an iterator that is thrown away closes its connection
+        for headers in [{}, *own]:
+            response = streams.enter_context(http.stream("GET", "/api/stream", headers=headers))
+            lines = response.iter_lines()
+            assert [e["event"] for e in read_events_from(lines, 2)] == ["hello", "ping"]
+            open_streams.append(lines)
+        health = http.get("/api/health").json()
+        stats = http.get("/api/stats", headers={"Authorization": "Bearer token"}).json()
+    assert health["clients"] == 3
+    assert (stats["live_viewers"], stats["days"][0]["live_peak"]) == (1, 1)
 
 
 def test_quiet_stream_sends_pings_between_changes() -> None:
