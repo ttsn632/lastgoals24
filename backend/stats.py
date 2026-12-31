@@ -121,7 +121,7 @@ def client_ip(headers: Mapping[str, str], peer: str) -> str:
     """The visitor's address behind Cloudflare and/or a reverse proxy.
 
     The headers can be forged. That is fine here (and only here): the address is
-    used for nothing but telling visitors apart.
+    used for nothing but telling visitors apart and leaving out our own networks.
     """
     forwarded = headers.get("x-forwarded-for", "").partition(",")[0]
     return headers.get("cf-connecting-ip", "").strip() or forwarded.strip() or peer
