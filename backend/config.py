@@ -82,8 +82,8 @@ class Settings(BaseSettings):
     stats_db_path: Path = PROJECT_ROOT / "data" / "stats.sqlite"
     """SQLite file with the daily visitor totals and the visitor hashes of the last 7 days."""
     stats_secret: SecretStr | None = None
-    """Secret the weekly salt of the visitor hashes is derived from. Without one a random
-    secret is used until the server stops, so visitors count again after a restart."""
+    """Secret the daily keys of the visitor hashes are derived from. Without one a random
+    secret is used until the server stops, so visitors count again as new after a restart."""
     stats_exclude_ips: str = ""
     """Comma-separated IP addresses and networks (CIDR) whose visits are not counted,
     e.g. "203.0.113.7,2001:db8:1:2::/64"."""

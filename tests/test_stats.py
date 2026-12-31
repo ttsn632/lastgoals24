@@ -70,7 +70,7 @@ def stored_hashes(path: Path) -> dict[bytes, str]:
         return dict(db.execute("SELECT hash, day FROM recent_visitors"))
 
 
-def test_new_and_returning_visitors_within_a_week(stats_db: Path) -> None:
+def test_new_and_returning_visitors(stats_db: Path) -> None:
     clock = Clock(datetime(2026, 12, 22, 12, 0, tzinfo=UTC))  # Tuesday
     stats = VisitorStats(stats_db, "Europe/Berlin", clock)
     visit(stats)
@@ -90,28 +90,30 @@ def test_new_and_returning_visitors_within_a_week(stats_db: Path) -> None:
     assert stats.unique_visitors() == 3
 
 
-def test_salt_rotates_every_monday_at_local_midnight(stats_db: Path) -> None:
+def test_visitor_on_sunday_and_monday_is_returning(stats_db: Path) -> None:
     clock = Clock(datetime(2026, 12, 27, 22, 59, tzinfo=UTC))  # Sunday, 23:59 in Berlin
-    stats = VisitorStats(stats_db, "Europe/Berlin", clock, secret="s3cret")
-    saturday, sunday, monday = (date(2026, 12, day) for day in (26, 27, 28))
-    assert stats._week_salt(saturday) == stats._week_salt(sunday) != stats._week_salt(monday)
-
+    stats = VisitorStats(stats_db, "Europe/Berlin", clock)
     visit(stats)
     clock.now += timedelta(minutes=1)
     visit(stats)
-    today, yesterday = stats.last_days()[:2]
-    assert (today.day, today.new, today.returning) == (monday, 1, 0)
-    assert (yesterday.day, yesterday.new, yesterday.returning) == (sunday, 1, 0)
-    assert stats.unique_visitors() == 1  # still the same person within 7 days
+    monday, sunday = stats.last_days()[:2]
+    assert (monday.day, monday.new, monday.returning) == (date(2026, 12, 28), 0, 1)
+    assert (sunday.day, sunday.new, sunday.returning) == (date(2026, 12, 27), 1, 0)
+    assert stats.unique_visitors() == 1
 
 
-def test_week_across_new_year_is_one_week(stats_db: Path) -> None:
-    clock = Clock(datetime(2026, 12, 31, 12, 0, tzinfo=UTC))
+@pytest.mark.parametrize(("days_ago", "new", "returning"), [(1, 0, 1), (6, 0, 1), (7, 1, 0)])
+@pytest.mark.parametrize("weekday", range(7))
+def test_visitor_is_returning_within_seven_days(
+    stats_db: Path, weekday: int, days_ago: int, new: int, returning: int
+) -> None:
+    clock = Clock(datetime(2026, 12, 21 + weekday, 12, 0, tzinfo=UTC))
     stats = VisitorStats(stats_db, "Europe/Berlin", clock)
     visit(stats)
-    clock.now += timedelta(days=1)
+    clock.now += timedelta(days=days_ago)
     visit(stats)
-    assert (stats.last_days()[0].new, stats.last_days()[0].returning) == (0, 1)
+    assert (stats.last_days()[0].new, stats.last_days()[0].returning) == (new, returning)
+    assert stats.unique_visitors() == 1
 
 
 def test_hashes_differ_every_day_and_only_the_latest_is_kept(stats_db: Path) -> None:
@@ -180,7 +182,7 @@ def test_database_contains_no_personal_data(stats_db: Path, secret: str) -> None
     for stored in (all_bytes(stats_db), stats.close() or all_bytes(stats_db)):
         for private in (b"203.0.113", b"iPhone", b"private", unkeyed):
             assert private not in stored
-        for key in (stats._secret, stats._week_salt(day)):
+        for key in (stats._secret, stats._day_key(day)):
             assert key not in stored
             assert key.hex().encode() not in stored
 
@@ -192,6 +194,17 @@ def test_restart_with_a_secret_recognises_visitors(stats_db: Path) -> None:
         visit(stats)
         assert (stats.last_days()[0].visitors, stats.unique_visitors()) == (visitors, visitors)
         stats.close()
+
+
+@pytest.mark.parametrize(("secret", "warnings"), [("", 1), ("  ", 1), ("s3cret", 0)])
+def test_missing_secret_is_logged_once_at_the_start(
+    secret: str, warnings: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    with TestClient(make_app(stats_secret=secret)) as http:
+        http.get("/", headers={"User-Agent": DESKTOP})
+    messages = [record.getMessage() for record in caplog.records]
+    assert sum("STATS_SECRET" in message for message in messages) == warnings
+    assert "s3cret" not in caplog.text
 
 
 def test_totals_survive_a_restart(stats_db: Path) -> None:

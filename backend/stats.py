@@ -1,16 +1,15 @@
 """Visitor counting without tracking cookies, browser identifiers or third parties.
 
-A visitor is recognised by a keyed hash of IP address and user agent. The salt
-changes every week (Monday, local time) and is derived from a secret that is never
-written to the database. Each day has its own key derived from that salt, so the
-stored hashes of one visitor on two days cannot be linked without the secret.
+A visitor is recognised by a keyed hash of IP address and user agent. Each day has
+its own key, derived from a secret that is never written to the database. So the
+hashes of one visitor on two days cannot be linked without the secret.
 
 The database holds one hash per visitor, the one of the last day they came. It is
-deleted after `HASH_DAYS` days. Daily totals stay. An IP address or a user agent
-never reaches the disk.
+deleted after `HASH_DAYS` days, so a visitor who stays away that long counts as new.
+Daily totals stay. An IP address or a user agent never reaches the disk.
 
-Without a configured secret a random one is used until the server stops. Somebody
-who visits before and after a restart is then counted twice.
+Without a configured secret a random one is used until the server stops, and a
+warning is logged. Somebody who visits before and after a restart is then counted twice.
 """
 
 from __future__ import annotations
@@ -91,10 +90,11 @@ class DayStats(BaseModel):
     day: date
     visitors: int = 0
     new: int | None = 0
-    """Visitors not seen before in the same week (Monday to Sunday). None for days
-    counted before this was recorded."""
+    """Visitors not seen on the `HASH_DAYS` - 1 days before. None for days counted before
+    this was recorded."""
     returning: int | None = 0
-    """Visitors already seen on an earlier day of the same week. None like `new`."""
+    """Visitors already seen within the last `HASH_DAYS` days including today, on an
+    earlier day. None like `new`."""
     page_views: int = 0
     live_peak: int = 0
     """Most SSE connections open at the same time."""
@@ -177,6 +177,8 @@ class VisitorStats:
         self._timezone = ZoneInfo(timezone)
         self._clock = clock
         self._connection: sqlite3.Connection | None = None
+        if not secret:
+            logger.warning("STATS_SECRET is empty: visitors count again as new after every restart")
         self._secret = secret.encode() or secrets.token_bytes(32)
         self._day: date | None = None
         self._cleaned: date | None = None
@@ -206,9 +208,7 @@ class VisitorStats:
                 is_first_today = last_visit != day and _visitors_on(db, day) < MAX_VISITORS_PER_DAY
                 if not is_first_today and not page_view:
                     return
-                is_returning = (
-                    is_first_today and last_visit is not None and _week(last_visit) == _week(day)
-                )
+                is_returning = is_first_today and last_visit is not None
                 db.execute(
                     "INSERT INTO daily"
                     " (day, visitors, new_visitors, returning_visitors, page_views)"
@@ -347,16 +347,14 @@ class VisitorStats:
                 return day
         return None
 
-    def _week_salt(self, day: date) -> bytes:
-        """The salt of the week the day belongs to. Exists in memory only."""
-        year, week = _week(day)
-        return hmac.digest(self._secret, f"{year}-W{week:02}".encode(), "sha256")
+    def _day_key(self, day: date) -> bytes:
+        """The key of the day's hashes. Exists in memory only."""
+        return hmac.digest(self._secret, day.isoformat().encode(), "sha256")
 
     def _visitor_hash(self, day: date, ip: str, user_agent: str) -> bytes:
         """What is stored for a visitor on a day; a different value every day."""
-        key = hmac.digest(self._week_salt(day), day.isoformat().encode(), "sha256")
         message = f"{_household(ip)}\0{user_agent}".encode()
-        return hashlib.blake2b(message, key=key, digest_size=16).digest()
+        return hashlib.blake2b(message, key=self._day_key(day), digest_size=16).digest()
 
     def _open(self) -> sqlite3.Connection:
         if self._connection is None:
@@ -378,12 +376,6 @@ class VisitorStats:
                 raise
             self._connection = connection
         return self._connection
-
-
-def _week(day: date) -> tuple[int, int]:
-    """ISO year and week; weeks start on Monday."""
-    year, week, _ = day.isocalendar()
-    return year, week
 
 
 def _first_hash_day(today: date) -> str:
