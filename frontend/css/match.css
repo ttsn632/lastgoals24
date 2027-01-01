@@ -1,9 +1,14 @@
-/* Match pages (/spiel/...). Colours, fonts and radii come from theme.css, the timeline
+/* Match pages (/spiel/..., /en/match/...). Colours, fonts and radii come from theme.css, the timeline
    (.md-*, .tl-*) from style.css. The colours of the league and the clubs arrive as
    variables on .match-page, see backend/pages/render.py. */
 
 .match-page { max-width: 720px; padding-top: 16px; padding-bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .mp-all { margin-left: auto; text-decoration: none; font-weight: 600; }
+@media (max-width: 389px) {
+  /* Logo, this and the language in one line. */
+  .topbar-inner { gap: 6px; }
+  .mp-all { padding: 5px 6px; font-size: var(--font-size-tiny); }
+}
 
 .mp-card { background: var(--card); border-radius: var(--radius-goals); box-shadow: var(--shadow-card); overflow: hidden; }
 .mp-title { margin: 16px 16px 0; font-size: var(--font-size-heading); font-weight: 700; text-align: center; overflow-wrap: anywhere; }

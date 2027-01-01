@@ -10,6 +10,7 @@ from xml.etree import ElementTree
 import pytest
 from pydantic import ValidationError
 
+from backend.languages import site_languages
 from backend.leagues import TOP_LEAGUES
 from backend.models import MatchStatus, Team
 from backend.tv_rights import (
@@ -180,6 +181,44 @@ def test_slots_count_in_every_country_of_the_box() -> None:
     sunday = make_match(kickoff=datetime(2026, 12, 20, 14, 30, tzinfo=UTC))
     texts = {c.code: c.text for c in current_tv_rights().channels(DAY, 78, sunday)}
     assert (texts["DE"], texts["AT"], texts["PL"]) == ("DAZN", "DAZN", "Eleven Sports")
+
+
+@pytest.mark.parametrize(
+    ("language", "first", "then"),
+    [
+        ("de", "DE AT CH TR", "Albanien Argentinien Australien Belgien"),
+        ("en", "GB DE AT CH TR", "Albania Argentina Australia Belgium"),
+        ("pt", "BR DE AT CH TR", "Albânia"),
+        ("tr", "TR DE AT CH", "ABD Arjantin Arnavutluk"),
+    ],
+)
+def test_order_of_the_countries_in_a_language(language: str, first: str, then: str) -> None:
+    countries = list(current_tv_rights(site_languages()[language]).countries.values())
+    codes = first.split()
+    assert [country.code for country in countries[: len(codes)]] == codes
+    names = [country.name for country in countries[len(codes) :]]
+    assert " ".join(names).startswith(then)
+    assert {country.code for country in countries} == set(COUNTRIES)
+
+
+def test_accents_do_not_change_the_order() -> None:
+    countries = current_tv_rights(site_languages()["tr"]).countries.values()
+    names = " ".join(country.name for country in countries)
+    assert "Brezilya Çekya Danimarka" in names
+    assert "Hindistan Hırvatistan Hollanda İrlanda" in names
+
+
+def test_german_words_in_the_table_are_translated() -> None:
+    turkish = current_tv_rights(site_languages()["tr"])
+    shown = " ".join(
+        text
+        for country in turkish.countries.values()
+        for line in country.leagues.values()
+        for text in (line.text, *(slot.text for slot in line.slots))
+    )
+    assert "CANAL+ (Fransızca)" in shown
+    for word in ("frz.", "ital.", "Dritte Programme", "Konferenz", "Free-TV"):
+        assert word not in shown
 
 
 def test_guide_for_the_browser_starts_with_the_visitors_country() -> None:

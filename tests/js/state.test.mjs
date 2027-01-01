@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import "./texts.mjs";
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatMinute, initials, matchesFilter, normalize, phaseOf, readableTextColor, statusLabel, teamColor, varDecision } from "../../frontend/js/format.js";
 import { soundSettings } from "../../frontend/js/sound.js";
 import { countryCode, leagueCode } from "../../frontend/js/codes.js";

@@ -513,11 +513,17 @@ async def test_missing_events_are_loaded_once_and_broadcast() -> None:
 
 
 async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -> None:
-    current = state(app).tv
-    state(app).tv = replace(current, valid_from=date.min, valid_until=date.max)
+    state(app).tv = {
+        code: replace(rights, valid_from=date.min, valid_until=date.max)
+        for code, rights in state(app).tv.items()
+    }
     async with client(app) as http:
         austria = (await http.get("/api/matches", headers={"CF-IPCountry": "AT"})).json()["tv"]
         default = (await http.get("/api/matches")).json()["tv"]
+        french = (await http.get("/api/matches?lang=fr", headers={"CF-IPCountry": "AT"})).json()[
+            "tv"
+        ]
+        unknown = (await http.get("/api/matches?lang=xx")).json()["tv"]
     assert [country["code"] for country in austria["countries"][:2]] == ["AT", "DE"]
     assert default["countries"][0]["name"] == "Deutschland"
     assert len(default["countries"]) == 32
@@ -535,3 +541,8 @@ async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -
         "text": "DAZN",
     }
     assert "218" not in default["countries"][0]["leagues"]  # not reliably known for Germany
+    assert french["texts"]["title"] == "Sur quelle chaîne voir le match ?"
+    assert [country["name"] for country in french["countries"][:2]] == ["Autriche", "France"]
+    in_austria = french["countries"][0]["leagues"]
+    assert in_austria["218"]["text"] == "Sky · certains matchs en clair: ORF 1"
+    assert unknown == default

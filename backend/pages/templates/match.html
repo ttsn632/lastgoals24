@@ -2,7 +2,7 @@
 
 {% macro crest(team, side) %}
 {% if team.logo %}
-<img class="crest" src="{{ team.logo }}" alt="Wappen {{ team.name }}" width="44" height="44" referrerpolicy="no-referrer" decoding="async">
+<img class="crest" src="{{ team.logo }}" alt="{{ t("page.crest", team=team.name) }}" width="44" height="44" referrerpolicy="no-referrer" decoding="async">
 {% else %}
 <span class="crest crest-badge mp-badge-{{ side }}" aria-hidden="true">{{ team.initials }}</span>
 {% endif %}
@@ -10,7 +10,7 @@
 
 {% macro cards(number) %}
 {% if number %}
-<span class="mp-cards"><span class="rc" role="img" aria-label="{{ number }}× Rote Karte"></span>{% if number > 1 %}<span class="rc-n">×{{ number }}</span>{% endif %}</span>
+<span class="mp-cards"><span class="rc" role="img" aria-label="{{ t("events.red_cards", number=number) }}"></span>{% if number > 1 %}<span class="rc-n">×{{ number }}</span>{% endif %}</span>
 {% endif %}
 {% endmacro %}
 
@@ -25,7 +25,7 @@
 
 {# The same box as `tvBox` in frontend/js/tv.js. #}
 {% macro channels(row, own=false) %}
-<li class="tv-row{{ ' is-own' if own }}"><svg class="flag" viewBox="0 0 24 16" aria-hidden="true"><use href="/flags.svg#{{ row.code | lower }}"></use></svg><span class="tv-country">{{ row.name }}</span><span class="tv-channels{{ ' is-unknown' if not row.text }}">{{ row.text or tv_texts.NO_CHANNEL }}</span></li>
+<li class="tv-row{{ ' is-own' if own }}"><svg class="flag" viewBox="0 0 24 16" aria-hidden="true"><use href="/flags.svg#{{ row.code | lower }}"></use></svg><span class="tv-country">{{ row.name }}</span><span class="tv-channels{{ ' is-unknown' if not row.text }}">{{ row.text or t('tv.no_channel') }}</span></li>
 {% endmacro %}
 
 {% block head %}
@@ -33,9 +33,10 @@
   <meta name="description" content="{{ description }}">
   <meta name="robots" content="{{ 'index, follow' if indexable else 'noindex, follow' }}">
   <link rel="canonical" href="{{ url }}">
+  {{ alternates }}
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Lastgoals24">
-  <meta property="og:locale" content="de_DE">
+  <meta property="og:site_name" content="{{ site }}">
+  <meta property="og:locale" content="{{ language.og_locale }}">
   <meta property="og:title" content="{{ title }}">
   <meta property="og:description" content="{{ description }}">
   <meta property="og:url" content="{{ url }}">
@@ -56,37 +57,37 @@
     <article class="mp-card">
       <div class="md-league">
         {% if league_logo %}<img class="league-logo" src="{{ league_logo }}" alt="" width="16" height="16" referrerpolicy="no-referrer" decoding="async">{% endif %}
-        <span class="league-name">{{ league.name }}</span>
+        <span class="league-name">{{ league }}</span>
         <span class="country">{{ country }}</span>
       </div>
       <h1 class="mp-title">{{ home.name }} – {{ away.name }}</h1>
       <div class="mp-teams is-{{ phase }}">
         <div class="mp-team">{{ crest(home, "home") }}<span>{{ home.name }}</span>{{ cards(red_cards.home) }}</div>
-        <div class="mp-score"><b>{{ score }}</b>{% if halftime %}<small>Halbzeit {{ halftime }}</small>{% endif %}</div>
+        <div class="mp-score"><b>{{ score }}</b>{% if halftime %}<small>{{ t("page.half_time", score=halftime) }}</small>{% endif %}</div>
         <div class="mp-team">{{ crest(away, "away") }}<span>{{ away.name }}</span>{{ cards(red_cards.away) }}</div>
       </div>
       <p class="mp-status is-{{ phase }}{{ ' is-postponed' if postponed }}">{{ status }}</p>
       <p class="mp-meta">
       {% if postponed and kickoff_known %}
-        Geplant war: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>. Der neue Termin steht noch nicht fest.
+        {{ t("page.was_planned") }} <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>. {{ t("page.no_new_date") }}
       {% elif kickoff_known %}
-        Anstoß: <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>
+        {{ t("page.kickoff") }} <time datetime="{{ kickoff_iso }}">{{ kickoff }}</time>
       {% elif not cancelled %}
-        Anstoß: Termin noch offen
+        {{ t("page.kickoff_open") }}
       {% endif %}
-      {% if venue %}<br>Stadion: {{ venue }}{% endif %}
+      {% if venue %}<br>{{ t("page.venue", venue=venue) }}{% endif %}
       </p>
       {% if moved %}<p class="mp-moved">{{ moved }}</p>{% endif %}
     </article>
 
     {% if tv %}
     <section class="mp-card tv-box">
-      <h2 class="tv-title">📺 {{ tv_texts.BOX_TITLE }}</h2>
+      <h2 class="tv-title">📺 {{ t('tv.box_title') }}</h2>
       <p class="tv-question">{{ tv_question }}</p>
       <ul class="tv-list">{{ channels(tv.own, own=true) }}</ul>
       {% if tv.others %}
       <details class="tv-more">
-        <summary>{{ tv_texts.ALL_COUNTRIES }}</summary>
+        <summary>{{ t('tv.all_countries') }}</summary>
         <ul class="tv-list">
         {% for row in tv.others %}
         {{ channels(row) }}
@@ -94,16 +95,16 @@
         </ul>
       </details>
       {% endif %}
-      <p class="tv-note">{{ tv_texts.NOTE }}</p>
+      <p class="tv-note">{{ t('tv.note') }}</p>
     </section>
     {% endif %}
 
     {% if goals %}
     <section class="mp-card mp-section">
-      <h2>Torschützen</h2>
+      <h2>{{ t("page.goals") }}</h2>
       <ol class="mp-goals">
       {% for goal in goals %}
-        <li class="is-{{ goal.side }}">{% if goal.score %}<b>{{ goal.score }}</b> {% endif %}<span>{{ goal.scorer }}{% if goal.note %} ({{ goal.note }}){% endif %}</span> <small>{{ goal.minute }}</small></li>
+        <li class="is-{{ goal.side }}">{% if goal.score %}<b>{{ goal.score }}</b> {% endif %}<span>{{ goal.scorer or t("page.unknown_scorer") }}{% if goal.note %} ({{ goal.note }}){% endif %}</span> <small>{{ goal.minute }}</small></li>
       {% endfor %}
       </ol>
     </section>
@@ -111,15 +112,21 @@
 
     {% if report %}
     <section class="mp-card mp-section">
-      <h2>Spielbericht</h2>
+      <h2>{{ t("page.report") }}</h2>
       <p>{{ report }}</p>
-      <p class="mp-note">Spielbericht automatisch aus Spieldaten erstellt.</p>
+      <p class="mp-note">{{ t("page.report_note") }}</p>
+    </section>
+    {% elif article %}
+    <section class="mp-card mp-section">
+      <h2>{{ t("article.heading") }}</h2>
+      <p>{{ article }}</p>
+      <p class="mp-note">{{ t("article.note") }}</p>
     </section>
     {% endif %}
 
     {% if not upcoming %}
     <section class="mp-card mp-section">
-      <h2>Spielverlauf</h2>
+      <h2>{{ t("page.timeline") }}</h2>
       {% if timeline %}
       <ol class="md-timeline">
       {% for row in timeline %}
@@ -142,10 +149,10 @@
 
     {% if others %}
     <section class="mp-card mp-section">
-      <h2>{{ league.name }} am {{ day }}</h2>
+      <h2>{{ t("page.others", league=league, date=day) }}</h2>
       <ul class="mp-others">
       {% for other in others %}
-        <li><a href="/spiel/{{ other.slug }}"><span>{{ other.home }} – {{ other.away }}</span> <b>{{ other.score or "–:–" }}</b></a></li>
+        <li><a href="{{ language.match_prefix }}{{ other.slug }}"><span>{{ other.home }} – {{ other.away }}</span> <b>{{ other.score }}</b></a></li>
       {% endfor %}
       </ul>
     </section>

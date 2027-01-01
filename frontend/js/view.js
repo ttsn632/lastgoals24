@@ -10,6 +10,8 @@
 //   /?tab=finished             a tab of today (all, finished, upcoming)
 //   /?date=2026-12-26          another day, also with `tab`
 
+import { t, weekday } from "./i18n.js";
+
 export const TABS = ["live", "all", "finished", "upcoming"];
 
 /** Calendar day "YYYY-MM-DD" of a moment (in ms) in a time zone. */
@@ -70,17 +72,21 @@ export function neighbourDay(day, step, { first, last }) {
   return next > last ? null : next < first ? first : next;
 }
 
-const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "UTC" });
-
 /** Text of the date bar: `{ name: "Heute", date: "Do 01.01." }`. */
 export function dayLabel(day, today) {
-  const weekday = WEEKDAY.format(new Date(`${day}T00:00:00Z`));
-  const [, month, date] = day.split("-");
-  const near = { [today]: "Heute", [addDays(today, -1)]: "Gestern", [addDays(today, 1)]: "Morgen" }[day];
-  return { name: near ?? weekday, date: `${weekday.slice(0, 2)} ${date}.${month}.` };
+  const near = { [today]: "ui.today", [addDays(today, -1)]: "ui.yesterday", [addDays(today, 1)]: "ui.tomorrow" }[day];
+  return {
+    name: near ? t(near) : weekday(day, "long"),
+    date: t("ui.day_short", { weekday: weekday(day, "short"), ...parts(day) }),
+  };
 }
 
 /** "26.12.2026" */
 export function formatDay(day) {
-  return day.split("-").reverse().join(".");
+  return t("ui.day_full", parts(day));
+}
+
+function parts(day) {
+  const [year, mm, dd] = day.split("-");
+  return { year, mm, dd };
 }

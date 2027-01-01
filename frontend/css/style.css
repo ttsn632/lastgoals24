@@ -52,6 +52,26 @@ button, input, select { font: inherit; color: inherit; }
 .tool-btn { background: var(--button-bg); color: var(--button-text); border: 1px solid var(--button-border); padding: 4px 10px; cursor: pointer; font-size: var(--font-size-small); border-radius: var(--radius-button); }
 .tool-btn:hover { background: var(--button-hover); }
 
+/* --- Language menu and the hint about the visitor's language ---------------- */
+
+.lang-menu { position: relative; flex: none; }
+.lang-menu summary { list-style: none; user-select: none; font-weight: 600; white-space: nowrap; }
+.lang-menu summary::-webkit-details-marker { display: none; }
+.lang-menu summary::after { content: " ▾"; color: var(--muted); }
+.lang-menu ul {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 150px; margin: 0; padding: 6px; list-style: none;
+  background: var(--card); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-pop); border-radius: var(--radius-control);
+}
+.lang-menu a { display: block; padding: 8px 10px; border-radius: var(--radius-segment); font-size: var(--font-size); text-decoration: none; }
+.lang-menu a:hover { background: var(--row-hover); }
+.lang-menu a[aria-current] { font-weight: 700; background: var(--segment-bg); }
+
+.lang-hint { background: var(--newest); color: var(--text); border-bottom: 1px solid var(--border); font-size: var(--font-size-small); }
+.lang-hint .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 16px; }
+.lang-hint span { padding-top: 8px; }
+.lang-hint a, .lang-hint button { padding: 8px 0; }
+.lang-hint-link { font-weight: 700; }
+
 /* --- Sound toggle ---------------------------------------------------------- */
 
 .sound-control { display: inline-flex; align-items: center; gap: 4px; }
@@ -392,7 +412,8 @@ a.m-name[href]:hover { text-decoration: underline; }
   .wrap { padding: 0 10px; }
   .topbar-inner { gap: 8px; min-height: 0; padding-top: 8px; padding-bottom: 8px; }
   .conn { display: none; }
-  .topbar-tools { width: 100%; margin-left: 0; justify-content: space-between; }
+  .topbar-tools { order: 1; width: 100%; margin-left: 0; justify-content: space-between; }
+  .lang-menu { margin-left: auto; }
 
   .layout { padding-top: 10px; }
   .layout, .layout[data-dock] { grid-template-columns: minmax(0, 1fr); }

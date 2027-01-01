@@ -1,5 +1,5 @@
 // The box "Wo läuft das Spiel?": TV channels of a match, country by country. The server sends the
-// table and the wording once (see backend/tv_rights.py and backend/tv_texts.py):
+// table and the wording once in the language of the page (see backend/tv_rights.py):
 // `{ texts, countries: [{ code, name, leagues: { <API-Football id>: { text, only_team, slots } } }] }`,
 // the visitor's country first. A match in one of the `slots` (`{ weekday, time, timezone, text }`)
 // shows the text of the slot instead, unless its date is still open (`kickoff` is only a

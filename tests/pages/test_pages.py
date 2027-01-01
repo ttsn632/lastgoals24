@@ -464,7 +464,7 @@ async def test_last_known_score_is_not_called_the_result(
     assert label in html and "<b>1:0</b>" in html and "E. Erster" in html
     assert "<b>0:0</b>" not in html and "endet 1:0" not in html and "1:0" not in title(html)
     assert robots(html) == "index, follow"
-    assert site.pages.archive.next_report(site.clock.now + timedelta(days=1)) is None
+    assert site.pages.archive.next_report("de", site.clock.now + timedelta(days=1)) is None
 
     await site.show(finished())
     html = await site.html(PATH)
@@ -743,7 +743,7 @@ async def test_page_names_the_channels_of_all_countries(site: Site) -> None:
     assert rows(default)[0] == germany
     assert ("pl", "Polen", "Eleven Sports") in rows(default)
     assert default.count("is-own") == 1
-    assert default.index("is-own") < default.index("<details") < default.index(">Österreich<")
+    assert default.index("is-own") < default.index("tv-more") < default.index(">Österreich<")
 
     turkey = (await site.get(PATH, CF_IPCountry="TR")).text
     assert rows(turkey)[:2] == [("tr", "Türkei", "S Sport Plus"), germany]

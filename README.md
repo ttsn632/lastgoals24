@@ -21,11 +21,12 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **„Letzte Tore“:** die letzten Tore und roten Karten (Standard 10, einstellbar über `RECENT_GOALS_LIMIT`) der angezeigten Ligen, eine kompakte Zeile pro Ereignis, das neueste oben und hell hinterlegt: Länderkürzel in Liga-Farbe, Minute als rotes Badge, Heim, Spielstand nach dem Ereignis, Auswärts und rechts ein Symbol (Ball oder rote Karte). Das Team, das getroffen hat (oder die Karte bekam), steht in einer dunklen Pille. Der Torschütze (oder der Spieler, der die Karte bekam) steht am Desktop klein darunter. Server und Browser merken sich die letzten 200 Tore und 200 roten Karten weltweit, erst nach dem Liga-Filter wird auf die Anzeigezahl gekürzt. Nimmt der VAR ein Tor oder eine Karte zurück, wird die Zeile durchgestrichen. Am Desktop steht die Box rechts (umschaltbar: oben oder schwebend), am Handy öffnet sie sich als Bottom-Sheet mit Griff. Dazu gibt es für Tore optional kurze dunkle Toasts mit rotem TOR-Badge.
 - **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard) oder „Jubel“, Auswahl im kleinen Menü neben dem Lautsprecher. Der Ton ist standardmäßig an. Ein Klick auf den Lautsprecher (Wellen = an, X = stumm) schaltet um. Weil Browser Audio erst nach einer Nutzeraktion erlauben, entsperrt der erste beliebige Klick, Tap oder Tastendruck auf der Seite den Ton still; Tore davor bleiben einfach stumm. Ton und Toasts gibt es nur für Tore der gerade angezeigten (gefilterten) Ligen.
 - **Filter:** Tabs als Segment-Control, Schnellsuche nach Teamnamen (Taste `/`). Im Menü „Ligen“: die Top-Ligen als Checkboxen, darunter der Schalter „Nur Top-Ligen“ (Standard: aus, also alle Spiele).
+- **Sieben Sprachen:** Deutsch, Englisch, Türkisch, Spanisch, Italienisch, Französisch und Portugiesisch, für die Startseite und jede Spielseite (siehe [Sprachen](#sprachen)).
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
 - **TV-Sender:** In der Spielstatistik und auf der Spielseite steht die Box „📺 Wo läuft das Spiel?“: je Land eine Zeile mit Flagge und Sendern, z. B. „Deutschland: Sky · DAZN · teils Free-TV: SAT.1, RTL“. Das Land des Besuchers steht oben und ist hervorgehoben, alle anderen stehen eingeklappt unter „Alle Länder“. Sind die Rechte fest nach Anstoßzeit verteilt, stehen dort nur die Sender dieses Termins (Bundesliga am Sonntag in Deutschland: „DAZN“). Die Spielliste zeigt keine Sender, damit sie kompakt bleibt. Das gilt für 23 Wettbewerbe in 32 Ländern, soweit die Rechte gesichert sind; alle anderen Spiele haben keine Box. Es sind Übertragungsrechte pro Liga und Saison, keine Angaben einer Programmzeitschrift (siehe [TV-Sender](#tv-sender)).
 - **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
-- **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf einen Teamnamen dorthin (an anderen Tagen nur, wenn das Spiel schon eine Seite hat), der Spielstand in der Mitte öffnet weiter die Spielstatistik.
+- **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht in der Sprache der Seite (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf einen Teamnamen dorthin (an anderen Tagen nur, wenn das Spiel schon eine Seite hat), der Spielstand in der Mitte öffnet weiter die Spielstatistik.
 - **Besucherzählung:** neue und wiederkehrende Besucher ohne Tracking-Cookies und ohne Drittanbieter, eigene Geräte ausgenommen, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
@@ -162,7 +163,7 @@ Ablauf:
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), laufende Großchance-Hinweise (`chances`), TV-Sender je Land und Liga, das Land des Besuchers zuerst (`tv`), die letzten 200 Tore und roten Karten, `version` |
+| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), laufende Großchance-Hinweise (`chances`), TV-Sender je Land und Liga, das Land des Besuchers zuerst (`tv`, Texte mit `?lang=en` in einer anderen Sprache), die letzten 200 Tore und roten Karten, `version` |
 | GET | `/api/days/{tag}` | alle Spiele eines anderen Tages (`2026-12-26`) ohne Spielverlauf, aus dem Cache. `pages` nennt die Spiele mit Spielseite. 404 außerhalb von 7 Tagen zurück bis 14 Tagen voraus, 503 wenn der Tag nicht geladen werden konnte |
 | GET | `/api/matches/{id}/timeline` | Spielverlauf eines Spiels, fehlende Ereignisse werden vorher einmal nachgeladen. Bei Spielen anderer Tage kommt er aus dem Archiv der Spielseiten |
 | GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen und am Ende eines Großchance-Hinweises, `resync` bei Überlast, `ping` nach 20 s ohne Nachricht |
@@ -180,8 +181,9 @@ Ablauf:
 | PATCH | `/api/app/tips/{id}` | App: Spiel zuordnen oder Ergebnis eintragen |
 | GET | `/api/app/fixtures?day=&q=` | App: Spiele eines Tages zum Zuordnen |
 | GET, POST, DELETE | `/api/app/chat` | App: Chatverlauf, Frage stellen, Verlauf löschen |
-| GET | `/spiel/{adresse}` | Spielseite (HTML). Frühere Adressen und Spiel-IDs leiten per 301 auf die aktuelle |
-| GET | `/sitemap.xml`, `/sitemap-start.xml`, `/sitemap-spiele-{tag}.xml`, `/robots.txt` | für Suchmaschinen |
+| GET | `/`, `/en/`, `/tr/`, … | Startseite je Sprache (HTML). `/en` leitet per 301 auf `/en/` |
+| GET | `/spiel/{adresse}`, `/en/match/{adresse}`, `/tr/mac/{adresse}`, … | Spielseite je Sprache (HTML). Frühere Adressen und Spiel-IDs leiten per 301 auf die aktuelle |
+| GET | `/sitemap.xml`, `/sitemap-start.xml`, `/sitemap-spiele-{tag}.xml`, `/sitemap-{sprache}-{tag}.xml`, `/robots.txt` | für Suchmaschinen |
 | GET | `/docs` | automatische API-Dokumentation (OpenAPI) |
 
 Die mit „App“ markierten Endpunkte gibt es nur mit `ENABLE_ACCOUNTS=true`. Bis auf die Anmeldung verlangen sie `Authorization: Bearer <session>`.
@@ -205,23 +207,57 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 | vor Anpfiff abgesagt, beendet ohne Spielstand und Ereignisse oder einen Tag nach dem Termin noch ohne Daten | Status | nein (`noindex`) |
 
 - **„Wer zeigt es?“:** Vor dem Anpfiff fragen Titel und Beschreibung danach, z. B. „Bayern – Liverpool: Wer zeigt es? TV & Livestream (18.09.2026)“, wenn für das Spiel in mindestens einem Land ein Sender bekannt ist. Ab Anpfiff steht dort das Ergebnis, die Box mit den Sendern bleibt. Die Adresse ist immer dieselbe. Titel, Beschreibung und JSON-LD sind für alle Besucher gleich, nur die Reihenfolge in der Box hängt vom Land ab.
-- **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
-- **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag. Sie entstehen beim Abruf aus der Datenbank, die Übersicht höchstens alle 10 Minuten neu. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
-- **KI-Spielbericht:** drei bis fünf Sätze zu jedem beendeten Spiel mit Toren, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn die Tore in den Ereignissen nicht für beide Teams zum Endstand passen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
+- **Speicher:** SQLite-Datei `SEO_DB_PATH` (Standard `./data/pages.sqlite`), rund 1 KB pro Spiel, dazu etwa 0,5 KB je Spielbericht und Sprache. Eine Datei aus einer früheren Version wird beim ersten Start umgestellt, die deutschen Berichte bleiben. Geht sie verloren, sind die Seiten vergangener Spiele weg, also sichern. Wappen und Logos werden nicht gespeichert, nur ihre Adresse.
+- **Sitemap:** `/sitemap.xml` verweist auf eine Sitemap pro Spieltag und Sprache. Sie entstehen beim Abruf aus der Datenbank, die Übersicht höchstens alle 10 Minuten neu. `/robots.txt` nennt sie. `SITE_URL` ist die Adresse in allen Links.
+- **KI-Spielbericht:** drei bis fünf Sätze zu jedem beendeten Spiel mit Toren, in jeder Sprache ein eigener Bericht, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur Wettbewerb und Ereignisse des Spiels, in der Sprache des Berichts. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel in dieser Sprache ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn die Tore in den Ereignissen nicht für beide Teams zum Endstand passen. Ändern sich die Daten nachträglich, werden die Berichte aller Sprachen neu geschrieben. Jede Sprache arbeitet ihre Spiele für sich ab, Top-Ligen zuerst; ein Ausfall oder ein verworfener Bericht in einer Sprache hält die anderen nicht auf. Solange der Bericht einer Sprache fehlt, steht auf ihrer Seite der Text aus den Satzvorlagen. Das Modell steht in `ANTHROPIC_MODEL_REPORT`.
+- **Tageslimits:** `REPORT_DAILY_LIMIT` (Standard 2000) gilt für Deutsch, `REPORT_DAILY_LIMIT_OTHER_LANGUAGES` (Standard 300) für jede andere Sprache einzeln. Gezählt wird jede Anfrage, auch wenn ihr Bericht verworfen wird. Was nicht mehr in den Tag passt, folgt an den nächsten Tagen. Kommen täglich mehr Spiele dazu als das Limit erlaubt, bleiben die übrigen beim Text aus den Vorlagen.
+- **Kosten der Spielberichte:** Claude Haiku 5.5 (`claude-haiku-5-5`) kostet 0,10 USD je Million Eingabe-Token und 0,50 USD je Million Ausgabe-Token (Prompts bis 100.000 Token, [Preisliste von Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), abgerufen am 01.01.2027). Die Rechnung nimmt höchstens 1.500 Eingabe-Token je Bericht an (Anweisung und Spieldaten, geschätzt, nicht gemessen) und 4.000 Ausgabe-Token. Mehr lässt `max_tokens` nicht zu, Denk-Token zählen mit. Ein Bericht kostet damit höchstens 0,00215 USD. Übliche Berichte sind deutlich kürzer, die echten Kosten stehen in der Claude Console.
+
+  | Sprachen | Berichte pro Tag | höchstens pro Tag | höchstens pro Monat (31 Tage) |
+  | --- | --- | --- | --- |
+  | Deutsch | 2.000 | 4,30 USD | 133,30 USD |
+  | jede weitere Sprache | 300 | 0,65 USD | 20,00 USD |
+  | alle sieben | 3.800 | 8,17 USD | 253,27 USD |
+
+  Nicht enthalten sind Steuern und die eine Wiederholung, mit der das SDK auf Verbindungsfehler reagiert. Ein anderes Modell in `ANTHROPIC_MODEL_REPORT` hat andere Preise.
 - **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Spielberichte entstehen hier nie, auch nicht mit Anthropic-Schlüssel.
 - **Grenze:** Legt API-Football für ein verschobenes Spiel eine neue Spiel-ID an, statt die alte zu ändern, entsteht eine zweite Seite ohne Verbindung zur ersten.
+
+## Sprachen
+
+Alle Texte stehen in `frontend/i18n/<code>.json`, eine Datei je Sprache, gemeinsam für Server und Browser.
+
+| Sprache | Startseite | Spielseite | Zeitzone der Spielseite |
+| --- | --- | --- | --- |
+| Deutsch (Standard) | `/` | `/spiel/…` | `TIMEZONE` |
+| Englisch | `/en/` | `/en/match/…` | London |
+| Türkisch | `/tr/` | `/tr/mac/…` | Istanbul |
+| Spanisch | `/es/` | `/es/partido/…` | Madrid |
+| Italienisch | `/it/` | `/it/partita/…` | Rom |
+| Französisch | `/fr/` | `/fr/match/…` | Paris |
+| Portugiesisch (Brasilien) | `/pt/` | `/pt/jogo/…` | Brasília |
+
+- **Neue Sprache:** eine weitere Datei, zum Beispiel `nl.json`, mit `language` (`code` wie der Dateiname, `name`, `locale`, `match_path`) und den übersetzten Texten. Adressen, Sitemaps, hreflang-Links, der Eintrag in der Sprachauswahl und die Spielberichte entstehen daraus, auch für schon gespeicherte Spiele. Unter `report` stehen die Anweisung für Claude (`prompt`), die Wörter für die Spieldaten (`facts`), die gesperrten Wett-Begriffe (`betting`) und das Wort in Ergebnissen wie „2 zu 1“ (`score_word`), die beiden letzten als reguläre Ausdrücke. Der deutsche Wortlaut von `facts` bestimmt auch, ob ein Bericht noch aktuell ist: Wer ihn ändert, lässt alle Berichte neu schreiben. Fehlt ein Text, erscheint der deutsche. `tests/test_languages.py` meldet fehlende Texte und falsche Platzhalter und hat eine Liste der Sprachen, die dann zu ergänzen ist. Liegt das Frontend woanders, braucht auch der Proxy den neuen Ordner.
+- **Geänderte Texte** wirken erst nach einem Neustart des Servers.
+- **Startseite:** `frontend/index.html` ist die deutsche Seite und zugleich die Vorlage. `data-i18n="index.leagues"` ersetzt den Text nach dem Tag, `data-i18n-title="…"` das Attribut `title` (Regeln in `backend/pages/start.py`). Deutsche Texte stehen deshalb dort und in `de.json`; ein Test prüft, dass beide gleich sind.
+- **Spielseiten:** Titel, Beschreibung und ein kurzer Text zum Spiel entstehen aus Satzvorlagen, ohne zusätzliche Abfragen bei API-Football. Mit `ANTHROPIC_API_KEY` schreibt Claude zusätzlich einen Spielbericht in jeder Sprache, der den kurzen Text ersetzt (siehe [Spielseiten](#spielseiten-für-google)).
+- **Suchmaschinen:** Jede Seite hat einen Canonical-Link auf sich selbst und hreflang-Links auf alle Sprachen, `x-default` ist Deutsch.
+- **Sprachauswahl:** oben rechts. Passt die Seite nicht zur gewählten oder zur Browsersprache, erscheint ein kleiner Hinweis mit Link. Weitergeleitet wird nie. Die Wahl bleibt als `lg24.lang` im `localStorage`.
+- **Ligen und Länder:** Liganamen kommen von API-Football, bekannte Wettbewerbe haben unter `leagues` einen eigenen Namen (Schlüssel: Liga-ID). Die JSON-Antworten der API bleiben für die App unverändert.
+- **Impressum und Datenschutz** gibt es nur auf Deutsch. Die Seiten der anderen Sprachen verlinken in der Fußzeile darauf, mit dem Hinweis „nur auf Deutsch verfügbar“ in ihrer Sprache.
 
 ## TV-Sender
 
 `backend/data/tv_rights_2026_27.json` enthält die recherchierten Übertragungsrechte der Saison 2026/27: 23 Wettbewerbe (auch der türkische Pokal) in 32 Ländern, mit Notiz und Quellen. `backend/tv_rights.py` macht daraus beim Start die Zeilen pro Liga und Land. Abfragen bei API-Football kostet das nicht.
 
-- **Texte:** Alle deutschen Texte rund um die Sender, auch die Ländernamen und ihre Reihenfolge, stehen in `backend/tv_texts.py`. Der Browser bekommt sie mit `/api/matches`. Die Flaggen liegen in `frontend/flags.svg`, eine je Land.
+- **Texte:** Alle Texte rund um die Sender stehen je Sprache im Abschnitt `tv` von `frontend/i18n/<code>.json` (siehe [Sprachen](#sprachen)). Die Ländernamen kommen aus `countries`, für wenige Länder hat die Box unter `tv.countries` eigene. Der Browser bekommt Texte und Namen mit `/api/matches`. Die Flaggen liegen in `frontend/flags.svg`, eine je Land.
+- **Reihenfolge der Länder:** zuerst das Land des Besuchers, dann das Land der Sprache (`language.locale`, z. B. `pt-BR`: Brasilien), Deutschland, Österreich, die Schweiz und die Türkei, danach alle anderen nach Namen. Titel, Beschreibung und JSON-LD lassen das Land des Besuchers weg, deshalb beginnt die Beschreibung der türkischen Seite mit den Sendern in der Türkei.
 - **Zuordnung:** `LEAGUE_IDS` verbindet die Liganamen der Datei mit den Liga-IDs von API-Football.
 - **Sicherheit:** Gezeigt werden nur Einträge mit `confidence` „hoch“ oder „mittel“. Bei „niedrig“ fehlt das Land in der Box; ist es das Land des Besuchers, steht dort „Kein Sender bekannt“.
 - **Anstoßzeit:** `slots` legt die Sender für einen Wochentag und, wenn angegeben, eine Uhrzeit fest (Ortszeit laut `timezone`). Regeln gibt es nur, wo die Recherche sie eindeutig hergibt: Bundesliga (DE, AT, CH, GB), 2. Bundesliga am Samstag um 20:30 Uhr (DE) und Champions League (DE, AT, GB). Alle anderen Spiele zeigen alle Sender der Liga, zum Beispiel englische Wochen der Bundesliga und Spiele, deren Termin noch offen ist. Auch die Premier League hat keine Regeln, weil die Recherche keine Termine nennt.
 - **Free-TV:** Zeigt ein freier Sender nur einen Teil der Spiele, steht dort „teils Free-TV“ (`free_tv_scope`: `all`, `some` oder `final`). `only_team` beschränkt einen Eintrag auf Spiele einer Mannschaft (Nations League und WM-Qualifikation im Land Deutschland: nur Spiele der deutschen Mannschaft).
 - **Land des Besuchers:** Header `CF-IPCountry` von Cloudflare. Saudi-Arabien steht für die ganze MENA-Region (z. B. Ägypten, Katar, Marokko), weil die Rechte dort zusammen vergeben werden. Für ein Land außerhalb der Tabelle steht Deutschland oben. Nur wenn das Land fehlt oder unbekannt ist (`XX`, Tor: `T1`), zählt die Region aus `Accept-Language` (z. B. `de-AT`), sonst Deutschland. Das Land wird nicht gespeichert. In Cloudflare muss dafür „IP Geolocation“ eingeschaltet sein.
-- **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr, und nur noch Top-Ligen bekommen eine Vorschau. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen und die Saison im Hinweis „TV-Angaben ohne Gewähr“ in `frontend/index.html` anpassen. Die Spielseiten nehmen die Saison aus der Datei.
+- **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr, und nur noch Top-Ligen bekommen eine Vorschau. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen, fertig. Der Hinweis „TV-Angaben ohne Gewähr“ nimmt die Saison aus der Datei. Nur für ein separat gehostetes Frontend steht sie auch in `frontend/index.html`.
 - **Kein Sender** steht bei verschobenen und abgesagten Spielen.
 - **Noch offen:** Die Qualifikation zur EM 2028 (Liga-ID 960) zeigt noch keine Sender. Sie müssen erst recherchiert und geprüft werden.
 - **Noch offen:** Die Spielstatistik (`/api/matches`) prüft die Saisongrenze am heutigen Tag, die Spielseite am Anstoß. Ein Spiel, das in der Nacht vom 30.06. auf den 01.07.2027 über Mitternacht läuft, verliert deshalb in der Spielstatistik seine Sender. Vor der Tabelle für die nächste Saison beheben: auch dort den Anstoß prüfen.
@@ -238,7 +274,7 @@ Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Tracking-Cookies, o
   - Auf jedem eigenen Gerät und in jedem Browser einmal `https://lastgoals24.com/?intern` aufrufen (geht mit jeder Seite). Das setzt das Cookie `lg24_intern` und leitet auf dieselbe Adresse ohne den Zusatz weiter: Ist `?intern` aus der Adresszeile verschwunden, ist das Gerät markiert. Das Cookie hält 400 Tage ab dem letzten Besuch. `?intern=off` hebt es auf.
   - `STATS_EXCLUDE_IPS` nimmt ganze Anschlüsse aus, z. B. `203.0.113.7,2001:db8:1:2::/64`. Das hilft auch bei der Live-Seite in der App, wo sich `?intern` nicht aufrufen lässt. Die Adressen werden nur im Arbeitsspeicher verglichen.
   - **Bekannte Lücke:** Besuche aus der eigenen App außerhalb der ausgenommenen Netze (z. B. über Mobilfunk) zählen noch mit. Das ist eine offene Folgeaufgabe, denn die App ist noch nicht veröffentlicht.
-- **Gezählt** wird jeder Aufruf von `/` und jeder gefundenen Spielseite (`/spiel/…`). `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
+- **Gezählt** wird jeder Aufruf einer Startseite (`/`, `/en/`, …) und jeder gefundenen Spielseite (`/spiel/…`, `/en/match/…`, …). `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
 - **Hinter einem Proxy** kommt die Besucher-IP aus `CF-Connecting-IP`, sonst aus `X-Forwarded-For`.
 
 Abruf der letzten 30 Tage, der Besucher der letzten 7 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
@@ -272,12 +308,12 @@ lastgoals24/
 │   ├── __main__.py        # Start: python -m backend
 │   ├── main.py            # FastAPI-App: REST, SSE, statische Dateien, Sicherheits-Header
 │   ├── config.py          # Einstellungen aus Umgebungsvariablen / .env
+│   ├── languages.py       # Sprachen: liest frontend/i18n, Adressen, Datum, Namen von Ligen und Ländern
 │   ├── leagues.py         # Top-Ligen, dynamische Ligen (LeagueRegistry), Farben, Reihenfolge
 │   ├── models.py          # Datenmodelle (Match, MatchEvent, ChangeBatch, Layout)
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── teaser.py          # reine Funktion: neue Tore zurückhalten, vorher „Großchance“
 │   ├── tv_rights.py       # TV-Sender je Liga und Land, Land des Besuchers
-│   ├── tv_texts.py        # deutsche Texte und Ländernamen dazu
 │   ├── data/              # Übertragungsrechte der Saison (JSON)
 │   ├── days.py            # Spiele anderer Tage für die Datumsleiste, mit Cache
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
@@ -288,16 +324,18 @@ lastgoals24/
 │   ├── poller.py          # Abfrage-Schleife
 │   ├── schedule.py        # Tag-/Nacht-Intervall
 │   ├── security.py        # Content-Security-Policy
-│   ├── pages/             # Spielseiten für Google
+│   ├── pages/             # Spielseiten für Google und Startseiten
 │   │   ├── routes.py      # Endpunkte
 │   │   ├── service.py     # füllt das Archiv: Live-Daten, Vorschau, Nachträge, Berichte
 │   │   ├── archive.py     # SQLite
 │   │   ├── lifecycle.py   # reine Funktionen: was Google sehen darf, wann nachgefragt wird
 │   │   ├── slugs.py       # Adresse aus Teamnamen und Datum
-│   │   ├── texts.py, countries.py   # deutsche Texte und Ländernamen
+│   │   ├── texts.py       # Texte der Spielseiten aus den Sprachdateien zusammensetzen
+│   │   ├── links.py       # hreflang-Links und Sprachauswahl
+│   │   ├── start.py       # Startseite je Sprache aus frontend/index.html
 │   │   ├── render.py, templates/    # HTML (Jinja2)
 │   │   ├── sitemap.py     # Sitemaps und robots.txt
-│   │   └── report.py, report_facts.py   # Claude: Spielbericht, Fakten und Prüfung
+│   │   └── report.py, report_facts.py   # Claude: Spielbericht je Sprache, Fakten und Prüfung
 │   ├── accounts/          # API für die App, nur mit ENABLE_ACCOUNTS geladen
 │   │   ├── routes.py      # Endpunkte, verbindet die Teile
 │   │   ├── database.py    # SQLite
@@ -319,12 +357,13 @@ lastgoals24/
 │       └── api_football.py
 ├── app/                   # App für iPhone und Android (Flutter), siehe app/README.md
 ├── frontend/              # statische Dateien, kein Build-Schritt
-│   ├── index.html
+│   ├── index.html         # deutsche Startseite, Vorlage für die anderen Sprachen
+│   ├── i18n/              # alle Texte, eine Datei je Sprache
 │   ├── css/theme.css      # alle Farben, Schriften, Radien, Schatten (Design-Tokens)
 │   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
 │   ├── css/match.css      # Layout der Spielseiten
-│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, view.js (Tag und Tab in der Adresse), rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js, tv.js (TV-Sender), match.js (Spielseite)
+│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, view.js (Tag und Tab in der Adresse), rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js, tv.js (TV-Sender), match.js (Spielseite), i18n.js (Texte), language.js (Sprachauswahl und Hinweis)
 ├── tests/                 # pytest (+ tests/js für node --test)
 ├── Dockerfile
 ├── .env.example
@@ -395,7 +434,7 @@ Bei nginx gilt dasselbe: `proxy_buffering off;` für `/api/stream` (der Server s
 2. Im Backend `CORS_ORIGINS` auf die Frontend-Domain setzen (z. B. `https://lastgoals24.com,https://www.lastgoals24.com`).
 3. Beim statischen Hosting eine Content-Security-Policy setzen, die das Backend, die Wappen und die Liga-Logos erlaubt, z. B. `connect-src 'self' https://api.lastgoals24.com; img-src 'self' data: https://media.api-sports.io`.
 4. Nur mit `ENABLE_ACCOUNTS=true`: Auf der Frontend-Domain (dem Host aus `PUBLIC_BASE_URL`) `/app/login`, `/.well-known/apple-app-site-association` und `/.well-known/assetlinks.json` per Proxy an das Backend geben, nicht per Weiterleitung. Das statische Hosting allein antwortet dort mit 404, und die Anmeldung in der App geht nicht. Kann das Hosting das nicht, das Backend die ganze Seite ausliefern lassen.
-5. Für die Spielseiten auf der Frontend-Domain `/spiel/*`, `/sitemap*.xml` und `/robots.txt` per Proxy an das Backend geben, dazu `/api/stream`, damit laufende Spiele sich aktualisieren. Sonst findet Google sie nicht.
+5. Für die Spielseiten auf der Frontend-Domain `/spiel/*`, die Ordner der anderen Sprachen (`/en/*`, `/tr/*`, `/es/*`, `/it/*`, `/fr/*`, `/pt/*`), `/sitemap*.xml` und `/robots.txt` per Proxy an das Backend geben, dazu `/api/stream`, damit laufende Spiele sich aktualisieren. Sonst findet Google sie nicht. Die statische Startseite ist nur deutsch und ohne Sprachauswahl; soll sie beides haben, auch `/` an das Backend geben.
 
 Die Versions-Query an JS und CSS (`?v=<hash>`, damit Browser nach einem Deploy keine alten und neuen Module mischen) ergänzt das Backend beim Ausliefern. Bei separatem Hosting fehlt sie; dort müssen JS und CSS mit `Cache-Control: no-cache` ausgeliefert werden.
 

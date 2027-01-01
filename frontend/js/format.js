@@ -1,5 +1,7 @@
 // Pure formatting and filtering helpers (no DOM). Tested with `node --test`.
 
+import { countryName, locale, optionalText, t } from "./i18n.js";
+
 const PHASE = {
   scheduled: "upcoming",
   postponed: "upcoming",
@@ -12,16 +14,6 @@ export function phaseOf(match) {
   return PHASE[match.status] ?? "live";
 }
 
-const STATUS_LABEL = {
-  half_time: "HZ",
-  extra_time_break: "Pause",
-  penalties: "Elfm.",
-  interrupted: "Unterbr.",
-  finished: "Ende",
-  postponed: "Verl.",
-  cancelled: "Abg.",
-};
-
 /** Minute like 67' or 45+2'. */
 export function formatMinute(minute, addedTime) {
   if (minute == null) return "";
@@ -31,25 +23,24 @@ export function formatMinute(minute, addedTime) {
 /** Text for the minute/status column: running minute or a status label ("" before kickoff). */
 export function statusLabel(match) {
   if (match.status === "scheduled") return "";
-  if (STATUS_LABEL[match.status]) return STATUS_LABEL[match.status];
-  return formatMinute(match.minute, match.added_time) || "live";
+  return optionalText(`ui.status.${match.status}`) ?? (formatMinute(match.minute, match.added_time) || t("ui.status.live"));
 }
 
 /** Kickoff as "18:30" in the browser's time zone. */
 export function formatKickoff(iso) {
-  return new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Kickoff with date, e.g. "Fr., 25.12., 18:30" (for tooltips). */
 export function formatKickoffLong(iso) {
-  return new Date(iso).toLocaleString("de-DE", {
+  return new Date(iso).toLocaleString(locale(), {
     weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
   });
 }
 
-/** Lower-case, accents removed: "Atlético München" -> "atletico munchen". */
+/** Lower-case, accents and the Turkish "ı" replaced: "Atlético München" -> "atletico munchen". */
 export function normalize(text) {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replaceAll("ı", "i").trim();
 }
 
 /** Does a match pass the current tab, search text and league selection? */
@@ -68,11 +59,11 @@ export function teamHue(name) {
   return hash % 360;
 }
 
-const GOAL_KIND = { penalty: "Elfmeter", own_goal: "Eigentor" };
+const GOAL_KIND = { penalty: "events.penalty", own_goal: "events.own_goal" };
 
 /** Small suffix for a goal, e.g. "(Elfmeter)". */
 export function goalKindLabel(kind) {
-  return GOAL_KIND[kind] ? `(${GOAL_KIND[kind]})` : "";
+  return GOAL_KIND[kind] ? `(${t(GOAL_KIND[kind])})` : "";
 }
 
 const NAME_NOISE = new Set(["FC", "SC", "AC", "AS", "SV", "VfB", "VfL", "RC", "SSC", "OGC", "AFC", "AJ", "TSG", "FSV", "SpVgg", "LOSC", "CP"]);
@@ -113,27 +104,18 @@ function hslToHex(h, s, l) {
   return `#${[0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
-const REGION_NAMES = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["de"], { type: "region" }) : null;
-const COUNTRY_DE = { World: "International", Europe: "Europa", Asia: "Asien", Africa: "Afrika", "South-America": "Südamerika", "North-America": "Nordamerika", Oceania: "Ozeanien", England: "England", Scotland: "Schottland", Wales: "Wales", "Northern-Ireland": "Nordirland" };
+const TOP_LEAGUE_REGIONS = { en: "England", eu: "Europe" }; // flags of the top leagues that are no country codes
 
 /**
- * Country name to show for a league, in German. Top leagues carry a German name
- * already; other leagues have the provider's English name and a country code.
+ * Country name to show for a league; like `Language.country_name` in the backend.
+ * Top leagues carry a German name, other leagues the provider's English name, both with a flag.
  */
 export function countryLabel(league) {
   const country = league.country ?? "";
-  if (league.top) return country;
-  if (COUNTRY_DE[country]) return COUNTRY_DE[country];
-  const code = (league.flag ?? "").toUpperCase();
-  if (REGION_NAMES && /^[A-Z]{2}$/.test(code)) {
-    try {
-      const name = REGION_NAMES.of(code);
-      if (name && name !== code) return name;
-    } catch {
-      // unknown code: fall through
-    }
-  }
-  return country.replace(/-/g, " ") || "International";
+  const flag = league.flag ?? "";
+  const region = (name) => optionalText(`regions.${name}`);
+  if (league.top) return region(TOP_LEAGUE_REGIONS[flag]) ?? countryName(flag) ?? country;
+  return region(country) ?? countryName(flag) ?? (country.replace(/-/g, " ") || region("World"));
 }
 
 /** Is the timeline empty although the match must have, or may have had, events? Mirrors Match.events_missing in the backend. */
@@ -145,47 +127,27 @@ export function eventsMissing(match) {
 
 /** Text shown instead of an empty timeline. */
 export function emptyTimelineText(match) {
-  return eventsMissing(match) ? "Keine Ereignisdaten verfügbar" : "Noch keine Ereignisse.";
+  return t(eventsMissing(match) ? "ui.events_missing" : "ui.no_events");
 }
 
-const VAR_DETAIL = {
-  "goal cancelled": "Tor aberkannt",
-  "goal disallowed": "Tor aberkannt",
-  "goal confirmed": "Tor bestätigt",
-  "penalty confirmed": "Elfmeter bestätigt",
-  "penalty cancelled": "Elfmeter zurückgenommen",
-  "card upgrade": "Karte geändert",
-  "card reviewed": "Karte überprüft",
-};
+const VAR_DECISIONS = ["goal cancelled", "goal disallowed", "goal confirmed", "penalty confirmed", "penalty cancelled", "card upgrade", "card reviewed"];
+const VAR_REASONS = ["offside", "foul", "handball"];
 
-/** German text for a VAR decision as the provider words it ("Goal cancelled", "Goal Disallowed - offside"). */
+/** Text for a VAR decision as the provider words it ("Goal cancelled", "Goal Disallowed - offside"). */
 export function varDecision(detail) {
   const text = (detail ?? "").trim();
   const lower = text.toLowerCase();
-  for (const [key, label] of Object.entries(VAR_DETAIL)) {
+  for (const key of VAR_DECISIONS) {
     if (lower.startsWith(key)) {
+      const label = t(`var.${key}`);
       const reason = text.slice(key.length).replace(/^[\s\-–:]+/, "");
-      const reasons = { offside: "Abseits", foul: "Foul", handball: "Handspiel" };
-      const extra = reasons[reason.toLowerCase()] ?? reason;
+      const known = VAR_REASONS.includes(reason.toLowerCase());
+      const extra = known ? t(`var.${reason.toLowerCase()}`) : reason;
       return extra ? `${label} (${extra})` : label;
     }
   }
-  return text ? `VAR: ${text}` : "VAR-Überprüfung";
+  return text ? t("var.other", { detail: text }) : t("var.check");
 }
-
-const TIMELINE_LABEL = {
-  goal: "Tor",
-  penalty_goal: "Tor (Elfmeter)",
-  own_goal: "Eigentor",
-  missed_penalty: "Elfmeter verschossen",
-  shootout_scored: "Elfmeter verwandelt",
-  shootout_missed: "Elfmeter verschossen",
-  yellow_card: "Gelbe Karte",
-  second_yellow: "Gelb-Rote Karte",
-  red_card: "Rote Karte",
-  substitution: "Wechsel",
-  var: "VAR",
-};
 
 /**
  * Split a timeline into the match events and the rounds of a penalty shootout:
@@ -209,12 +171,12 @@ export function splitShootout(timeline) {
  */
 export function describeTimelineEvent(event) {
   const kind = event.kind;
-  const label = TIMELINE_LABEL[kind] ?? kind;
+  const label = optionalText(`events.${kind}`) ?? kind;
   const lines = [];
   let title = event.player ?? "";
-  if (kind === "goal" && event.assist) lines.push(`Vorlage: ${event.assist}`);
-  if (kind === "penalty_goal") lines.push("Elfmeter");
-  if (kind === "own_goal") lines.push("Eigentor");
+  if (kind === "goal" && event.assist) lines.push(t("events.assist", { player: event.assist }));
+  if (kind === "penalty_goal") lines.push(t("events.penalty"));
+  if (kind === "own_goal") lines.push(t("events.own_goal"));
   if (kind === "substitution") {
     title = event.player ? `▲ ${event.player}` : "";
     if (event.player_off) lines.push(`▼ ${event.player_off}`);
@@ -223,7 +185,7 @@ export function describeTimelineEvent(event) {
     title = varDecision(event.detail);
     if (event.player) lines.push(event.player);
   }
-  if (event.cancelled) lines.push("vom VAR aberkannt");
+  if (event.cancelled) lines.push(t("events.cancelled"));
   if (!title) {
     // No name: the kind itself becomes the main line ("Eigentor", "Gelbe Karte").
     title = kind === "penalty_goal" || kind === "own_goal" ? lines.shift() : label;

@@ -1,4 +1,5 @@
 // A tiny DOM, just enough to run frontend/js/app.js in `node --test`.
+import { textsOf } from "./texts.mjs";
 
 class FakeNode {}
 
@@ -170,15 +171,16 @@ export const settle = () => new Promise((resolve) => setImmediate(resolve));
 /**
  * Install the fake browser and start app.js in it. `respond(path)` gives the JSON
  * body for a request (null: the server answers with an error); `phone` makes every
- * max-width media query match, `search` is the query of the address, `hash` its fragment. Every call starts
+ * max-width media query match, `language` is the language of the page, `search` is the query of the address, `hash` its fragment. Every call starts
  * the page anew. Returns handles to drive the page.
  */
-export async function startApp(respond, { phone = false, search = "", hash = "" } = {}) {
+export async function startApp(respond, { phone = false, language = "de", search = "", hash = "" } = {}) {
   const byId = new Map();
   const $ = (id) => {
     if (!byId.has(id)) {
       const el = new FakeElement("div");
       if (id === "live-count") el.append(new FakeElement("b"));
+      if (id === "lg24-texts" && language) el.textContent = JSON.stringify(textsOf(language)); // like backend/pages/start.py
       byId.set(id, el);
     }
     return byId.get(id);

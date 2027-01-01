@@ -95,9 +95,11 @@ class Settings(BaseSettings):
     seo_db_path: Path = PROJECT_ROOT / "data" / "pages.sqlite"
     """SQLite file with every match that has a page. Not used in mock mode."""
     anthropic_model_report: str = "claude-haiku-5-5"
-    """Writes the match reports. Without `anthropic_api_key` there are none."""
+    """Writes the match reports in every language. Without `anthropic_api_key` there are none."""
     report_daily_limit: int = Field(default=2000, ge=0)
-    """Match reports per day; the rest follows on the next days, top leagues first."""
+    """German match reports per day; the rest follows on the next days, top leagues first."""
+    report_daily_limit_other_languages: int = Field(default=300, ge=0)
+    """Likewise for every other language, for each of them on its own."""
 
     enable_accounts: bool = False
     """API for the Lastgoals24 app: accounts, own bet slips and the assistant

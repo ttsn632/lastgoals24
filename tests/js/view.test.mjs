@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import "./texts.mjs";
 import { addDays, dayIn, dayLabel, dayRange, formatDay, isDay, neighbourDay, parseView, viewSearch } from "../../frontend/js/view.js";
 
 const TODAY = "2027-01-01";
