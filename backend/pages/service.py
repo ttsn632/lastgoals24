@@ -2,8 +2,9 @@
 
 The poller hands over every match that changed. Two background tasks add the rest:
 
-* maintenance: the fixtures of the coming days for the top leagues, and single matches that
-  need another look (see `lifecycle.next_check`). At most one request for up to 20 matches
+* maintenance: the fixtures of the coming days for the leagues with a preview (see
+  `lifecycle.has_preview`), and single matches that need another look (see
+  `lifecycle.next_check`). At most one request for up to 20 matches
   per round, plus one or two per previewed day every 12 hours (the fixtures, and matches
   no longer among them), so a small part of the daily quota.
 * reports, only with an Anthropic key and never about simulated matches.
@@ -27,6 +28,7 @@ from backend.config import Settings
 from backend.models import Match, Phase, TimelineEvent
 from backend.pages import sitemap
 from backend.pages.archive import Archive
+from backend.pages.lifecycle import has_preview
 from backend.pages.render import Page, Renderer
 from backend.pages.report_facts import facts_for
 from backend.providers import MockProvider
@@ -43,7 +45,7 @@ SYNC_SECONDS = 120
 MATCHES_PER_REQUEST = 20
 LIVE_RECHECK = timedelta(minutes=30)
 
-PREVIEW_DAYS = 7
+PREVIEW_DAYS = 14
 PREVIEW_REFRESH = timedelta(hours=12)
 
 REPORT_SECONDS = 30
@@ -127,7 +129,7 @@ class MatchPages:
     def page(self, address: str, country: str = DEFAULT_COUNTRY) -> Page | Moved | None:
         """The page for an address; `Moved` for a former address or a match id.
 
-        `country` decides which TV channels the page names.
+        `country` decides which TV channels the page names first.
         """
         entry = self.archive.find(address)
         if entry is None:
@@ -234,7 +236,9 @@ class MatchPages:
                 continue
             matches = await self._provider.fetch_day(day)
             leagues = self._provider.leagues()
-            planned = [m for m in matches if (league := leagues.get(m.league)) and league.top]
+            planned = [
+                m for m in matches if (league := leagues.get(m.league)) and has_preview(league)
+            ]
             self.archive.save(planned, leagues, self._clock())
             self._previews[day] = self._clock()
             if matches:

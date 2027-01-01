@@ -1,9 +1,9 @@
 """Rules over the life of a match page. Pure functions, the time is a parameter.
 
 Search engines may list a page from kickoff on, whatever the league and whatever happens to
-the match then, if there is a score or an event to show. Before kickoff only the top leagues are
-listed. Matches called off or postponed before kickoff and matches without any data are not;
-their pages exist, but say `noindex`.
+the match then, if there is a score or an event to show. Before kickoff only the top leagues and
+those with known TV channels are listed. Matches called off or postponed before kickoff and
+matches without any data are not; their pages exist, but say `noindex`.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineKind
+from backend.tv_rights import is_covered
 
 STALE_AFTER = timedelta(days=1)
 """A match that should have started this long ago, but never did, counts as without data."""
@@ -83,6 +84,11 @@ def with_last_known(match: Match, known: Match) -> Match:
     return match.model_copy(update={"kicked_off": match.kicked_off or has_kicked_off(known)})
 
 
+def has_preview(league: League) -> bool:
+    """Do the matches of a league get a page days before kickoff, for search engines too?"""
+    return league.top or is_covered(league.api_football_id)
+
+
 def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) -> bool:
     """May search engines list the page?
 
@@ -95,7 +101,7 @@ def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) ->
         return False
     if match.status is MatchStatus.POSTPONED or (moved and not match.kickoff_known):
         return False
-    return league.top and now - match.kickoff <= STALE_AFTER
+    return has_preview(league) and now - match.kickoff <= STALE_AFTER
 
 
 def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None:

@@ -518,17 +518,20 @@ async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -
     async with client(app) as http:
         austria = (await http.get("/api/matches", headers={"CF-IPCountry": "AT"})).json()["tv"]
         default = (await http.get("/api/matches")).json()["tv"]
-    assert (austria["country"], default["country"]) == ("AT", "DE")
-    assert "in Österreich" in austria["note"]
-    assert austria["leagues"]["218"] == {
+    assert [country["code"] for country in austria["countries"][:2]] == ["AT", "DE"]
+    assert default["countries"][0]["name"] == "Deutschland"
+    assert len(default["countries"]) == 32
+    assert default["texts"]["title"] == "Wo läuft das Spiel?"
+    leagues = austria["countries"][0]["leagues"]
+    assert leagues["218"] == {
         "text": "Sky · teils Free-TV: ORF 1",
         "only_team": None,
         "slots": [],
     }
-    assert austria["leagues"]["78"]["slots"][-1] == {
+    assert leagues["78"]["slots"][-1] == {
         "weekday": "Sun",
         "time": None,
         "timezone": "Europe/Berlin",
         "text": "DAZN",
     }
-    assert "218" not in default["leagues"]  # not reliably known for Germany
+    assert "218" not in default["countries"][0]["leagues"]  # not reliably known for Germany

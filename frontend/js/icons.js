@@ -51,6 +51,11 @@ export function flagIcon(id) {
   return svg("0 0 24 16", "flag", FLAGS[id] ?? NEUTRAL_FLAG);
 }
 
+/** Flag of a country by its code ("DE"), from the sprite `flags.svg`. */
+export function countryFlag(code) {
+  return svg("0 0 24 16", "flag", [["use", { href: `/flags.svg#${code.toLowerCase()}` }]]);
+}
+
 const LINE_ICON = { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" };
 const LINE_ICONS = {
   previous: [["path", { d: "M14.5 5.5 8 12l6.5 6.5" }]],

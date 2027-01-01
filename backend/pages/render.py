@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from markupsafe import Markup
 
+from backend import tv_texts
 from backend.config import Settings
 from backend.models import Match, MatchStatus, Phase, Side, Team, TimelineEvent, TimelineKind
 from backend.pages import texts
@@ -22,7 +23,7 @@ from backend.pages.lifecycle import has_score, is_planned_again
 from backend.providers.api_football import is_allowed_logo_url
 from backend.security import content_security_policy
 from backend.static_files import add_version, asset_version
-from backend.tv_rights import TvRights
+from backend.tv_rights import CountryChannels, TvRights
 
 _TEMPLATES = Path(__file__).parent / "templates"
 _SHOOTOUT = (TimelineKind.SHOOTOUT_SCORED, TimelineKind.SHOOTOUT_MISSED)
@@ -112,10 +113,16 @@ class Renderer:
         """
         match, league = entry.match, entry.league
         url = f"{self._site_url}/spiel/{entry.slug}"
-        title = texts.page_title(match, self._zone)
-        description = texts.page_description(match, league, self._zone, current=current)
-        style = _style(match, league.color)
         day = match.kickoff.astimezone(self._zone).date()
+        # Title, description and structured data are the same for every visitor.
+        channels = self._tv.channels(day, league.api_football_id, match)
+        if channels and texts.is_ahead(match, now):
+            title = texts.tv_title(match, self._zone)
+            description = texts.tv_description(match, league, self._zone, channels)
+        else:
+            title = texts.page_title(match, self._zone)
+            description = texts.page_description(match, league, self._zone, current=current)
+        style = _style(match, league.color)
         moved = (
             texts.moved_text(entry.moved_from, match, self._zone)
             if entry.moved_from
@@ -132,6 +139,7 @@ class Renderer:
             image=f"{self._site_url}/apple-touch-icon.png",
             indexable=entry.indexable,
             structured_data=self._structured_data(entry, url, description),
+            faq=self._faq(match, channels),
             match_id=match.id,
             follow=current and match.phase is not Phase.FINISHED,
             phase=match.phase.value,
@@ -153,8 +161,9 @@ class Renderer:
             cancelled=match.status is MatchStatus.CANCELLED,
             upcoming=match.phase is Phase.UPCOMING and not is_planned_again(match),
             moved=moved,
-            tv=self._tv.line(country, day, league.api_football_id, match),
-            tv_note=self._tv.guide(country, day).note,
+            tv=self._tv.box(country, channels),
+            tv_texts=tv_texts,
+            tv_question=texts.tv_question(match, self._zone, now),
             venue=", ".join(filter(None, (match.venue.name, match.venue.city)))
             if match.venue
             else "",
@@ -223,8 +232,31 @@ class Renderer:
             if match.venue.city:
                 place["address"] = match.venue.city
             data["location"] = place
-        # "<" would end the script element early.
-        return Markup(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
+        return _json_ld(data)
+
+    def _faq(self, match: Match, channels: tuple[CountryChannels, ...]) -> Markup | None:
+        """schema.org `FAQPage`: who shows the match. None without a known channel."""
+        if not channels:
+            return None
+        question, answer = texts.tv_faq(match, self._zone, channels)
+        return _json_ld(
+            {
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": question,
+                        "acceptedAnswer": {"@type": "Answer", "text": answer},
+                    }
+                ],
+            }
+        )
+
+
+def _json_ld(data: dict[str, Any]) -> Markup:
+    """Content of a script element; "<" would end it early."""
+    return Markup(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
 
 
 def _timeline_rows(match: Match) -> list[TimelineRow]:

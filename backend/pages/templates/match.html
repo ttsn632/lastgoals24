@@ -23,6 +23,11 @@
 {% endif %}
 {% endmacro %}
 
+{# The same box as `tvBox` in frontend/js/tv.js. #}
+{% macro channels(row, own=false) %}
+<li class="tv-row{{ ' is-own' if own }}"><svg class="flag" viewBox="0 0 24 16" aria-hidden="true"><use href="/flags.svg#{{ row.code | lower }}"></use></svg><span class="tv-country">{{ row.name }}</span><span class="tv-channels{{ ' is-unknown' if not row.text }}">{{ row.text or tv_texts.NO_CHANNEL }}</span></li>
+{% endmacro %}
+
 {% block head %}
   <title>{{ title }}</title>
   <meta name="description" content="{{ description }}">
@@ -38,6 +43,9 @@
   <meta name="twitter:card" content="summary">
   <style>{{ style }}</style>
   <script type="application/ld+json">{{ structured_data }}</script>
+{% if faq %}
+  <script type="application/ld+json">{{ faq }}</script>
+{% endif %}
 {% if follow %}
   <script type="module" src="/js/match.js"></script>
 {% endif %}
@@ -68,9 +76,27 @@
       {% endif %}
       {% if venue %}<br>Stadion: {{ venue }}{% endif %}
       </p>
-      {% if tv %}<p class="mp-tv">📺 {{ tv }}<small>{{ tv_note }}</small></p>{% endif %}
       {% if moved %}<p class="mp-moved">{{ moved }}</p>{% endif %}
     </article>
+
+    {% if tv %}
+    <section class="mp-card tv-box">
+      <h2 class="tv-title">📺 {{ tv_texts.BOX_TITLE }}</h2>
+      <p class="tv-question">{{ tv_question }}</p>
+      <ul class="tv-list">{{ channels(tv.own, own=true) }}</ul>
+      {% if tv.others %}
+      <details class="tv-more">
+        <summary>{{ tv_texts.ALL_COUNTRIES }}</summary>
+        <ul class="tv-list">
+        {% for row in tv.others %}
+        {{ channels(row) }}
+        {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+      <p class="tv-note">{{ tv_texts.NOTE }}</p>
+    </section>
+    {% endif %}
 
     {% if goals %}
     <section class="mp-card mp-section">

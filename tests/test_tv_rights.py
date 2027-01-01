@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -15,6 +16,7 @@ from backend.tv_rights import (
     COUNTRIES,
     CURRENT_TABLE,
     LEAGUE_IDS,
+    TvLine,
     TvRights,
     TvTable,
     current_tv_rights,
@@ -46,10 +48,20 @@ def rights(**entry: Any) -> TvRights:
     return prepare(TvTable.model_validate(season | {"entries": [values | entry]}))
 
 
-def test_table_has_every_league_once_per_country(table: TvTable) -> None:
+def test_table_has_a_league_at_most_once_per_country(table: TvTable) -> None:
     pairs = [(entry.league, entry.country) for entry in table.entries]
-    assert len(pairs) == len(set(pairs)) == 110
-    assert set(pairs) == {(league, country) for league in LEAGUE_IDS for country in COUNTRIES}
+    assert len(pairs) == len(set(pairs))
+    assert {league for league, _ in pairs} == set(LEAGUE_IDS)
+    assert {country for _, country in pairs} == set(COUNTRIES)
+    assert len(COUNTRIES) == 32
+
+
+def test_every_country_has_channels_and_a_flag() -> None:
+    sprite = (CURRENT_TABLE.parents[2] / "frontend" / "flags.svg").read_text(encoding="utf-8")
+    flags = re.findall(r'<symbol id="(\w+)"', sprite)
+    assert sorted(flags) == sorted(country.lower() for country in COUNTRIES)
+    for country in current_tv_rights().countries.values():
+        assert country.leagues, country.name
 
 
 def test_league_ids_are_unique_and_match_the_top_leagues() -> None:
@@ -59,9 +71,13 @@ def test_league_ids_are_unique_and_match_the_top_leagues() -> None:
         assert LEAGUE_IDS[league.name] == (league.api_football_id,)
 
 
+def leagues_of(rights: TvRights, country: str) -> dict[int, TvLine]:
+    return rights.countries[country].leagues
+
+
 def test_every_reliable_entry_is_shown_and_no_other(table: TvTable) -> None:
     for entry in table.entries:
-        shown = current_tv_rights().guide(entry.country, DAY).leagues
+        shown = leagues_of(current_tv_rights(), entry.country)
         for league_id in LEAGUE_IDS[entry.league]:
             assert (league_id in shown) == (entry.confidence != "niedrig"), entry.league
         assert set(entry.subscription).isdisjoint(entry.free_tv)
@@ -76,30 +92,42 @@ def test_every_reliable_entry_is_shown_and_no_other(table: TvTable) -> None:
         ("CH", 207, "blue Sport · teils Free-TV: SRG"),
         ("TR", 203, "beIN Sports"),
         ("GB", 39, "Sky Sports · TNT Sports"),
+        ("ES", 140, "Movistar Plus+ · DAZN · teils Free-TV: Teledeporte"),
+        ("US", 253, "Apple TV"),
+        # The Turkish Cup (Ziraat Türkiye Kupası) is league 206 of API-Football.
+        ("TR", 206, "Free-TV: ATV, A Spor, A Haber"),
+        ("DE", 206, "Sportdigital · DAZN"),
+        # Albania and Kosovo have different channels.
+        ("AL", 135, "Tring Sport"),
+        ("XK", 135, "ArtSport"),
     ],
 )
 def test_lines(country: str, league_id: int, text: str) -> None:
-    assert current_tv_rights().guide(country, DAY).leagues[league_id].text == text
+    assert leagues_of(current_tv_rights(), country)[league_id].text == text
 
 
 def test_low_confidence_is_hidden_even_with_channels() -> None:
-    assert rights(confidence="mittel").guide("DE", DAY).leagues[78].text == "Sky"
-    assert rights(confidence="niedrig").guide("DE", DAY).leagues == {}
+    assert leagues_of(rights(confidence="mittel"), "DE")[78].text == "Sky"
+    hidden = rights(confidence="niedrig")
+    assert leagues_of(hidden, "DE") == {}
+    assert hidden.channels(DAY, 78, make_match()) == ()
 
 
 def test_free_tv_is_marked() -> None:
     free = rights(subscription=[], free_tv=["ARD", "ZDF"])
-    assert free.guide("DE", DAY).leagues[78].text == "Free-TV: ARD, ZDF"
+    assert leagues_of(free, "DE")[78].text == "Free-TV: ARD, ZDF"
 
 
-def test_unknown_league_name_is_an_error() -> None:
+def test_unknown_league_or_country_is_an_error() -> None:
     with pytest.raises(KeyError):
         rights(league="Kreisliga")
+    with pytest.raises(KeyError):
+        rights(country="Spanien")
 
 
 def test_no_channels_outside_of_the_season() -> None:
     table = rights()
-    shown = {day: bool(table.guide("DE", date.fromisoformat(day)).leagues) for day in (
+    shown = {day: bool(table.guide("DE", date.fromisoformat(day)).countries) for day in (
         "2026-06-30", "2026-07-01", "2027-06-30", "2027-07-01",
     )}  # fmt: skip
     assert list(shown.values()) == [False, True, True, False]
@@ -113,6 +141,37 @@ def test_line_of_a_match() -> None:
     assert current.line("DE", DAY, None, match) == ""
     for status in (MatchStatus.POSTPONED, MatchStatus.CANCELLED):
         assert current.line("DE", DAY, 78, make_match(status=status)) == ""
+
+
+def test_box_has_the_visitors_country_first_and_only_others_with_channels() -> None:
+    current = current_tv_rights()
+    match = make_match(kickoff=datetime(2027, 2, 17, 20, tzinfo=UTC))
+    channels = current.channels(DAY, 2, match)
+    codes = [country.code for country in channels]
+    assert codes == [code for code in COUNTRIES if code in codes]
+    assert codes[:5] == ["DE", "AT", "CH", "TR", "AU"]
+    assert all(country.text for country in channels)
+
+    box = current.box("TR", channels)
+    assert box and box.own.name == "Türkei" and box.own.text.startswith("tabii")
+    assert [country.code for country in box.others] == [code for code in codes if code != "TR"]
+
+    # No channel for the visitor: the country still stands on top.
+    box = current.box("NO", channels)
+    assert box and (box.own.code, box.own.text) == ("NO", "")
+    assert len(box.others) == len(channels)
+    assert current.box("DE", current.channels(DAY, 290, match)) is None
+
+
+def test_slots_count_in_every_country_of_the_box() -> None:
+    sunday = make_match(kickoff=datetime(2026, 12, 20, 14, 30, tzinfo=UTC))
+    texts = {c.code: c.text for c in current_tv_rights().channels(DAY, 78, sunday)}
+    assert (texts["DE"], texts["AT"], texts["PL"]) == ("DAZN", "DAZN", "Eleven Sports")
+
+
+def test_guide_for_the_browser_starts_with_the_visitors_country() -> None:
+    codes = [country.code for country in current_tv_rights().guide("ES", DAY).countries]
+    assert codes == ["ES", *(code for code in COUNTRIES if code != "ES")]
 
 
 def test_national_team_rights_only_count_for_that_team() -> None:
@@ -198,15 +257,18 @@ def test_european_championship_qualifiers_name_no_channels() -> None:
     [
         ("AT", "de-DE,de;q=0.9", "AT"),  # where the visitor is counts more than the language
         ("gb", "", "GB"),
-        ("FR", "de-CH,de;q=0.9", "DE"),  # a known country outside the table
+        ("RO", "de-CH,de;q=0.9", "DE"),  # a known country outside the table
+        ("FR", "de-CH,de;q=0.9", "FR"),
+        ("EG", "", "SA"),  # the rights are sold for the whole region
         ("XX", "de-CH,de;q=0.9", "CH"),
         ("T1", "de-CH,de;q=0.9", "CH"),
         ("", "de-CH,de;q=0.9", "CH"),
         (None, "de-CH,de;q=0.9", "CH"),
         ("XX", "tr-TR,tr;q=0.9", "TR"),
         ("T1", "", "DE"),
-        ("FR", "fr-FR,fr;q=0.9", "DE"),
-        (None, "en-US,en;q=0.9,de-AT;q=0.8", "AT"),
+        ("RO", "ro-RO,ro;q=0.9", "DE"),
+        (None, "en-NZ,en;q=0.9,de-AT;q=0.8", "AT"),
+        (None, "ar-AE,ar;q=0.9", "SA"),
         (None, "de-AT;q=0.5, en-GB;q=0.9", "GB"),
         (None, "de-AT;q=0", "DE"),
         (None, "de-AT;q=x,,;;-", "DE"),

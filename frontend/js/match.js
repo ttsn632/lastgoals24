@@ -38,6 +38,8 @@ function show(next) {
   const content = next.getElementById("match-page");
   if (!content) return;
   document.title = next.title;
+  // The list of all countries stays open when the score changes.
+  if (main().querySelector(".tv-more")?.open) content.querySelector(".tv-more")?.setAttribute("open", "");
   if (content.innerHTML !== main().innerHTML) main().replaceWith(document.adoptNode(content));
   if (!("follow" in content.dataset)) stop();
 }
