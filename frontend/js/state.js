@@ -172,12 +172,19 @@ export function tabCounts(state, { query = "", leagues = null } = {}) {
 // The live state only holds today. Another day is loaded once (GET /api/days/{day})
 // and shown as one list in the server's order, finished matches included.
 
-/** Build a day from the GET /api/days/{day} response. */
-export function dayFromResponse(response, loadedAt) {
+/**
+ * Build a day from the GET /api/days/{day} response. It never carries events, so those
+ * that `known`, the day as it was loaded before, already has are kept.
+ */
+export function dayFromResponse(response, loadedAt, known = null) {
+  const withEvents = (match) => {
+    const timeline = known?.matches.get(match.id)?.timeline;
+    return timeline?.length && !match.timeline?.length ? { ...match, timeline } : match;
+  };
   return {
     day: response.day,
     leagues: new Map(response.leagues.map((l) => [l.key, l])),
-    matches: new Map(response.matches.map((m) => [m.id, m])), // in display order
+    matches: new Map(response.matches.map((m) => [m.id, withEvents(m)])), // in display order
     pages: new Set(response.pages), // ids of the matches with a match page
     loadedAt,
   };

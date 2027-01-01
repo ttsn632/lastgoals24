@@ -661,7 +661,7 @@ async function loadDay() {
   try {
     const response = await fetch(api(`/api/days/${day}`), { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    days.set(day, dayFromResponse(await response.json(), Date.now()));
+    days.set(day, dayFromResponse(await response.json(), Date.now(), days.get(day)));
     dayRequests.delete(day);
   } catch {
     dayRequests.set(day, "failed"); // `initDays` tries again; a day that was loaded before stays

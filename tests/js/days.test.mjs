@@ -230,6 +230,23 @@ test("team names link only to match pages that exist, the detail loads the event
   assert.match(page.$("md-body").textContent, /Gelb/);
 });
 
+test("an open match detail keeps its events when the day is loaded again", async () => {
+  const page = await open(RUNNING, { search: `?date=${day(-1)}` });
+  await page.click(page.$("ticker").querySelector(`[data-detail="${day(-1)}-a"]`));
+  assert.match(page.$("md-body").textContent, /Gelb/);
+
+  const { now } = Date;
+  Date.now = () => now() + 11 * 60_000;
+  try {
+    for (const { callback, delay } of page.intervals) if (delay === 60_000) callback();
+    await settle();
+  } finally {
+    Date.now = now;
+  }
+  assert.deepEqual(page.dayRequests(), [day(-1), day(-1)]);
+  assert.match(page.$("md-body").textContent, /Gelb/);
+});
+
 test("'Nur Top-Ligen' also filters leagues that only another day has", async () => {
   const page = await open(RUNNING, { search: `?date=${day(1)}` });
   const topOnly = page.$("league-checks").querySelector('[data-kind="top-only"]');
