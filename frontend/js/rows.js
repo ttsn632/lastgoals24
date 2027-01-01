@@ -25,7 +25,7 @@ export function teamCrest(team) {
 
 /** View of one match for `KeyedList`; see `update`. */
 export class MatchRow {
-  /** `pageUrl(matchId)` is the address of the match page, which the team names link to. */
+  /** `pageUrl(matchId)` is the address of the match page, which the team names link to; null without one. */
   constructor({ pageUrl = (id) => `/spiel/${encodeURIComponent(id)}` } = {}) {
     this.pageUrl = pageUrl;
     this.country = h("b", { class: "m-country" });

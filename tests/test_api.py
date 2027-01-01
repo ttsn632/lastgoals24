@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -71,6 +72,13 @@ async def test_frontend_is_served_with_security_headers(app: FastAPI) -> None:
         response = await http.get("/")
     assert response.status_code == 200
     assert "Letzte Tore" in response.text
+    tabs = re.findall(r'data-filter="(\w+)" aria-selected="(\w+)"', response.text)
+    assert tabs == [
+        ("live", "true"),
+        ("all", "false"),
+        ("finished", "false"),
+        ("upcoming", "false"),
+    ]
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 

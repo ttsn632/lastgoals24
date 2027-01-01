@@ -12,16 +12,19 @@
 import { countryCode } from "./codes.js";
 import { h, KeyedList, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatKickoffLong, formatMinute, goalKindLabel, phaseOf, splitShootout, statusLabel } from "./format.js";
-import { flagIcon, leagueLogoIcon, speakerIcon } from "./icons.js";
+import { flagIcon, leagueLogoIcon, lineIcon, speakerIcon } from "./icons.js";
 import { shortTeamNames } from "./names.js";
 import { fitTeamNames, MatchRow, teamCrest, teamName } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
-import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
+import { applyBatch, classifyBatch, dayFromResponse, goalHighlights, goalsMissed, isBehind, matchesForDay, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, updateDay, visibleLeagueKeys } from "./state.js";
 import { LiveSync } from "./sync.js";
 import { tvLine } from "./tv.js";
+import { dayIn, dayLabel, dayRange, formatDay, isDay, neighbourDay, parseView, viewSearch } from "./view.js";
 
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
 const TOAST_MS = 5000;
+const DAY_STALE_MS = 10 * 60_000; // another day is loaded again after this long (the server answers from its cache)
+const CLOCK_MS = 60_000; // how often to look for midnight and a stale day
 const MOBILE = window.matchMedia("(max-width: 900px)"); // same as in style.css
 const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
 
@@ -55,7 +58,9 @@ const $ = (id) => document.getElementById(id);
 // --- App state ----------------------------------------------------------------
 
 const ui = {
-  tab: "all",
+  view: { day: null, tab: null }, // what the address says, see view.js
+  tab: "live", // the tab shown for it, recomputed on every render
+  autoTab: null, // the tab today opened with while none is chosen
   query: "",
   filter: {
     hiddenTop: new Set(), // top league keys switched off
@@ -71,27 +76,68 @@ const ui = {
 
 let state = null;
 let serverOffsetMs = 0; // server clock minus browser clock
+const days = new Map(); // other days loaded so far: "YYYY-MM-DD" -> see dayFromResponse
+const dayRequests = new Map(); // day -> "loading" or "failed"
 const sound = new GoalSound();
 const soundPrefs = soundSettings({ on: prefs.get("soundOn", null), kind: prefs.get("soundKind", null), legacy: prefs.get("sound", null) });
 
 // --- Rendering ------------------------------------------------------------------
 
+const today = () => dayIn(state?.timezone ?? "Europe/Berlin", Date.now() + serverOffsetMs);
+
+/** The other day that is shown, null for today (also when midnight made it today). */
+function otherDay() {
+  return ui.view.day === today() ? null : ui.view.day;
+}
+
+/** The matches of the other day that is shown; undefined for today or while they are not loaded. */
+const dayData = () => days.get(otherDay());
+
 function leagueOf(key) {
-  return state.leagues.get(key) ?? unknownLeague(key);
+  return state.leagues.get(key) ?? dayData()?.leagues.get(key) ?? unknownLeague(key);
+}
+
+function matchOf(id) {
+  return state.matches.get(id) ?? dayData()?.matches.get(id);
 }
 
 /** Recompute which leagues are shown (top-league checkboxes, "Nur Top-Ligen"). */
 function updateVisibleLeagues() {
-  ui.leagues = visibleLeagueKeys(state, ui.filter);
+  ui.leagues = visibleLeagueKeys(state, ui.filter, dayData());
 }
 
-const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow({ pageUrl: (id) => api(`/spiel/${encodeURIComponent(id)}`) }) });
+/**
+ * Which tab is shown. Unless the visitor chose one, today opens with the running
+ * matches, and with all matches if none is running or the last one has ended.
+ */
+function updateTab() {
+  if (ui.view.tab || otherDay() || !state) {
+    ui.tab = ui.view.tab ?? (otherDay() ? "all" : "live");
+    return;
+  }
+  if (ui.autoTab !== "all") ui.autoTab = tabCounts(state, { leagues: ui.leagues }).live > 0 ? "live" : "all";
+  ui.tab = ui.autoTab;
+}
+
+function shownMatches() {
+  const filter = { tab: ui.tab, query: ui.query, leagues: ui.leagues };
+  if (!otherDay()) return matchesForTab(state, filter);
+  return dayData() ? matchesForDay(dayData(), filter) : [];
+}
+
+/** Address of a match page, null for a match that has none. */
+function pageUrl(id) {
+  const has = state.matches.has(id) || dayData()?.pages.has(id);
+  return has ? api(`/spiel/${encodeURIComponent(id)}`) : null;
+}
+
+const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow({ pageUrl }) });
 let highlightTimer = null;
 
 function renderTicker() {
   const now = Date.now() + serverOffsetMs;
   const highlights = goalHighlights(state, now);
-  const matches = matchesForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
+  const matches = shownMatches();
   matchList.render(matches.map((match) => ({ match, league: leagueOf(match.league), goal: highlights.get(match.id), chance: state.chances.get(match.id) })));
   $("ticker").hidden = matches.length === 0;
   $("ticker-empty").hidden = matches.length > 0;
@@ -121,8 +167,16 @@ function focusScore(matchId) {
 }
 
 function emptyText() {
+  const day = otherDay();
+  if (day && !dayData()) {
+    const { first, last } = shownRange();
+    if (day < first || day > last) return `Für diesen Tag gibt es hier keine Spiele. Wählbar ist ${formatDay(first)} bis ${formatDay(last)}.`;
+    return dayRequests.get(day) === "failed" ? "Die Spiele dieses Tages lassen sich gerade nicht laden. Wir versuchen es gleich noch mal." : "Lade Spiele…";
+  }
   if (ui.query) return `Kein Team gefunden für „${ui.query}“.`;
   if (ui.leagues && ui.leagues.size === 0) return "Keine Liga ausgewählt.";
+  if (day && ui.filter.topOnly) return "An diesem Tag keine Spiele in den Top-Ligen. Schalte „Nur Top-Ligen“ aus, um alle Spiele weltweit zu sehen.";
+  if (day) return { upcoming: "Keine anstehenden Spiele an diesem Tag.", finished: "Keine beendeten Spiele an diesem Tag." }[ui.tab] ?? "Keine Spiele an diesem Tag.";
   if (ui.filter.topOnly && ui.tab === "all") return "Gerade keine Spiele in den Top-Ligen. Schalte „Nur Top-Ligen“ aus, um alle Spiele weltweit zu sehen.";
   return { live: "Gerade läuft kein Spiel.", upcoming: "Keine anstehenden Spiele.", finished: "Noch keine beendeten Spiele." }[ui.tab] ?? "Keine Spiele.";
 }
@@ -187,18 +241,53 @@ function describeEvent(event) {
 }
 
 function renderCounts() {
-  const counts = tabCounts(state, { query: ui.query, leagues: ui.leagues });
+  const filter = { query: ui.query, leagues: ui.leagues };
+  const counts = tabCounts(state, filter); // "Live" always counts today's
+  if (otherDay()) {
+    for (const tab of ["all", "finished", "upcoming"]) counts[tab] = dayData() && matchesForDay(dayData(), { ...filter, tab }).length;
+  }
   for (const tab of document.querySelectorAll(".tab")) {
-    setText(tab.querySelector(".tab-n"), `(${counts[tab.dataset.filter]})`);
+    const count = counts[tab.dataset.filter];
+    setText(tab.querySelector(".tab-n"), count === undefined ? "" : `(${count})`);
   }
   let live = 0;
   for (const match of state.matches.values()) if (phaseOf(match) === "live") live += 1;
   setText($("live-count").querySelector("b"), live);
 }
 
+/** The days that can be chosen. */
+function shownRange() {
+  return dayRange(today(), state?.dayRange ?? { back: 7, ahead: 14 });
+}
+
+function renderDayBar({ chosen = false } = {}) {
+  const now = today();
+  const day = ui.view.day ?? now;
+  const range = shownRange();
+  const label = dayLabel(day, now);
+  setText($("day-name"), label.name);
+  setText($("day-date"), label.date);
+  $("day-prev").disabled = neighbourDay(day, -1, range) === null;
+  $("day-next").disabled = neighbourDay(day, 1, range) === null;
+  const input = $("day-input");
+  setAttr(input, "min", range.first);
+  setAttr(input, "max", range.last);
+  if (chosen || document.activeElement !== input) input.value = day; // an update must not disturb typing
+}
+
+function renderTabs() {
+  for (const tab of document.querySelectorAll(".tab")) setAttr(tab, "aria-selected", String(tab.dataset.filter === ui.tab));
+}
+
 function renderAll() {
+  renderDayBar();
+  if (state) {
+    if (dayData()) updateDay(dayData(), state);
+    updateVisibleLeagues();
+  }
+  updateTab();
+  renderTabs();
   if (!state) return;
-  updateVisibleLeagues();
   updateLeagueCount();
   renderTicker();
   renderGoals();
@@ -216,7 +305,7 @@ function renderAll() {
 
 function openDetail(matchId) {
   ui.detailId = matchId;
-  const match = state.matches.get(matchId);
+  const match = matchOf(matchId);
   if (match && eventsMissing(match)) loadTimeline(matchId);
   renderDetail();
   const dialog = $("match-detail");
@@ -233,8 +322,10 @@ async function loadTimeline(matchId) {
   } catch {
     // Offline: the dialog says that there are no event data.
   }
-  const match = state.matches.get(matchId);
-  if (match && timeline.length && !match.timeline?.length) state.matches.set(matchId, { ...match, timeline });
+  for (const { matches } of [state, ...days.values()]) {
+    const match = matches.get(matchId);
+    if (match && timeline.length && !match.timeline?.length) matches.set(matchId, { ...match, timeline });
+  }
   if (ui.loadingTimeline !== matchId) return;
   ui.loadingTimeline = null;
   renderDetail();
@@ -245,7 +336,7 @@ let detail = { key: null };
 
 function renderDetail() {
   if (!ui.detailId || !state) return;
-  const match = state.matches.get(ui.detailId);
+  const match = matchOf(ui.detailId);
   if (!match) {
     if (detail.key === "gone") return;
     detail = { key: "gone" };
@@ -526,12 +617,93 @@ function updateLeagueCount() {
   setText($("league-filter-count"), text);
 }
 
+// --- Day and tab ------------------------------------------------------------------
+
+/** Show a view the visitor chose and put it into the address. */
+function choose(view) {
+  const search = viewSearch(view, location.search);
+  if (search !== viewSearch(ui.view, location.search)) history.pushState(null, "", `${location.pathname}${search}`);
+  show(view);
+}
+
+function show(view) {
+  ui.view = view;
+  ui.autoTab = null;
+  renderDayBar({ chosen: true });
+  renderAll();
+  loadDay();
+}
+
+/** Show a day. The tab stays if that day can have such matches. */
+function chooseDay(day) {
+  const now = today();
+  const pointless = ui.tab === "live" || (ui.tab === "finished" && day > now) || (ui.tab === "upcoming" && day < now);
+  choose({ day: day === now ? null : day, tab: pointless ? null : ui.tab });
+}
+
+/** Load the other day that is shown, unless it is known and recent. */
+async function loadDay() {
+  const day = otherDay();
+  const { first, last } = shownRange();
+  if (!day || day < first || day > last || dayRequests.get(day) === "loading") return;
+  if (Date.now() - (days.get(day)?.loadedAt ?? -Infinity) < DAY_STALE_MS) return;
+  dayRequests.set(day, "loading");
+  try {
+    const response = await fetch(api(`/api/days/${day}`), { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    days.set(day, dayFromResponse(await response.json(), Date.now()));
+    dayRequests.delete(day);
+  } catch {
+    dayRequests.set(day, "failed"); // `initDays` tries again; a day that was loaded before stays
+  }
+  if (otherDay() === day) renderAll();
+}
+
+function initDays() {
+  $("day-prev").append(lineIcon("previous"));
+  $("day-next").append(lineIcon("next"));
+  $("day-pick").prepend(lineIcon("calendar"));
+  const step = (by) => {
+    const day = neighbourDay(ui.view.day ?? today(), by, shownRange());
+    if (day) chooseDay(day);
+  };
+  $("day-prev").addEventListener("click", () => step(-1));
+  $("day-next").addEventListener("click", () => step(1));
+
+  const input = $("day-input");
+  input.addEventListener("click", () => {
+    try {
+      input.showPicker(); // a click opens the calendar by itself only on phones and in Chrome
+    } catch {
+      // Not available: the date can still be typed.
+    }
+  });
+  input.addEventListener("change", () => {
+    if (isDay(input.value)) chooseDay(input.value);
+  });
+  input.addEventListener("blur", () => renderDayBar());
+
+  window.addEventListener("popstate", () => {
+    const view = parseView(location.search, today());
+    if (viewSearch(view) !== viewSearch(ui.view)) show(view); // not for #impressum and the like
+  });
+  const tick = () => {
+    if (document.hidden) return;
+    renderAll(); // midnight changes what "Heute" is
+    loadDay();
+  };
+  document.addEventListener("visibilitychange", tick);
+  setInterval(tick, CLOCK_MS);
+  const view = parseView(location.search, today());
+  show({ ...view, tab: view.tab === "live" ? null : view.tab }); // opened with nothing running, all matches are shown
+}
+
 function initTabs() {
   for (const tab of document.querySelectorAll(".tab")) {
     tab.addEventListener("click", () => {
-      ui.tab = tab.dataset.filter;
-      for (const other of document.querySelectorAll(".tab")) other.setAttribute("aria-selected", String(other === tab));
-      renderAll();
+      const chosen = tab.dataset.filter;
+      if (chosen === ui.tab) return;
+      choose({ day: chosen === "live" ? null : otherDay(), tab: chosen }); // running matches are always today's
     });
   }
   const search = $("search");
@@ -692,6 +864,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 $("footer-year").textContent = String(new Date().getFullYear());
+initDays();
 initTabs();
 initSound();
 initTheme();

@@ -162,14 +162,18 @@ function eventTarget() {
   };
 }
 
+let starts = 0;
+
 /** Let pending promise callbacks run. */
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
  * Install the fake browser and start app.js in it. `respond(path)` gives the JSON
- * body for a request; `phone` makes every max-width media query match. Returns handles to drive the page.
+ * body for a request (null: the server answers with an error); `phone` makes every
+ * max-width media query match, `search` is the query of the address. Every call starts
+ * the page anew. Returns handles to drive the page.
  */
-export async function startApp(respond, { phone = false } = {}) {
+export async function startApp(respond, { phone = false, search = "" } = {}) {
   const byId = new Map();
   const $ = (id) => {
     if (!byId.has(id)) {
@@ -179,11 +183,22 @@ export async function startApp(respond, { phone = false } = {}) {
     }
     return byId.get(id);
   };
+  const tabs = ["live", "all", "finished", "upcoming"].map((filter) => {
+    const tab = new FakeElement("button");
+    tab.dataset.filter = filter;
+    const count = new FakeElement("span");
+    count.className = "tab-n";
+    tab.append(count);
+    return tab;
+  });
+  const location = { hash: "", pathname: "/", search };
+  const visited = [search];
   const storage = new Map();
   const requests = [];
   const sources = [];
   const oscillators = [];
   const timers = [];
+  const intervals = [];
   const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const audioNode = (extra) => ({ connect: (next) => next, start() {}, stop() {}, ...extra });
   const fonts = eventTarget();
@@ -202,7 +217,7 @@ export async function startApp(respond, { phone = false } = {}) {
       createElementNS: (_ns, tag) => new FakeElement(tag),
       getElementById: $,
       querySelector: () => null,
-      querySelectorAll: () => [],
+      querySelectorAll: (selector) => (selector === ".tab" ? tabs : []),
       ...eventTarget(),
     },
     window: {
@@ -220,7 +235,13 @@ export async function startApp(respond, { phone = false } = {}) {
         }
       },
     },
-    location: { hash: "" },
+    location,
+    history: {
+      pushState(_state, _title, url) {
+        location.search = url.slice(1);
+        visited.push(location.search);
+      },
+    },
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     EventSource: class {
       static CONNECTING = 0;
@@ -240,16 +261,17 @@ export async function startApp(respond, { phone = false } = {}) {
     },
     fetch: async (path) => {
       requests.push(path);
-      return { ok: true, json: async () => structuredClone(await respond(path)) };
+      const body = await respond(path);
+      return { ok: body !== null, status: body === null ? 503 : 200, json: async () => structuredClone(body) };
     },
-    setInterval: () => 0,
+    setInterval: (callback, delay) => intervals.push({ callback, delay }),
     setTimeout: (callback, delay) => timers.push({ callback, delay }),
     clearTimeout: (id) => id && timers.splice(id - 1, 1, { callback() {}, delay: Infinity }),
   };
   for (const [name, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   }
-  await import("../../frontend/js/app.js");
+  await import(`../../frontend/js/app.js?start=${(starts += 1)}`);
   await settle();
   return {
     $,
@@ -258,6 +280,16 @@ export async function startApp(respond, { phone = false } = {}) {
     tonesPlayed: () => oscillators.length,
     sources,
     timers,
+    intervals,
+    location,
+    tabs: Object.fromEntries(tabs.map((tab) => [tab.dataset.filter, tab])),
+    /** The browser's back button. */
+    async back() {
+      visited.pop();
+      location.search = visited.at(-1);
+      window.fire("popstate");
+      await settle();
+    },
     send: (batch) => sources.at(-1).listeners.changes({ data: JSON.stringify(batch) }),
   };
 }

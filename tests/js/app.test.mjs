@@ -41,7 +41,7 @@ const page = await startApp((path) => {
     recent_goals: [], recent_red_cards: [], recent_goals_limit: 10, goal_buffer_size: 200,
     ...server,
   };
-});
+}, { search: "?tab=all" });
 const { $ } = page;
 
 let version = 1;
