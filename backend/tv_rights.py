@@ -3,7 +3,7 @@
 The source is a researched table of broadcast rights for one season
 (`backend/data/tv_rights_<season>.json`), not data per match. Where the rights are split by
 kickoff slot (Bundesliga: Sunday on DAZN), the slot decides. Otherwise a line names everyone
-with rights to the league in the visitor's country, and not every channel shows every match.
+with rights to the league in that country, and not every channel shows every match.
 Entries with low confidence ("niedrig") are never shown.
 
 All lines are made once at the start, so a request only looks them up and needs no call
