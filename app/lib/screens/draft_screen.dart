@@ -185,7 +185,7 @@ class _DraftScreenState extends State<DraftScreen> {
     final Slip slip;
     setState(() => _saving = true);
     try {
-      slip = await account.add(widget.draft);
+      slip = await account.add(widget.draft, original: widget.preview);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

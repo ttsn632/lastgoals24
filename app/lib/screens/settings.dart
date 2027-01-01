@@ -53,8 +53,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final yes = await confirm(
       context,
       'Konto löschen?',
-      'Dein Konto wird mit allen Scheinen, Zeichnungen, Nachrichten und Anmeldungen '
-          'gelöscht, sofort und endgültig.',
+      'Dein Konto wird mit allen Scheinen, Originalscheinen, Zeichnungen, '
+          'Nachrichten und Anmeldungen gelöscht, sofort und endgültig.',
       'Alles löschen',
     );
     if (!yes) return;

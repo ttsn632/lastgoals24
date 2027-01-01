@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:lastgoals24/app.dart';
 import 'package:lastgoals24/data/account_model.dart';
 import 'package:lastgoals24/data/models.dart';
@@ -17,6 +18,7 @@ import 'package:lastgoals24/screens/settings.dart';
 import 'package:lastgoals24/screens/slip_detail.dart';
 import 'package:lastgoals24/screens/slips_tab.dart';
 import 'package:lastgoals24/widgets/common.dart';
+import 'package:lastgoals24/widgets/original_view.dart';
 import 'package:lastgoals24/widgets/paper_slip.dart';
 
 import 'support.dart';
@@ -310,6 +312,132 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(account.drawings[1], isEmpty);
+  });
+
+  group('the original of a slip', () {
+    final photo = img.encodePng(
+      img.fill(img.Image(width: 60, height: 90), color: img.ColorRgb8(200, 30, 60)),
+    );
+
+    /// Files and pictures need real time.
+    Future<void> settle(WidgetTester tester) async {
+      var rounds = 0;
+      do {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      } while (++rounds < 10 ||
+          rounds < 100 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    double scale(WidgetTester tester) => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+
+    Future<void> doubleTap(WidgetTester tester) async {
+      await tester.tap(find.byType(ZoomableImage));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.byType(ZoomableImage));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('can be zoomed and opened on the full screen', (tester) async {
+      final account = await loadedAccount(
+        tester,
+        FakeServer(slips: slips),
+        originals: {1: photo},
+      );
+      await pumpApp(tester, account, const SlipDetail(id: 1));
+      await tester.tap(find.text('Originalschein'));
+      await settle(tester);
+      expect(find.bySemanticsLabel('Dein Originalschein'), findsOneWidget);
+      expect(find.byTooltip('Rot'), findsNothing); // the pen belongs to the paper
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+
+      await doubleTap(tester);
+      expect(scale(tester), moreOrLessEquals(3));
+      await doubleTap(tester);
+      expect(scale(tester), moreOrLessEquals(1));
+
+      final center = tester.getCenter(find.byType(ZoomableImage));
+      final one = await tester.startGesture(center - const Offset(20, 0));
+      final two = await tester.startGesture(center + const Offset(20, 0));
+      await one.moveBy(const Offset(-60, 0));
+      await two.moveBy(const Offset(60, 0));
+      await one.up();
+      await two.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester), greaterThan(1.5));
+
+      await tester.tap(find.byType(ZoomableImage));
+      await settle(tester);
+      expect(find.text('Originalschein'), findsNothing);
+      expect(tester.getSize(find.byType(ZoomableImage)), const Size(390, 844));
+      await doubleTap(tester);
+      expect(scale(tester), moreOrLessEquals(3));
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Originalschein'), findsOneWidget);
+    });
+
+    testWidgets('is missed with a short note', (tester) async {
+      final account = await loadedAccount(tester, FakeServer(slips: slips));
+      await pumpApp(tester, account, const SlipDetail(id: 1));
+      await tester.tap(find.text('Originalschein'));
+      await settle(tester);
+      expect(find.text('Kein Originalschein gespeichert'), findsOneWidget);
+      expect(find.byType(ZoomableImage), findsNothing);
+      await tester.tap(find.text('Tabelle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wackelt · noch 1 Tor nötig'), findsOneWidget);
+    });
+
+    testWidgets('that cannot be shown says so', (tester) async {
+      final account = await loadedAccount(
+        tester,
+        FakeServer(slips: slips),
+        originals: {
+          1: Uint8List.fromList([1, 2, 3]),
+        },
+      );
+      await pumpApp(tester, account, const SlipDetail(id: 1));
+      await tester.tap(find.text('Originalschein'));
+      await settle(tester);
+      expect(find.text('Dieses Bild kann dein Handy nicht anzeigen.'), findsOneWidget);
+    });
+
+    testWidgets('is the photo that was read', (tester) async {
+      final server = FakeServer();
+      server.answers['POST /api/app/slips/scan'] = (_) => FakeServer.json(draftJson);
+      final account = await loadedAccount(tester, server);
+      await pumpApp(
+        tester,
+        account,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => readSlip(
+              context,
+              preview: photo,
+              read: (api) => api.scanPhoto(photo),
+              origin: SlipOrigin.photo,
+            ),
+            child: const Text('los'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('los'));
+      await settle(tester);
+      await tester.tap(find.text('Schein speichern'));
+      await settle(tester);
+      expect(find.textContaining('Schein importiert'), findsOneWidget);
+      await tester.tap(find.text('Originalschein'));
+      await settle(tester);
+      expect(tester.widget<ZoomableImage>(find.byType(ZoomableImage)).image, photo);
+    });
   });
 
   testWidgets('what was read is checked, corrected and stored', (tester) async {
