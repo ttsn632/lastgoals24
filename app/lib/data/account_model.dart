@@ -187,9 +187,8 @@ class AccountModel extends ChangeNotifier {
 
   /// Delete the pictures of slips that are gone: deleted on another phone, or the answer to
   /// deleting them here got lost.
-  void _sweepOriginals() => unawaited(
-    originals.keepOnly(account!.email!, {for (final slip in slips) slip.id}),
-  );
+  void _sweepOriginals() =>
+      unawaited(originals.keepOnly(account!.email!, {for (final slip in slips) slip.id}));
 
   /// The picture a slip was read from, null if there is none on this phone.
   Future<Uint8List?> original(int id) => originals.read(account!.email!, id);

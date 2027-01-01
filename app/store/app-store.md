@@ -70,7 +70,7 @@ livescore,fußball,ergebnisse,tore,bundesliga,wettschein,schein,tracker,live,spi
 | E-Mail-Adresse | Anmeldung | ja | nein |
 | Wettscheine (Tipps, Einsatz, Anbieter, Ticketnummer) | Funktion der App | ja | nein |
 | Fragen an den Assistenten | Funktion der App | ja | nein |
-| Bild oder Text eines Scheins | Auslesen, wird nicht gespeichert | nein | nein |
+| Bild oder Text eines Scheins | Auslesen, wird auf dem Server nicht gespeichert | nein | nein |
 
 ## Hinweis für die Prüfer (Review Notes, Englisch)
 
