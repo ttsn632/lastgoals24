@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 from backend.pages.render import Page
 from backend.pages.service import MatchPages, Moved
+from backend.tv_rights import visitor_country
 
 READ = ["GET", "HEAD"]
 
@@ -19,7 +20,7 @@ def create_router(pages: MatchPages) -> APIRouter:
 
     @router.api_route("/spiel/{address}", methods=READ)
     async def match_page(address: str, request: Request) -> Response:
-        found = pages.page(address)
+        found = pages.page(address, visitor_country(request.headers))
         if isinstance(found, Moved):
             return RedirectResponse(f"/spiel/{found.slug}", status_code=301)
         if found is None:

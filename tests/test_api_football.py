@@ -727,7 +727,6 @@ def test_open_date() -> None:
         status["short"] = short
         match = first(parse_fixtures_response(data))
         assert match.kickoff_known is known
-        assert "kickoff_known" not in match.model_dump()  # not for browsers
 
 
 async def test_other_days_and_single_matches_for_bet_slips() -> None:

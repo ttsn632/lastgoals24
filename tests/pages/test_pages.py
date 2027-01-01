@@ -13,6 +13,7 @@ from backend.config import Settings
 from backend.main import create_app
 from backend.models import Match, MatchStatus, Score, Side, Team, TimelineEvent, TimelineKind, Venue
 from backend.providers import MockProvider
+from backend.tv_rights import current_tv_rights
 from tests.pages.conftest import LOWER, PATH, START, FakeProvider, Site, finished, fixture, goal
 
 
@@ -240,8 +241,11 @@ async def test_match_that_never_had_a_date(site: Site) -> None:
     assert "26.12.2026" not in html and "Verschoben" not in html
     assert "startDate" not in structured(html)
     assert PATH not in await site.html("/spiel/freiburg-leipzig-2026-12-26")
-    text = (await site.get("/api/matches")).text
-    assert "kickoff_known" not in text and "kicked_off" not in text
+    response = await site.get("/api/matches")
+    # Browsers need to know that the kickoff is a placeholder: it is no TV slot.
+    known = {match["id"]: match["kickoff_known"] for match in response.json()["matches"]}
+    assert known == {"af-1": False, "af-2": True}
+    assert "kicked_off" not in response.text
 
     # The first real date is not a postponement.
     await site.show(fixture(kickoff=START + timedelta(days=2)), other)
@@ -653,3 +657,39 @@ async def test_provider_failure_is_tried_again(site: Site) -> None:
     provider.down = False
     await site.pages.sync_once()
     assert "B. Beispiel" in await site.html(PATH)
+
+
+async def test_page_names_the_channels_for_the_visitors_country(site: Site) -> None:
+    await site.show(fixture(), fixture(id="af-2", league=LOWER.key, home=Team(name="Persepolis")))
+    default = await site.html(PATH)
+    assert "📺 Sky · Konferenz: DAZN · teils Free-TV: RTL<" in default  # Saturday 15:30
+    assert "TV-Rechte der Liga in Deutschland" in default
+    turkey = (await site.get(PATH, CF_IPCountry="TR")).text
+    assert "📺 S Sport Plus<" in turkey
+    assert "TV-Rechte der Liga in der Türkei" in turkey
+    assert "📺" not in await site.html("/spiel/persepolis-leipzig-2026-12-26")
+
+    await site.show(fixture(status=MatchStatus.CANCELLED))
+    assert "📺" not in await site.html(PATH)
+
+
+async def test_page_follows_the_kickoff_to_another_slot(site: Site) -> None:
+    await site.show(fixture(kickoff=START + timedelta(days=1)))
+    assert "📺 DAZN<" in await site.html("/spiel/dortmund-leipzig-2026-12-27")
+
+
+async def test_page_outside_of_the_season_names_no_channels(site: Site) -> None:
+    later = START + timedelta(days=365)
+    site.clock.now = later
+    await site.show(fixture(kickoff=later))
+    assert "📺" not in await site.html("/spiel/dortmund-leipzig-2027-12-26")
+
+
+async def test_footer_names_the_season_of_the_channels(site: Site) -> None:
+    await site.show(fixture())
+    for path in ("/", PATH):
+        html = re.sub(r"<!--.*?-->", "", await site.html(path), flags=re.S)
+        footer = re.search(r"<footer.*?</footer>", html, re.S)
+        assert footer, path
+        notice = f"TV-Angaben ohne Gewähr, Stand Saison {current_tv_rights().season}<"
+        assert notice in footer[0], path

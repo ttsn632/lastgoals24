@@ -32,6 +32,7 @@ from backend.pages.report_facts import facts_for
 from backend.providers import MockProvider
 from backend.providers.base import MatchProvider, ProviderError
 from backend.store import MatchStore
+from backend.tv_rights import DEFAULT_COUNTRY, TvRights, current_tv_rights
 
 if TYPE_CHECKING:
     from backend.pages.report import ReportWriter
@@ -71,6 +72,7 @@ class MatchPages:
         store: MatchStore,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         writer: ReportWriter | None = None,
+        tv: TvRights | None = None,
     ) -> None:
         self._provider = provider
         self._store = store
@@ -85,7 +87,7 @@ class MatchPages:
             settings.timezone,
             simulated=simulated,
         )
-        self._renderer = Renderer(settings)
+        self._renderer = Renderer(settings, tv or current_tv_rights())
         self._previews: dict[date, datetime] = {}
         """Day -> when its fixtures were loaded."""
         self._sitemap: tuple[datetime, str] | None = None
@@ -122,8 +124,11 @@ class MatchPages:
 
     # --- Requests -----------------------------------------------------------------
 
-    def page(self, address: str) -> Page | Moved | None:
-        """The page for an address; `Moved` for a former address or a match id."""
+    def page(self, address: str, country: str = DEFAULT_COUNTRY) -> Page | Moved | None:
+        """The page for an address; `Moved` for a former address or a match id.
+
+        `country` decides which TV channels the page names.
+        """
         entry = self.archive.find(address)
         if entry is None:
             return None
@@ -135,7 +140,7 @@ class MatchPages:
             entry = replace(entry, match=entry.match.model_copy(update=running))
         others = self.archive.same_day(entry)
         return self._renderer.match_page(
-            entry, self._clock(), current=live is not None, others=others
+            entry, self._clock(), current=live is not None, others=others, country=country
         )
 
     def not_found(self) -> Page:

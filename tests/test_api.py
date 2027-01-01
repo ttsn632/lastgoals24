@@ -8,6 +8,8 @@ import threading
 import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from datetime import date
 
 import httpx
 import pytest
@@ -307,6 +309,28 @@ def test_stream_sends_a_timeline_only_when_events_changed() -> None:
     assert len(full["timeline"]) == full["minute"] // 3 > 0
 
 
+def test_stream_tells_when_the_kickoff_gets_known() -> None:
+    class Provider(MatchProvider):
+        known = True
+
+        async def fetch_matches(self) -> list[Match]:
+            """Switches between an open and a fixed date with every poll."""
+            self.known = not self.known
+            return [make_match(status=MatchStatus.SCHEDULED, kickoff_known=self.known)]
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, poll_interval_seconds=0.05, night_poll_interval_seconds=0.05
+    )
+    with (
+        serve(create_app(settings, Provider())) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+        http.stream("GET", "/api/stream") as response,
+    ):
+        batches = [json.loads(e["data"]) for e in read_events(response, 3)[1:]]
+    sent = [match["kickoff_known"] for batch in batches for match in batch["matches"]]
+    assert sorted(sent) == [False, True]
+
+
 def test_stream_replays_missed_batches_after_reconnect(live_server: str) -> None:
     with httpx.Client(base_url=live_server, timeout=5) as http:
         stream_id = http.get("/api/matches").json()["stream"]
@@ -464,3 +488,25 @@ async def test_missing_events_are_loaded_once_and_broadcast() -> None:
     assert isinstance(batch, ChangeBatch)
     assert [match.id for match in batch.matches] == ["m1"]
     assert batch.version == snapshot["version"] == 2
+
+
+async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -> None:
+    current = state(app).tv
+    state(app).tv = replace(current, valid_from=date.min, valid_until=date.max)
+    async with client(app) as http:
+        austria = (await http.get("/api/matches", headers={"CF-IPCountry": "AT"})).json()["tv"]
+        default = (await http.get("/api/matches")).json()["tv"]
+    assert (austria["country"], default["country"]) == ("AT", "DE")
+    assert "in Österreich" in austria["note"]
+    assert austria["leagues"]["218"] == {
+        "text": "Sky · teils Free-TV: ORF 1",
+        "only_team": None,
+        "slots": [],
+    }
+    assert austria["leagues"]["78"]["slots"][-1] == {
+        "weekday": "Sun",
+        "time": None,
+        "timezone": "Europe/Berlin",
+        "text": "DAZN",
+    }
+    assert "218" not in default["leagues"]  # not reliably known for Germany

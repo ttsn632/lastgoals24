@@ -315,3 +315,24 @@ test("'Nur Top-Ligen' hides other leagues and is remembered", async () => {
   assert.ok(scoreButton("live"));
   assert.equal(page.storage.get("lg24.topOnly"), "true");
 });
+
+test("the channels stand in the match detail, not in the list, and follow the kickoff", async () => {
+  const note = "TV-Rechte der Liga in Deutschland.";
+  const leagues = [{ ...league("bl1", true), api_football_id: 78 }, { ...league("af290", false), api_football_id: 290 }];
+  const slots = [{ weekday: "Sun", time: null, timezone: "Europe/Berlin", text: "DAZN" }];
+  server = { version: (version += 1), leagues, tv: { country: "DE", note, leagues: { 78: { text: "Sky · DAZN", only_team: null, slots } } } };
+  page.sources.at(-1).listeners.resync({ data: "{}" });
+  await settle();
+  assert.ok(!$("ticker").textContent.includes("📺"));
+  assert.equal(text(row("live"), "m-hint"), "");
+
+  await scoreButton("live").fire("click");
+  const shown = () => $("md-body").querySelector(".md-tv").textContent;
+  assert.equal(shown(), `📺 Sky · DAZN${note}`);
+  const moved = { ...match("live", "bl1", "first_half"), kickoff: "2026-12-27T14:30:00Z" }; // a Sunday
+  page.send({ stream: "s", version: (version += 1), matches: [moved], removed: [], events: [] });
+  assert.equal(shown(), `📺 DAZN${note}`);
+  page.send({ stream: "s", version: (version += 1), matches: [{ ...moved, kickoff_known: false }], removed: [], events: [] });
+  assert.equal(shown(), `📺 Sky · DAZN${note}`); // the Sunday is only a placeholder now
+  await $("md-close").fire("click");
+});

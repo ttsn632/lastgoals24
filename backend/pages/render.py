@@ -22,6 +22,7 @@ from backend.pages.lifecycle import has_score, is_planned_again
 from backend.providers.api_football import is_allowed_logo_url
 from backend.security import content_security_policy
 from backend.static_files import add_version, asset_version
+from backend.tv_rights import TvRights
 
 _TEMPLATES = Path(__file__).parent / "templates"
 _SHOOTOUT = (TimelineKind.SHOOTOUT_SCORED, TimelineKind.SHOOTOUT_MISSED)
@@ -77,7 +78,8 @@ class TimelineRow:
 class Renderer:
     """Turns archive entries into pages."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, tv: TvRights) -> None:
+        self._tv = tv
         self._site_url = settings.site_url_base()
         self._zone = ZoneInfo(settings.timezone)
         self._team_logos = settings.show_team_logos
@@ -93,19 +95,27 @@ class Renderer:
         )
 
     def match_page(
-        self, entry: ArchivedMatch, now: datetime, *, current: bool, others: list[PageLink]
+        self,
+        entry: ArchivedMatch,
+        now: datetime,
+        *,
+        current: bool,
+        others: list[PageLink],
+        country: str,
     ) -> Page:
         """The page of a match.
 
         Args:
             current: The match is in the live data right now.
             others: Pages to link to, of the same league and day.
+            country: Where the visitor is, for the TV channels.
         """
         match, league = entry.match, entry.league
         url = f"{self._site_url}/spiel/{entry.slug}"
         title = texts.page_title(match, self._zone)
         description = texts.page_description(match, league, self._zone, current=current)
         style = _style(match, league.color)
+        day = match.kickoff.astimezone(self._zone).date()
         moved = (
             texts.moved_text(entry.moved_from, match, self._zone)
             if entry.moved_from
@@ -143,6 +153,8 @@ class Renderer:
             cancelled=match.status is MatchStatus.CANCELLED,
             upcoming=match.phase is Phase.UPCOMING and not is_planned_again(match),
             moved=moved,
+            tv=self._tv.line(country, day, league.api_football_id, match),
+            tv_note=self._tv.guide(country, day).note,
             venue=", ".join(filter(None, (match.venue.name, match.venue.city)))
             if match.venue
             else "",
@@ -163,7 +175,10 @@ class Renderer:
 
     def _page(self, template: str, style: str, **values: Any) -> Page:
         html = self._templates.get_template(template).render(
-            style=Markup(style), year=datetime.now(self._zone).year, **values
+            style=Markup(style),
+            year=datetime.now(self._zone).year,
+            tv_season=self._tv.season,
+            **values,
         )
         return Page(
             html=add_version(html, ".html", asset_version(self._frontend_dir)),
