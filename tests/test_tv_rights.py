@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, date, datetime
 from typing import Any
+from xml.etree import ElementTree
 
 import pytest
 from pydantic import ValidationError
@@ -57,8 +57,14 @@ def test_table_has_a_league_at_most_once_per_country(table: TvTable) -> None:
 
 
 def test_every_country_has_channels_and_a_flag() -> None:
-    sprite = (CURRENT_TABLE.parents[2] / "frontend" / "flags.svg").read_text(encoding="utf-8")
-    flags = re.findall(r'<symbol id="(\w+)"', sprite)
+    sprite = ElementTree.parse(CURRENT_TABLE.parents[2] / "frontend" / "flags.svg")
+    svg = "{http://www.w3.org/2000/svg}"
+    shapes = {f"{svg}{name}" for name in ("rect", "circle", "path")}
+    flags = [
+        symbol.get("id", "")
+        for symbol in sprite.iter(f"{svg}symbol")
+        if any(element.tag in shapes for element in symbol.iter())
+    ]
     assert sorted(flags) == sorted(country.lower() for country in COUNTRIES)
     for country in current_tv_rights().countries.values():
         assert country.leagues, country.name
