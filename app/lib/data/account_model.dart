@@ -96,6 +96,7 @@ class AccountModel extends ChangeNotifier {
       account = next;
       slips = loaded;
       phase = next.email == null ? AccountPhase.loggedOut : AccountPhase.loggedIn;
+      if (loggedIn) _sweepOriginals();
     } on ApiException catch (error) {
       if (version != _version) return;
       problem = error.message;
@@ -129,8 +130,15 @@ class AccountModel extends ChangeNotifier {
   }
 
   Future<void> deleteAccount() async {
-    await api.deleteAccount();
-    await Future.wait([drawings.clear(), originals.clear()]);
+    final email = account?.email;
+    try {
+      await api.deleteAccount();
+    } on ApiException catch (error) {
+      // It may be deleted although the answer got lost.
+      if (error.status == 0 && email != null) await originals.clear(email);
+      rethrow;
+    }
+    await Future.wait([drawings.clear(), if (email != null) originals.clear(email)]);
     _reset(AccountPhase.loggedOut);
   }
 
@@ -171,15 +179,20 @@ class AccountModel extends ChangeNotifier {
     }
     if (version != _version) return;
     if (!quiet) _tell(slips, next);
-    final left = {for (final slip in next) slip.id};
-    for (final slip in slips) {
-      // Deleted on another phone, or the answer to deleting it here got lost.
-      if (!left.contains(slip.id)) unawaited(_forget(slip.id));
-    }
     slips = next;
+    _sweepOriginals();
     notifyListeners();
     unawaited(_askForTextImport());
   }
+
+  /// Delete the pictures of slips that are gone: deleted on another phone, or the answer to
+  /// deleting them here got lost.
+  void _sweepOriginals() => unawaited(
+    originals.keepOnly(account!.email!, {for (final slip in slips) slip.id}),
+  );
+
+  /// The picture a slip was read from, null if there is none on this phone.
+  Future<Uint8List?> original(int id) => originals.read(account!.email!, id);
 
   /// What is left of the limits of the day.
   Future<void> refreshLimits() async {
@@ -206,12 +219,16 @@ class AccountModel extends ChangeNotifier {
     }
     if (session != api.session) return slip;
     _change([slip, ..._without(slip.id)]);
-    if (original != null) await originals.save(slip.id, original);
+    final email = account?.email;
+    if (original != null && email != null) {
+      await originals.save(email, slip.id, original);
+    }
     return slip;
   }
 
   Future<void> delete(int id) async {
     final session = api.session;
+    final email = account?.email;
     try {
       await request((api) => api.deleteSlip(id));
     } on ApiException catch (error) {
@@ -219,13 +236,12 @@ class AccountModel extends ChangeNotifier {
       if (error.status == 0 || error.status == 404) refresh().ignore();
       rethrow;
     }
-    await _forget(id);
+    await Future.wait([
+      drawings.remove(id),
+      if (email != null) originals.remove(email, id),
+    ]);
     if (session == api.session) _change(_without(id));
   }
-
-  /// Delete what only this phone has of a slip.
-  Future<void> _forget(int id) =>
-      Future.wait([drawings.remove(id), originals.remove(id)]);
 
   List<Slip> _without(int id) => [
     for (final slip in slips)

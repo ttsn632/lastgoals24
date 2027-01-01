@@ -49,7 +49,7 @@ class _SlipDetailState extends State<SlipDetail> {
   PenController? _pen;
   late final Future<Uint8List?> _original = AccountScope.read(
     context,
-  ).originals.read(widget.id);
+  ).original(widget.id);
 
   PenController _penFor(BuildContext context) {
     final drawings = AccountScope.read(context).drawings;
