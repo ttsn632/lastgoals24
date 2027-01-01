@@ -218,6 +218,7 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 - **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen und die Saison im Hinweis „TV-Angaben ohne Gewähr“ in `frontend/index.html` anpassen. Die Spielseiten nehmen die Saison aus der Datei.
 - **Kein Sender** steht bei verschobenen und abgesagten Spielen.
 - **Noch offen:** Die Qualifikation zur EM 2028 (Liga-ID 960) zeigt noch keine Sender. Sie müssen erst recherchiert und geprüft werden.
+- **Noch offen:** Die Spielliste prüft die Saisongrenze am heutigen Tag, die Spielseite am Anstoß. Ein Spiel, das in der Nacht vom 30.06. auf den 01.07.2027 über Mitternacht läuft, verliert deshalb in der Liste seine Sender. Vor der Tabelle für die nächste Saison beheben: auch in der Liste (`/api/matches`) den Anstoß prüfen.
 
 ## Besucherzählung
 
