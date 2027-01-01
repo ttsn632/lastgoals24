@@ -23,7 +23,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
 - **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf einen Teamnamen dorthin, der Spielstand in der Mitte öffnet weiter die Spielstatistik.
-- **Besucherzählung:** anonyme Tageszahlen ohne Cookies und ohne Drittanbieter, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
+- **Besucherzählung:** neue und wiederkehrende Besucher ohne Tracking-Cookies und ohne Drittanbieter, eigene Geräte ausgenommen, abrufbar nur mit geheimem Token (siehe [Besucherzählung](#besucherzählung)).
 - **Icons:** `favicon.svg` plus PNG-Varianten (`favicon-32.png`, `apple-touch-icon.png`, aus dem SVG gerendert).
 - **Rechtliches:** Impressum und Datenschutz als Dialoge, direkt verlinkbar über `#impressum` und `#datenschutz`. Flaggen sind selbst gezeichnet; Länder ohne eigene Flagge bekommen eine neutrale.
 
@@ -208,14 +208,20 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 
 ## Besucherzählung
 
-Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Cookies, ohne Kennung im Browser, ohne Drittanbieter.
+Das Backend (`backend/stats.py`) zählt Besuche selbst: ohne Tracking-Cookies, ohne Kennung im Browser, ohne Drittanbieter.
 
-- **Eindeutige Besucher pro Tag** erkennt es an einem Hash aus täglich neuem Zufalls-Salt, IP-Adresse und User-Agent. Salt und Hashes liegen nur im Arbeitsspeicher und werden mit dem Tageswechsel (in `TIMEZONE`) verworfen. Nach einem Neustart zählt ein Besucher desselben Tages deshalb noch einmal.
-- **Gespeichert** werden nur Tageszahlen in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`): Besucher, Seitenaufrufe, Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). IP-Adresse, User-Agent und Hash werden nie gespeichert.
+- **Besucher** erkennt es an einem Hash aus IP-Adresse und User-Agent mit einem geheimen Schlüssel. Jeder Tag (in `TIMEZONE`) hat einen eigenen Schlüssel, abgeleitet aus `STATS_SECRET`: Ohne dieses Geheimnis lassen sich Hashes verschiedener Tage nicht verbinden. Von einer IPv6-Adresse zählt nur das Netz (/64), weil Geräte den Rest etwa täglich ändern. Mehrere gleiche Geräte an einem Anschluss sind deshalb ein Besucher.
+- **Neu oder wiederkehrend:** `returning` sind Besucher, die in den letzten 7 Tagen (heute mitgezählt) schon an einem früheren Tag da waren, alle anderen sind `new`. Der Wochentag spielt keine Rolle: Wer am Sonntag und am Montag kommt, ist am Montag wiederkehrend. Wer zuletzt vor 7 oder mehr Tagen da war, gilt wieder als neu. Für `unique_7d` (verschiedene Besucher der letzten 7 Tage) zählt jeder nur einmal.
+- **`STATS_SECRET`** in `.env` setzen (`openssl rand -hex 32`). Ohne `STATS_SECRET` gilt ein zufälliges Geheimnis bis zum Neustart, danach zählt jeder Besucher noch einmal als neu. Beim Start steht dann eine Warnung im Log.
+- **Gespeichert** werden in einer SQLite-Datei (`STATS_DB_PATH`, Standard `./data/stats.sqlite`) Tageszahlen: Besucher (neu und wiederkehrend), Seitenaufrufe, Domain der verweisenden Seite und Höchstwert gleichzeitiger Live-Zuschauer (offene SSE-Verbindungen). Dazu kommt ein Hash je Besucher vom Tag des letzten Besuchs, der nach 7 Tagen automatisch gelöscht wird. IP-Adresse, User-Agent und Schlüssel werden nie gespeichert, und keine Ausgabe zeigt einen Hash.
+- **Eigene Besuche** zählen nicht, auch nicht als Live-Zuschauer:
+  - Auf jedem eigenen Gerät und in jedem Browser einmal `https://lastgoals24.com/?intern` aufrufen (geht mit jeder Seite). Das setzt das Cookie `lg24_intern` und leitet auf dieselbe Adresse ohne den Zusatz weiter: Ist `?intern` aus der Adresszeile verschwunden, ist das Gerät markiert. Das Cookie hält 400 Tage ab dem letzten Besuch. `?intern=off` hebt es auf.
+  - `STATS_EXCLUDE_IPS` nimmt ganze Anschlüsse aus, z. B. `203.0.113.7,2001:db8:1:2::/64`. Das hilft auch bei der Live-Seite in der App, wo sich `?intern` nicht aufrufen lässt. Die Adressen werden nur im Arbeitsspeicher verglichen.
+  - **Bekannte Lücke:** Besuche aus der eigenen App außerhalb der ausgenommenen Netze (z. B. über Mobilfunk) zählen noch mit. Das ist eine offene Folgeaufgabe, denn die App ist noch nicht veröffentlicht.
 - **Gezählt** wird jeder Aufruf von `/` und jeder gefundenen Spielseite (`/spiel/…`). `GET /api/matches` zählt nur, wenn der Besucher an diesem Tag noch unbekannt ist (separat gehostetes Frontend, über Nacht offener Tab). Offensichtliche Bots und automatische Abrufe wie Link-Vorschauen (User-Agent leer, mit `bot`, `crawler`, `spider`, `preview`, `externalhit`, `headless`, `curl`, `wget`, `python`, `go-http-client`, `okhttp` oder `zgrab`, oder beginnend mit `WhatsApp/`) zählen nicht.
 - **Hinter einem Proxy** kommt die Besucher-IP aus `CF-Connecting-IP`, sonst aus `X-Forwarded-For`.
 
-Abruf der letzten 30 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
+Abruf der letzten 30 Tage, der Besucher der letzten 7 Tage und der aktuellen Live-Zuschauer (`STATS_TOKEN` in `.env` setzen, z. B. mit `openssl rand -hex 32` erzeugt; ohne oder mit falschem Token kommt 404):
 
 ```bash
 curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
@@ -224,16 +230,19 @@ curl -H "Authorization: Bearer $STATS_TOKEN" http://localhost:8000/api/stats
 ```json
 {
   "live_viewers": 3,
+  "unique_7d": 180,
   "days": [
     {
-      "day": "2026-12-25", "visitors": 42, "page_views": 97,
-      "live_peak": 9, "referrers": {"direkt": 35, "google.com": 7}
+      "day": "2026-12-25", "visitors": 42, "new": 30, "returning": 12,
+      "page_views": 97, "live_peak": 9, "referrers": {"direkt": 35, "google.com": 7}
     }
   ]
 }
 ```
 
-`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages. Bei separat gehostetem Frontend sieht das Backend die Herkunft nicht, dort steht für die Startseite immer `direkt`, und ihre Aufrufe zählen nur einmal pro Besucher und Tag. Spielseiten kommen vom Backend und zählen normal.
+`visitors` ist die Summe aus `new` und `returning`. Beide sind `null` an Tagen, die vor Einführung dieser Aufteilung gezählt wurden; eigene Besuche sind in diesen alten Zahlen noch enthalten. `unique_7d` beginnt mit der Einführung bei null und ist nach 7 Tagen vollständig.
+
+`referrers` zählt Besucher, nicht Aufrufe. Maßgeblich ist der erste Besuch des Tages. Bei separat gehostetem Frontend sieht das Backend die Herkunft nicht, dort steht für die Startseite immer `direkt`, und ihre Aufrufe zählen nur einmal pro Besucher und Tag. `?intern` wirkt dort nur auf den Spielseiten, für die Startseite bleibt `STATS_EXCLUDE_IPS`. Spielseiten kommen vom Backend und zählen normal.
 
 ## Ordnerstruktur
 
@@ -249,7 +258,7 @@ lastgoals24/
 │   ├── teaser.py          # reine Funktion: neue Tore zurückhalten, vorher „Großchance“
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
 │   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
-│   ├── stats.py           # anonyme Besucherzählung, Tageszahlen in SQLite
+│   ├── stats.py           # Besucherzählung (neu/wiederkehrend), Tageszahlen in SQLite
 │   ├── store.py           # In-Memory-Zustand, Versionen, letzte Tore und rote Karten, Abpfiff-Zeiten
 │   ├── broadcaster.py     # SSE-Verteilung mit Nachlieferung
 │   ├── poller.py          # Abfrage-Schleife
@@ -316,7 +325,7 @@ docker run --rm -p 8000:8000 lastgoals24                                 # Mock-
 docker run --rm -p 8000:8000 -e API_FOOTBALL_KEY=dein-key lastgoals24     # echte Daten
 ```
 
-Damit die Spielseiten und Besucherzahlen ein neues Image oder einen neuen Container überleben, `/app/data` als Volume einbinden (`-v lastgoals24-data:/app/data`) und für den Abruf `-e STATS_TOKEN=...` setzen.
+Damit die Spielseiten und Besucherzahlen ein neues Image oder einen neuen Container überleben, `/app/data` als Volume einbinden (`-v lastgoals24-data:/app/data`) und für den Abruf `-e STATS_TOKEN=...` setzen, dazu `-e STATS_SECRET=...`, damit Besucher nach einem Neustart wiedererkannt werden.
 
 Der Spielstand liegt im Arbeitsspeicher, deshalb läuft genau ein Prozess. Für mehrere Instanzen müsste der `MatchStore` z. B. auf Redis umziehen. Hinter einem Reverse-Proxy (z. B. nginx) darf die SSE-Antwort nicht gepuffert werden. Der Server setzt dafür `X-Accel-Buffering: no`.
 
@@ -333,7 +342,7 @@ Die Schrift ist Inter (SIL Open Font License, siehe `frontend/fonts/Inter-OFL.tx
 ```bash
 docker build -t lastgoals24 .
 docker run -d --name lastgoals24 --restart unless-stopped -p 127.0.0.1:8000:8000 \
-  -v lastgoals24-data:/app/data -e STATS_TOKEN=dein-token \
+  -v lastgoals24-data:/app/data -e STATS_TOKEN=dein-token -e STATS_SECRET=dein-geheimnis \
   -e API_FOOTBALL_KEY=dein-key lastgoals24
 ```
 
