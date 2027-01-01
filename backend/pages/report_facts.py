@@ -1,14 +1,18 @@
-"""What Claude is told about a match, and the check of what it wrote. Pure functions."""
+"""What Claude is told about a match, and the check of what it wrote. Pure functions.
+
+Facts and reports are in German, whatever the language of the page.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import re
 
+from backend.languages import site_languages
 from backend.leagues import League
 from backend.models import Match, Score, Side, TimelineKind
 from backend.pages.lifecycle import GOAL_KINDS
-from backend.pages.texts import country_label, score_text, shootout_score
+from backend.pages.texts import shootout_score
 
 _OTHER_EVENTS = {
     TimelineKind.MISSED_PENALTY: "verschossener Elfmeter",
@@ -24,6 +28,10 @@ _COMMON_NUMBERS = frozenset({"1", "2", "45", "90"})
 _BETTING = re.compile(r"\b(?:Wette[nr]?|Wettquoten?|Quoten?|Tipps?)\b", re.IGNORECASE)
 _MARKUP = re.compile(r"[*#<>{}\[\]]")
 MIN_LENGTH, MAX_LENGTH = 80, 1400
+
+
+def score_text(score: Score) -> str:
+    return f"{score.home}:{score.away}"
 
 
 def describe_events(match: Match) -> str:
@@ -60,7 +68,8 @@ def describe_events(match: Match) -> str:
 
 def facts_for(match: Match, league: League) -> str:
     """Everything the report may be based on."""
-    return f"Wettbewerb: {league.name} ({country_label(league)})\n{describe_events(match)}"
+    country = site_languages().default.country_name(league)
+    return f"Wettbewerb: {league.name} ({country})\n{describe_events(match)}"
 
 
 def facts_key(match: Match) -> str:

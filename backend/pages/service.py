@@ -1,4 +1,4 @@
-"""Keeps the match pages up to date and answers requests for them.
+"""Keeps the match pages up to date and answers requests for them and the start pages.
 
 The poller hands over every match that changed. Two background tasks add the rest:
 
@@ -18,13 +18,14 @@ import asyncio
 import contextlib
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from backend.config import Settings
+from backend.languages import DEFAULT_CODE, Language, load_languages
 from backend.models import Match, Phase, TimelineEvent
 from backend.pages import sitemap
 from backend.pages.archive import Archive
@@ -74,7 +75,7 @@ class MatchPages:
         store: MatchStore,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         writer: ReportWriter | None = None,
-        tv: TvRights | None = None,
+        tv: Mapping[str, TvRights] | None = None,
     ) -> None:
         self._provider = provider
         self._store = store
@@ -82,16 +83,19 @@ class MatchPages:
         self._zone = ZoneInfo(settings.timezone)
         self._site_url = settings.site_url_base()
         self._report_limit = settings.report_daily_limit
-        self._tv = tv or current_tv_rights()
+        self.languages = load_languages(settings.frontend_dir / "i18n")
+        self._tv = tv or {code: current_tv_rights(lang) for code, lang in self.languages.items()}
+        self._german_tv = self._tv[DEFAULT_CODE]
+        """Which leagues have channels is the same in every language."""
         # Invented matches must neither be found by search engines nor mix with real ones.
         simulated = isinstance(provider, MockProvider)
         self.archive = Archive(
             ":memory:" if simulated else settings.seo_db_path,
             settings.timezone,
-            self._tv,
+            self._german_tv,
             simulated=simulated,
         )
-        self._renderer = Renderer(settings, self._tv)
+        self._renderer = Renderer(settings, self.languages, self._tv)
         self._previews: dict[date, datetime] = {}
         """Day -> when its fixtures were loaded."""
         self._sitemap: tuple[datetime, str] | None = None
@@ -128,7 +132,12 @@ class MatchPages:
 
     # --- Requests -----------------------------------------------------------------
 
-    def page(self, address: str, country: str = DEFAULT_COUNTRY) -> Page | Moved | None:
+    def start_page(self, language: Language) -> Page:
+        return self._renderer.start_page(language)
+
+    def page(
+        self, language: Language, address: str, country: str = DEFAULT_COUNTRY
+    ) -> Page | Moved | None:
         """The page for an address; `Moved` for a former address or a match id.
 
         `country` decides which TV channels the page names first.
@@ -144,7 +153,12 @@ class MatchPages:
             entry = replace(entry, match=entry.match.model_copy(update=running))
         others = self.archive.same_day(entry)
         return self._renderer.match_page(
-            entry, self._clock(), current=live is not None, others=others, country=country
+            language,
+            entry,
+            self._clock(),
+            current=live is not None,
+            others=others,
+            country=country,
         )
 
     def timeline(self, match_id: str) -> tuple[TimelineEvent, ...] | None:
@@ -164,8 +178,8 @@ class MatchPages:
             logger.error("Match pages not looked up: %s", error)
             return set()
 
-    def not_found(self) -> Page:
-        return self._renderer.not_found()
+    def not_found(self, language: Language) -> Page:
+        return self._renderer.not_found(language)
 
     def robots_txt(self) -> str:
         return sitemap.robots_txt(self._site_url)
@@ -174,17 +188,19 @@ class MatchPages:
         """Made at most every 10 minutes, as it looks at every day there is."""
         now = self._clock()
         if self._sitemap is None or now - self._sitemap[0] >= SITEMAP_CACHE:
-            index = sitemap.sitemap_index(self._site_url, self.archive.listed_days())
+            index = sitemap.sitemap_index(
+                self._site_url, self.languages, self.archive.listed_days()
+            )
             self._sitemap = (now, index)
         return self._sitemap[1]
 
     def start_sitemap(self) -> str:
-        return sitemap.start_sitemap(self._site_url)
+        return sitemap.start_sitemap(self._site_url, self.languages)
 
-    def day_sitemap(self, day: str) -> str | None:
-        """The listed pages of a day (YYYY-MM-DD), None without any."""
+    def day_sitemap(self, language: Language, day: str) -> str | None:
+        """The listed pages of a day (YYYY-MM-DD) in a language, None without any."""
         pages = self.archive.listed_pages(day)
-        return sitemap.day_sitemap(self._site_url, pages) if pages else None
+        return sitemap.day_sitemap(self._site_url, language, pages) if pages else None
 
     # --- Maintenance --------------------------------------------------------------
 
@@ -241,7 +257,8 @@ class MatchPages:
             planned = [
                 match
                 for match in matches
-                if (league := leagues.get(match.league)) and has_preview(league, day, self._tv)
+                if (league := leagues.get(match.league))
+                and has_preview(league, day, self._german_tv)
             ]
             self.archive.save(planned, leagues, self._clock())
             self._previews[day] = self._clock()

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-theme="light">
+<html lang="{{ language.code }}" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,14 +14,16 @@
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/match.css">
   <script src="/js/theme-init.js"></script>
+  <script type="module" src="/js/language.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <a class="logo" href="/" aria-label="Lastgoals24 Startseite">
+      <a class="logo" href="{{ language.home }}" aria-label="{{ t("index.home") }}">
         <span class="logo-last">LAST</span><span class="logo-goals">GOALS</span><span class="logo-24">24</span>
       </a>
-      <a class="tool-btn mp-all" href="/">Alle Live-Ergebnisse</a>
+      <a class="tool-btn mp-all" href="{{ language.home }}">{{ t("page.all_matches") }}</a>
+      {{ menu }}
     </div>
   </header>
 
@@ -31,10 +33,10 @@
     <div class="wrap footer-inner">
       <span>© {{ year }} lastgoals24</span>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="/#impressum">Impressum</a>
+      <a href="{{ language.home }}#impressum">{{ t("index.imprint") }}</a>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="/#datenschutz">Datenschutz</a>
-      <span class="footer-note">TV-Angaben ohne Gewähr, Stand Saison {{ tv_season }}</span>
+      <a href="{{ language.home }}#datenschutz">{{ t("index.privacy") }}</a>
+      <span class="footer-note">{{ t("index.tv_notice", season=tv_season) }}</span>
     </div>
   </footer>
 </body>

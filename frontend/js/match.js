@@ -21,7 +21,7 @@ async function refresh() {
   }
   loading = true;
   try {
-    // The header keeps this out of the page views (see `_is_page` in backend/main.py).
+    // The header keeps this out of the page views (see `is_page` in backend/main.py).
     const response = await fetch(location.pathname, { headers: { "X-LG24-Refresh": "1" } });
     if (response.ok) show(new DOMParser().parseFromString(await response.text(), "text/html"));
   } catch {

@@ -4,6 +4,7 @@
 import { countryCode, leagueCode } from "./codes.js";
 import { h, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, formatKickoff, formatKickoffLong, initials, phaseOf, readableTextColor, statusLabel, teamColor } from "./format.js";
+import { leagueName, matchPath, scoreSeparator, scoreText, t } from "./i18n.js";
 import { crestIcon } from "./icons.js";
 import { shortTeamNames } from "./names.js";
 
@@ -26,7 +27,7 @@ export function teamCrest(team) {
 /** View of one match for `KeyedList`; see `update`. */
 export class MatchRow {
   /** `pageUrl(matchId)` is the address of the match page, which the team names link to; null without one. */
-  constructor({ pageUrl = (id) => `/spiel/${encodeURIComponent(id)}` } = {}) {
+  constructor({ pageUrl = matchPath } = {}) {
     this.pageUrl = pageUrl;
     this.country = h("b", { class: "m-country" });
     this.league = h("span", { class: "m-code" });
@@ -36,7 +37,8 @@ export class MatchRow {
     this.timeCell = h("span", { class: "m-time", role: "cell" }, this.time, this.kickoff);
     this.teams = { home: teamCell("home"), away: teamCell("away") };
     this.digits = { home: h("span", { class: "digit" }, h("span")), away: h("span", { class: "digit" }, h("span")) };
-    this.score = h("span", { class: "score" }, this.digits.home, h("span", { class: "sep", text: ":" }), this.digits.away);
+    this.separator = h("span", { class: "sep" });
+    this.score = h("span", { class: "score" }, this.digits.home, this.separator, this.digits.away);
     this.halftime = h("span", { class: "m-ht" });
     // The middle opens the match detail ("Spielstatistik").
     this.button = h("button", { type: "button", class: "m-score" }, this.score, this.halftime);
@@ -89,9 +91,10 @@ export class MatchRow {
     setText(this.time, time);
     setClass(this.time, `m-minute${time.length > 5 ? " long" : ""}`); // "90+12'", "Unterbr.": smaller on phones
     setText(this.kickoff, status ? kickoff : "");
-    setAttr(this.timeCell, "title", `Anstoß: ${formatKickoffLong(match.kickoff)}`);
+    setAttr(this.timeCell, "title", t("ui.kickoff", { time: formatKickoffLong(match.kickoff) }));
 
     const short = shortTeamNames(match.home.name, match.away.name);
+    setText(this.separator, phase === "upcoming" ? ":" : scoreSeparator());
     let moving = false;
     for (const side of SIDES) {
       this.showTeam(side, match[side], short[side], match.red_cards[side], scored[side]);
@@ -114,20 +117,20 @@ export class MatchRow {
       this.setPulse(true);
     }
 
-    setText(this.hint, chance ? `⚡ Großchance ${match[chance].name}` : "");
+    setText(this.hint, chance ? t("ui.chance", { team: match[chance].name }) : "");
     setClass(this.hint, `m-hint${chance ? " match__hint--danger" : ""}`);
 
     const ht = match.halftime_score;
-    setText(this.halftime, ht ? `HZ ${ht.home}:${ht.away}` : "");
-    const result = phase === "upcoming" ? "" : `, ${match.score.home}:${match.score.away}`;
-    setAttr(this.button, "aria-label", `Spielstatistik: ${match.home.name} gegen ${match.away.name}${result}`);
+    setText(this.halftime, ht ? t("ui.half_time_short", { score: scoreText(ht) }) : "");
+    const result = phase === "upcoming" ? "" : `, ${scoreText(match.score)}`;
+    setAttr(this.button, "aria-label", `${t("ui.detail_label", { home: match.home.name, away: match.away.name })}${result}`);
   }
 
   showLeague(league) {
     this.block.style.setProperty("--league", league.color);
     setText(this.country, countryCode(league));
     setText(this.league, leagueCode(league));
-    const name = `${league.name} (${countryLabel(league)})`;
+    const name = `${leagueName(league)} (${countryLabel(league)})`;
     setAttr(this.block, "title", name);
     setAttr(this.block, "aria-label", name);
   }
@@ -152,7 +155,7 @@ export class MatchRow {
     if (view.redCards !== redCards) {
       view.redCards = redCards;
       view.cards.replaceChildren(
-        ...(redCards > 0 ? [h("span", { class: "rc", title: `${redCards}× Rote Karte` })] : []),
+        ...(redCards > 0 ? [h("span", { class: "rc", title: t("events.red_cards", { number: redCards }) })] : []),
         ...(redCards > 1 ? [h("span", { class: "rc-n", text: `×${redCards}` })] : []),
       );
     }

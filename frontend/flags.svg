@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg">
-<!-- Simplified flags of the countries in backend/tv_texts.py, used as /flags.svg#de. -->
+<!-- Simplified flags of the countries in backend/tv_rights.py, used as /flags.svg#de. -->
 <symbol id="de" viewBox="0 0 24 16"><rect x="0" y="0.0" width="24" height="5.35" fill="#000"/><rect x="0" y="5.33" width="24" height="5.35" fill="#dd0000"/><rect x="0" y="10.67" width="24" height="5.33" fill="#ffce00"/></symbol>
 <symbol id="at" viewBox="0 0 24 16"><rect x="0" y="0.0" width="24" height="5.35" fill="#ed2939"/><rect x="0" y="5.33" width="24" height="5.35" fill="#fff"/><rect x="0" y="10.67" width="24" height="5.33" fill="#ed2939"/></symbol>
 <symbol id="ch" viewBox="0 0 24 16"><rect x="0" y="0" width="24" height="16" fill="#d52b1e"/><rect x="10.5" y="3" width="3" height="10" fill="#fff"/><rect x="7" y="6.5" width="10" height="3" fill="#fff"/></symbol>

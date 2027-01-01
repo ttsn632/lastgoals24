@@ -743,7 +743,7 @@ async def test_page_names_the_channels_of_all_countries(site: Site) -> None:
     assert rows(default)[0] == germany
     assert ("pl", "Polen", "Eleven Sports") in rows(default)
     assert default.count("is-own") == 1
-    assert default.index("is-own") < default.index("<details") < default.index(">Österreich<")
+    assert default.index("is-own") < default.index("tv-more") < default.index(">Österreich<")
 
     turkey = (await site.get(PATH, CF_IPCountry="TR")).text
     assert rows(turkey)[:2] == [("tr", "Türkei", "S Sport Plus"), germany]

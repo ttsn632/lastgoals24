@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -36,6 +36,7 @@ from backend.days import (
     Days,
     DayUnavailable,
 )
+from backend.languages import DEFAULT_CODE, load_languages
 from backend.leagues import League
 from backend.models import Chance, ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
 from backend.ordering import sort_matches
@@ -124,7 +125,8 @@ class AppState:
     poller: Poller
     stats: VisitorStats
     pages: MatchPages
-    tv: TvRights
+    tv: Mapping[str, TvRights]
+    """The TV channels by language."""
     days: Days
     accounts: Accounts | None = None
     """The API for the app, None unless `ENABLE_ACCOUNTS` is set."""
@@ -150,7 +152,8 @@ def create_app(
         goal_teaser=timedelta(seconds=settings.goal_teaser_seconds),
     )
     broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
-    tv = current_tv_rights()
+    languages = load_languages(settings.frontend_dir / "i18n")
+    tv = {code: current_tv_rights(language) for code, language in languages.items()}
     pages = MatchPages(settings, provider, store, tv=tv)
     state = AppState(
         settings=settings,
@@ -228,6 +231,10 @@ def create_app(
 
     csp = content_security_policy(allow_team_logos=settings.hotlinks_provider_images())
 
+    def is_page(request: Request) -> bool:
+        """A page a visitor opened, not one that `match.js` loads again to stay current."""
+        return languages.is_page(request.url.path) and "x-lg24-refresh" not in request.headers
+
     @app.middleware("http")
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -243,19 +250,22 @@ def create_app(
             response.headers.setdefault("Cache-Control", "no-cache")
         if (
             request.method == "GET"
-            and (_is_page(request) or request.url.path == "/api/matches")
+            and (is_page(request) or request.url.path == "/api/matches")
             and response.status_code in (200, 304)
         ):
             if _is_own_visit(request, excluded_networks):
-                if INTERN_COOKIE in request.cookies and _is_page(request):
+                if INTERN_COOKIE in request.cookies and is_page(request):
                     _set_intern_cookie(response, request)
             else:
-                _count_visit(state.stats, request)
+                _count_visit(state.stats, request, is_page=is_page(request))
         return response
 
     @app.get("/api/matches", response_model=MatchesResponse)
-    async def get_matches(request: Request) -> MatchesResponse:
-        """Complete current state: all matches of the day plus the last goals and red cards."""
+    async def get_matches(request: Request, lang: str = DEFAULT_CODE) -> MatchesResponse:
+        """Complete current state: all matches of the day plus the last goals and red cards.
+
+        `lang` is the language of the TV channels ("en"), German if there is no such language.
+        """
         now = datetime.now(UTC)
         return MatchesResponse(
             stream=store.stream_id,
@@ -270,7 +280,9 @@ def create_app(
             recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
-            tv=state.tv.guide(visitor_country(request.headers), now.astimezone(zone).date()),
+            tv=state.tv.get(lang, state.tv[DEFAULT_CODE]).guide(
+                visitor_country(request.headers), now.astimezone(zone).date()
+            ),
             timezone=settings.timezone,
             days_back=DAYS_BACK,
             days_ahead=DAYS_AHEAD,
@@ -409,12 +421,6 @@ def create_app(
     return app
 
 
-def _is_page(request: Request) -> bool:
-    """A page a visitor opened, not one that `match.js` loads again to stay current."""
-    path = request.url.path
-    return path == "/" or (path.startswith("/spiel/") and "x-lg24-refresh" not in request.headers)
-
-
 def _switch_intern(request: Request) -> Response | None:
     """Handle `?intern` and `?intern=off` on any page: stop or resume counting this browser.
 
@@ -460,9 +466,8 @@ def _is_own_visit(request: Request, excluded: tuple[IpNetwork, ...]) -> bool:
     return INTERN_COOKIE in request.cookies or in_networks(_client_ip(request), excluded)
 
 
-def _count_visit(stats: VisitorStats, request: Request) -> None:
+def _count_visit(stats: VisitorStats, request: Request, *, is_page: bool) -> None:
     """Count a page load, or a data request as a visit if it is the visitor's first today."""
-    is_page = _is_page(request)
     stats.record_visit(
         ip=_client_ip(request),
         user_agent=request.headers.get("user-agent", ""),

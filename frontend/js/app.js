@@ -12,6 +12,7 @@
 import { countryCode } from "./codes.js";
 import { h, KeyedList, setAttr, setClass, setText } from "./dom.js";
 import { countryLabel, describeTimelineEvent, emptyTimelineText, eventsMissing, formatKickoffLong, formatMinute, goalKindLabel, phaseOf, splitShootout, statusLabel } from "./format.js";
+import { language, leagueName, loadTexts, locale, matchPath, scoreText, t } from "./i18n.js";
 import { flagIcon, leagueLogoIcon, lineIcon, speakerIcon } from "./icons.js";
 import { shortTeamNames } from "./names.js";
 import { fitTeamNames, MatchRow, teamCrest, teamName } from "./rows.js";
@@ -26,7 +27,8 @@ const TOAST_MS = 5000;
 const DAY_STALE_MS = 10 * 60_000; // another day is loaded again after this long (the server answers from its cache)
 const CLOCK_MS = 60_000; // how often to look for midnight and a stale day
 const MOBILE = window.matchMedia("(max-width: 900px)"); // same as in style.css
-const DOCKS = { side: "Seite", top: "Oben", float: "Schwebend" };
+const DOCKS = ["side", "top", "float"]; // places of the goals box
+const TITLE = document.title;
 
 // Where the backend lives. Empty = same origin (FastAPI serves this page).
 // For a separately hosted frontend set <meta name="lg24-api-base" content="https://api.example.com">.
@@ -132,7 +134,7 @@ function shownMatches() {
 /** Address of a match page, null for a match that has none. */
 function pageUrl(id) {
   const has = state.matches.has(id) || dayData()?.pages.has(id);
-  return has ? api(`/spiel/${encodeURIComponent(id)}`) : null;
+  return has ? api(matchPath(id)) : null;
 }
 
 const matchList = new KeyedList($("ticker"), { key: ({ match }) => match.id, create: () => new MatchRow({ pageUrl }) });
@@ -174,15 +176,15 @@ function emptyText() {
   const day = otherDay();
   if (day && !dayData()) {
     const { first, last } = shownRange();
-    if (day < first || day > last) return `Für diesen Tag gibt es hier keine Spiele. Wählbar ist ${formatDay(first)} bis ${formatDay(last)}.`;
-    return dayRequests.get(day) === "failed" ? "Die Spiele dieses Tages lassen sich gerade nicht laden. Wir versuchen es gleich noch mal." : "Lade Spiele…";
+    if (day < first || day > last) return t("ui.empty.out_of_range", { first: formatDay(first), last: formatDay(last) });
+    return t(dayRequests.get(day) === "failed" ? "ui.empty.day_failed" : "ui.loading");
   }
-  if (ui.query) return `Kein Team gefunden für „${ui.query}“.`;
-  if (ui.leagues && ui.leagues.size === 0) return "Keine Liga ausgewählt.";
-  if (day && ui.filter.topOnly) return "An diesem Tag keine Spiele in den Top-Ligen. Schalte „Nur Top-Ligen“ aus, um alle Spiele weltweit zu sehen.";
-  if (day) return { upcoming: "Keine anstehenden Spiele an diesem Tag.", finished: "Keine beendeten Spiele an diesem Tag." }[ui.tab] ?? "Keine Spiele an diesem Tag.";
-  if (ui.filter.topOnly && ui.tab === "all") return "Gerade keine Spiele in den Top-Ligen. Schalte „Nur Top-Ligen“ aus, um alle Spiele weltweit zu sehen.";
-  return { live: "Gerade läuft kein Spiel.", upcoming: "Keine anstehenden Spiele.", finished: "Noch keine beendeten Spiele." }[ui.tab] ?? "Keine Spiele.";
+  if (ui.query) return t("ui.empty.no_team", { query: ui.query });
+  if (ui.leagues && ui.leagues.size === 0) return t("ui.empty.no_league");
+  if (day && ui.filter.topOnly) return t("ui.empty.day_top_only");
+  if (day) return t(`ui.empty.day_${ui.tab}`); // never "live", see `chooseDay`
+  if (ui.filter.topOnly && ui.tab === "all") return t("ui.empty.top_only");
+  return t(`ui.empty.${ui.tab}`);
 }
 
 const goalList = new KeyedList($("goals-list"), { key: (event) => event.id, create: () => new GoalEntry() });
@@ -212,8 +214,8 @@ class GoalEntry {
     setClass(this.node, `goal${event.cancelled ? " cancelled" : ""}${fresh ? " fresh" : ""}`);
     this.node.style.setProperty("--league", league.color);
     const details = describeEvent(event);
-    const time = new Date(event.detected_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    this.node.title = [`${league.name} (${countryLabel(league)})`, details.label, details.player, `${time} Uhr`].filter(Boolean).join(" · ");
+    const time = new Date(event.detected_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+    this.node.title = [`${leagueName(league)} (${countryLabel(league)})`, details.label, details.player, t("ui.clock", { time })].filter(Boolean).join(" · ");
     const minute = formatMinute(event.minute, event.added_time);
     const short = shortTeamNames(event.home, event.away);
     const team = (side) => {
@@ -228,7 +230,7 @@ class GoalEntry {
       h("span", { class: "g-country", text: countryCode(league) }),
       ...(minute ? [h("span", { class: "g-minute", text: minute })] : []),
       team("home"),
-      h("b", { class: "g-score", text: `${event.score.home}:${event.score.away}` }),
+      h("b", { class: "g-score", text: scoreText(event.score) }),
       team("away"),
       h("span", { class: `tl-icon tl-${details.icon}`, role: "img", "aria-label": details.label }),
       ...(details.player ? [h("span", { class: `g-scorer g-scorer-${event.side}`, text: details.player })] : []),
@@ -240,8 +242,8 @@ class GoalEntry {
 function describeEvent(event) {
   const player = event.player ? `${event.player} ${goalKindLabel(event.goal_kind)}`.trim() : "";
   const red = event.type === "red_card";
-  if (event.cancelled) return { icon: "var", label: red ? "Rote Karte vom VAR zurückgenommen" : "Tor vom VAR zurückgenommen", player };
-  return red ? { icon: "red_card", label: "Rote Karte", player } : { icon: "goal", label: "Tor", player };
+  if (event.cancelled) return { icon: "var", label: t(red ? "ui.red_card_taken_back" : "ui.goal_taken_back"), player };
+  return red ? { icon: "red_card", label: t("events.red_card"), player } : { icon: "goal", label: t("events.goal"), player };
 }
 
 function renderCounts() {
@@ -344,7 +346,7 @@ function renderDetail() {
   if (!match) {
     if (detail.key === "gone") return;
     detail = { key: "gone" };
-    $("md-body").replaceChildren(h("p", { class: "md-empty", text: "Dieses Spiel ist nicht mehr in der Liste." }));
+    $("md-body").replaceChildren(h("p", { class: "md-empty", text: t("ui.detail_gone") }));
     return;
   }
   const phase = phaseOf(match);
@@ -355,9 +357,9 @@ function renderDetail() {
   if (detail.key !== key) buildDetail(match, league, tv, key);
   if (phase === "upcoming") return;
 
-  const ht = match.halftime_score ? `Halbzeit ${match.halftime_score.home}:${match.halftime_score.away}` : "";
+  const ht = match.halftime_score ? t("ui.half_time", { score: scoreText(match.halftime_score) }) : "";
   setClass(detail.teams, `md-teams is-${phase}`);
-  setText(detail.score, `${match.score.home}:${match.score.away}`);
+  setText(detail.score, scoreText(match.score));
   setText(detail.note, [statusLabel(match), ht].filter(Boolean).join(" · "));
   const shownTimeline = JSON.stringify([match.timeline ?? [], ui.loadingTimeline === match.id, emptyTimelineText(match)]);
   if (detail.shownTimeline !== shownTimeline) {
@@ -371,7 +373,7 @@ function buildDetail(match, league, tv, key) {
     "div",
     { class: "md-league", "--league": league.color },
     leagueLogoIcon(league),
-    h("span", { class: "league-name", text: league.name }),
+    h("span", { class: "league-name", text: leagueName(league) }),
     h("span", { class: "country", text: countryLabel(league) }),
   );
   const channels = tv && tvBox(tv, state.tv.texts);
@@ -380,7 +382,7 @@ function buildDetail(match, league, tv, key) {
     $("md-body").replaceChildren(
       head,
       h("div", { class: "md-teams" }, h("span", { class: "md-home", text: match.home.name }), h("span", { class: "md-vs", text: "–" }), h("span", { class: "md-away", text: match.away.name })),
-      h("p", { class: "md-kickoff" }, "Anstoß: ", h("b", { text: formatKickoffLong(match.kickoff) })),
+      h("p", { class: "md-kickoff" }, `${t("ui.kickoff_label")} `, h("b", { text: formatKickoffLong(match.kickoff) })),
       ...(channels ? [channels] : []),
     );
     return;
@@ -402,7 +404,7 @@ function buildDetail(match, league, tv, key) {
 function renderTimeline(match) {
   const timeline = match.timeline ?? [];
   if (timeline.length === 0) {
-    return h("p", { class: "md-empty", text: ui.loadingTimeline === match.id ? "Lade Ereignisse…" : emptyTimelineText(match) });
+    return h("p", { class: "md-empty", text: ui.loadingTimeline === match.id ? t("ui.loading_events") : emptyTimelineText(match) });
   }
   const { events, shootout } = splitShootout(timeline);
   const rows = [];
@@ -410,13 +412,13 @@ function renderTimeline(match) {
   for (const event of events) {
     if (!secondHalf && event.minute > 45) {
       secondHalf = true;
-      rows.push(h("li", { class: "md-break", text: "2. Halbzeit" }));
+      rows.push(h("li", { class: "md-break", text: t("events.second_half") }));
     }
     rows.push(renderTimelineRow({ [event.side]: event }, formatMinute(event.minute, event.added_time)));
   }
-  if (shootout.length) rows.push(h("li", { class: "md-break", text: "Elfmeterschießen" }));
+  if (shootout.length) rows.push(h("li", { class: "md-break", text: t("events.shootout") }));
   shootout.forEach((round, index) => rows.push(renderTimelineRow(round, `${index + 1}.`)));
-  return h("ol", { class: "md-timeline", "aria-label": "Spielverlauf" }, rows);
+  return h("ol", { class: "md-timeline", "aria-label": t("ui.timeline") }, rows);
 }
 
 function renderTimelineRow({ home, away }, middle) {
@@ -480,7 +482,7 @@ function alertGoals(goals) {
     void fab.offsetWidth; // restart the animation
     fab.classList.add("bump");
   }
-  if (document.hidden) document.title = `⚽ TOR! ${fresh[fresh.length - 1].home} – ${fresh[fresh.length - 1].away}`;
+  if (document.hidden) document.title = t("ui.goal_title", fresh.at(-1));
 }
 
 function showToast(goal) {
@@ -492,10 +494,10 @@ function showToast(goal) {
     h(
       "div",
       { class: "toast-head" },
-      h("span", { class: "toast-badge", text: "TOR" }),
-      h("span", { text: `${league.name} · ${formatMinute(goal.minute, goal.added_time)}${scorer}` }),
+      h("span", { class: "toast-badge", text: t("ui.goal_badge") }),
+      h("span", { text: `${leagueName(league)} · ${formatMinute(goal.minute, goal.added_time)}${scorer}` }),
     ),
-    h("div", { class: "toast-line", text: `${goal.home} ${goal.score.home}:${goal.score.away} ${goal.away}` }),
+    h("div", { class: "toast-line", text: `${goal.home} ${scoreText(goal.score)} ${goal.away}` }),
   );
   const box = $("toasts");
   box.prepend(toast);
@@ -508,7 +510,7 @@ function showToast(goal) {
 const sync = new LiveSync({
   streamUrl: api("/api/stream"),
   async fetchSnapshot(signal) {
-    const response = await fetch(api("/api/matches"), { headers: { Accept: "application/json" }, signal });
+    const response = await fetch(api(language() === "de" ? "/api/matches" : `/api/matches?lang=${language()}`), { headers: { Accept: "application/json" }, signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
   },
@@ -541,7 +543,7 @@ function onSnapshot(snapshot) {
 function setConn(conn) {
   const el = $("conn");
   el.dataset.state = conn;
-  setText(el, { live: "live", connecting: "verbinde…", error: "getrennt – neuer Versuch…" }[conn]);
+  setText(el, t(`ui.conn.${conn}`));
 }
 
 // --- Controls -------------------------------------------------------------------
@@ -557,7 +559,7 @@ function initLeagues() {
 
   const box = $("league-checks");
   box.replaceChildren(
-    h("div", { class: "lf-title", text: "Top-Ligen" }),
+    h("div", { class: "lf-title", text: t("ui.top_leagues") }),
     ...top.map((league) =>
       h(
         "label",
@@ -565,21 +567,21 @@ function initLeagues() {
         h("input", { type: "checkbox", "data-kind": "top", value: league.key, checked: !ui.filter.hiddenTop.has(league.key) }),
         h("span", { class: "swatch" }),
         flagIcon(league.flag),
-        h("span", { text: league.name }),
+        h("span", { text: leagueName(league) }),
       ),
     ),
     h(
       "div",
       { class: "league-checks-actions" },
-      h("button", { type: "button", class: "link-btn", "data-all": "1", text: "alle" }),
-      h("button", { type: "button", class: "link-btn", "data-all": "0", text: "keine" }),
+      h("button", { type: "button", class: "link-btn", "data-all": "1", text: t("ui.select_all") }),
+      h("button", { type: "button", class: "link-btn", "data-all": "0", text: t("ui.select_none") }),
     ),
     h(
       "label",
       { class: "lf-switch" },
       h("input", { type: "checkbox", role: "switch", "data-kind": "top-only", checked: ui.filter.topOnly }),
       h("span", { class: "lf-switch-track", "aria-hidden": "true" }),
-      h("span", { text: "Nur Top-Ligen" }),
+      h("span", { text: t("ui.top_only") }),
     ),
   );
   box.addEventListener("change", (e) => {
@@ -616,8 +618,8 @@ function saveLeagues() {
 function updateLeagueCount() {
   const { hiddenTop, topOnly } = ui.filter;
   let text = "";
-  if (topOnly) text = "(nur Top)";
-  else if (hiddenTop.size) text = "(gefiltert)";
+  if (topOnly) text = t("ui.count_top_only");
+  else if (hiddenTop.size) text = t("ui.count_filtered");
   setText($("league-filter-count"), text);
 }
 
@@ -741,8 +743,8 @@ function initSound() {
   const applyToggle = () => {
     toggleButton.replaceChildren(speakerIcon(soundPrefs.on));
     toggleButton.setAttribute("aria-pressed", String(soundPrefs.on));
-    toggleButton.setAttribute("aria-label", soundPrefs.on ? "Ton an" : "Ton aus");
-    toggleButton.title = soundPrefs.on ? "Ton an – klicken für stumm" : "Ton aus – klicken für Ton";
+    toggleButton.setAttribute("aria-label", t(soundPrefs.on ? "ui.sound_on" : "ui.sound_off"));
+    toggleButton.title = t(soundPrefs.on ? "ui.sound_on_hint" : "ui.sound_off_hint");
   };
   const save = () => {
     prefs.set("soundOn", soundPrefs.on);
@@ -784,7 +786,7 @@ function initTheme() {
   const apply = () => {
     const dark = document.documentElement.dataset.theme === "dark";
     button.textContent = dark ? "☀" : "☾";
-    button.title = dark ? "Hell" : "Dunkel";
+    button.title = t(dark ? "ui.light" : "ui.dark");
   };
   button.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -803,15 +805,14 @@ function initGoalsBox() {
   const layout = $("layout");
   const dockButton = $("goals-dock");
   let dock = prefs.get("dock", "side");
-  if (!DOCKS[dock]) dock = "side";
+  if (!DOCKS.includes(dock)) dock = "side";
   const applyDock = () => {
     layout.dataset.dock = dock;
-    dockButton.textContent = DOCKS[dock];
-    dockButton.title = "Position der Tor-Box wechseln";
+    dockButton.textContent = t(`ui.dock.${dock}`);
+    dockButton.title = t("ui.dock_hint");
   };
   dockButton.addEventListener("click", () => {
-    const keys = Object.keys(DOCKS);
-    dock = keys[(keys.indexOf(dock) + 1) % keys.length];
+    dock = DOCKS[(DOCKS.indexOf(dock) + 1) % DOCKS.length];
     prefs.set("dock", dock);
     applyDock();
   });
@@ -868,16 +869,22 @@ function initModals() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) document.title = "Lastgoals24 – Live-Ergebnisse mit den letzten Toren";
+  if (!document.hidden) document.title = TITLE;
 });
 
-$("footer-year").textContent = String(new Date().getFullYear());
-initDays();
-initTabs();
-initSound();
-initTheme();
-initGoalsBox();
-initModals();
-initDetail();
-initNameFit();
-sync.start();
+function start() {
+  $("footer-year").textContent = String(new Date().getFullYear());
+  initDays();
+  initTabs();
+  initSound();
+  initTheme();
+  initGoalsBox();
+  initModals();
+  initDetail();
+  initNameFit();
+  sync.start();
+}
+
+const loading = loadTexts();
+if (loading) loading.then(start);
+else start();

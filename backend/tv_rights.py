@@ -12,6 +12,7 @@ to the data provider.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -22,15 +23,21 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend import tv_texts
+from backend.languages import Language, site_languages
 from backend.models import Match, MatchStatus
 
 CURRENT_TABLE = Path(__file__).parent / "data" / "tv_rights_2026_27.json"
 
 DEFAULT_COUNTRY = "DE"
-COUNTRIES = tuple(tv_texts.COUNTRY_NAMES)
-"""The countries of the table (ISO codes) in display order. "SA" stands for the whole MENA region,
-where the rights are sold together; "XK" is Kosovo."""
+COUNTRIES = (
+    *("DE", "AT", "CH", "TR"),  # where most visitors are
+    *("AL", "AR", "AU", "BE", "BA", "BR", "DK", "FR", "GR", "GB", "IN", "IE", "IT", "JP"),
+    *("CA", "XK", "HR", "MX", "NL", "NO", "PL", "PT", "SA", "SE", "RS", "ES", "CZ", "US"),
+)
+"""The countries of the table (ISO codes) in the order of the German box, for other languages see
+`_in_order`. "SA" stands for the whole MENA region, where the rights are sold together; "XK" is
+Kosovo."""
+_FIRST = COUNTRIES[:4]
 _MENA = frozenset(
     ("AE", "BH", "DZ", "EG", "IQ", "JO", "KW", "LB", "LY", "MA", "OM", "PS", "QA", "SD", "SY")
 ) | {"TN", "YE"}
@@ -63,6 +70,13 @@ LEAGUE_IDS: dict[str, tuple[int, ...]] = {
 }
 """League name in the table -> league ids of API-Football."""
 
+_GERMAN_WORDS = {
+    "Konferenz": "conference",  # shows all matches of the slot at once
+    "frz.": "french",
+    "ital.": "italian",
+    "Dritte Programme": "regional",
+}
+"""German words in the channels of the table -> their texts in the section `tv`."""
 _UNKNOWN_COUNTRIES = ("", "XX", "T1")
 """`CF-IPCountry` without a country: header missing, location unknown, Tor."""
 _NOT_PLAYED = (MatchStatus.POSTPONED, MatchStatus.CANCELLED)
@@ -171,10 +185,10 @@ class TvTexts(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    title: str = tv_texts.BOX_TITLE
-    all_countries: str = tv_texts.ALL_COUNTRIES
-    no_channel: str = tv_texts.NO_CHANNEL
-    note: str = tv_texts.NOTE
+    title: str
+    all_countries: str
+    no_channel: str
+    note: str
 
 
 class TvGuide(BaseModel):
@@ -182,7 +196,7 @@ class TvGuide(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    texts: TvTexts = TvTexts()
+    texts: TvTexts
     countries: tuple[TvCountry, ...]
     """The country of the visitor first. Empty outside of the season."""
 
@@ -209,20 +223,22 @@ class TvBox:
 
 @dataclass(frozen=True)
 class TvRights:
-    """The table of a season, prepared per country."""
+    """The table of a season, prepared per country, in one language."""
 
     season: str
     valid_from: date
     valid_until: date
+    texts: TvTexts
     countries: Mapping[str, TvCountry]
-    """All of `COUNTRIES`, in their order."""
+    """All of `COUNTRIES`, in the order for the language."""
 
     def guide(self, country: str, day: date) -> TvGuide:
         """Everything for a visitor in `country`, for matches around `day`."""
         if not self._covers(day):
-            return TvGuide(countries=())
+            return TvGuide(texts=self.texts, countries=())
         own = self.countries[country]
-        return TvGuide(countries=(own, *(c for c in self.countries.values() if c is not own)))
+        others = (country for country in self.countries.values() if country is not own)
+        return TvGuide(texts=self.texts, countries=(own, *others))
 
     def line(self, country: str, day: date, league_id: int | None, match: Match) -> str:
         """The channels of one match ("" when unknown); like `tvLine` in frontend/js/tv.js."""
@@ -264,22 +280,26 @@ class TvRights:
         return self.valid_from <= day <= self.valid_until
 
 
-def prepare(table: TvTable) -> TvRights:
-    """Make the lines of every country.
+def prepare(table: TvTable, language: Language | None = None) -> TvRights:
+    """Make the lines of every country, in German unless another language is given.
 
     Raises:
         KeyError: if the table has a league without an id in `LEAGUE_IDS` or a country that is
             not one of `COUNTRIES`.
     """
+    language = language or site_languages().default
     leagues: dict[str, dict[int, TvLine]] = {country: {} for country in COUNTRIES}
     for entry in table.entries:
         ids, lines = LEAGUE_IDS[entry.league], leagues[entry.country]
-        text = _text(entry)
+        text = _text(entry, language)
         if entry.confidence == "niedrig" or not text:
             continue
         slots = tuple(
             TvSlotLine(
-                weekday=slot.weekday, time=slot.time, timezone=slot.timezone, text=_text(slot)
+                weekday=slot.weekday,
+                time=slot.time,
+                timezone=slot.timezone,
+                text=_text(slot, language),
             )
             for slot in entry.slots
         )
@@ -289,17 +309,50 @@ def prepare(table: TvTable) -> TvRights:
         season=table.season,
         valid_from=table.valid_from,
         valid_until=table.valid_until,
+        texts=TvTexts(
+            title=language.text("tv.box_title"),
+            all_countries=language.text("tv.all_countries"),
+            no_channel=language.text("tv.no_channel"),
+            note=language.text("tv.note"),
+        ),
         countries={
             code: TvCountry(code=code, name=name, leagues=leagues[code])
-            for code, name in tv_texts.COUNTRY_NAMES.items()
+            for code, name in _in_order(language).items()
         },
     )
 
 
-@lru_cache(maxsize=1)
-def current_tv_rights() -> TvRights:
+def _in_order(language: Language) -> dict[str, str]:
+    """Code -> name of the countries: that of the language first ("pt-BR": Brazil), so that it
+    also leads in search results, then those of most visitors, then the others by name."""
+    names = {code: _country_name(language, code) for code in COUNTRIES}
+    home = language.text("language.locale").partition("-")[2]
+    first = [home, *_FIRST] if home in names else list(_FIRST)
+    rest = sorted(names.keys() - set(first), key=lambda code: _sort_key(names[code]))
+    return {code: names[code] for code in [*first, *rest]}
+
+
+def _country_name(language: Language, code: str) -> str:
+    """The box has names of its own for a few countries, e.g. for the whole MENA region."""
+    key = "tv.countries" if code in language.texts["tv"]["countries"] else "countries"
+    return language.text(f"{key}.{code if key == 'tv.countries' else code.lower()}")
+
+
+def _sort_key(name: str) -> str:
+    """Without accents, so that "Çekya" stands at C and "Hırvatistan" next to "Hindistan"."""
+    letters = unicodedata.normalize("NFKD", name.casefold().replace("ı", "i"))
+    return "".join(letter for letter in letters if not unicodedata.combining(letter))
+
+
+@lru_cache(maxsize=32)
+def current_tv_rights(language: Language | None = None) -> TvRights:
     """The rights of the current season from the file in the repository."""
-    return prepare(TvTable.model_validate_json(CURRENT_TABLE.read_text(encoding="utf-8")))
+    return prepare(_current_table(), language)
+
+
+@lru_cache(maxsize=1)
+def _current_table() -> TvTable:
+    return TvTable.model_validate_json(CURRENT_TABLE.read_text(encoding="utf-8"))
 
 
 def _slot(line: TvLine, match: Match) -> TvSlotLine | None:
@@ -314,12 +367,20 @@ def _slot(line: TvLine, match: Match) -> TvSlotLine | None:
     return None
 
 
-def _text(entry: TvChannels) -> str:
+def _text(entry: TvChannels, language: Language) -> str:
     """E.g. "Sky · DAZN · teils Free-TV: SAT.1, RTL"."""
-    parts = list(entry.subscription)
+    parts = [_translated(channel, language) for channel in entry.subscription]
     if entry.free_tv:
-        parts.append(f"{tv_texts.FREE_TV_LABELS[entry.free_tv_scope]}: {', '.join(entry.free_tv)}")
+        label = language.text(f"tv.{entry.free_tv_scope}")
+        channels = ", ".join(_translated(channel, language) for channel in entry.free_tv)
+        parts.append(f"{label}: {channels}")
     return " · ".join(parts)
+
+
+def _translated(channel: str, language: Language) -> str:
+    for word, key in _GERMAN_WORDS.items():
+        channel = channel.replace(word, language.text(f"tv.{key}"))
+    return channel
 
 
 def visitor_country(headers: Mapping[str, str]) -> str:

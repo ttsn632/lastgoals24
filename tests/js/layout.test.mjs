@@ -3,7 +3,7 @@
 // set CHROME_PATH if it is installed somewhere else.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -20,12 +20,15 @@ const CHROME = [
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
 ].find((path) => path && existsSync(path));
-const TYPES = { ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2" };
+const TYPES = { ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".woff2": "font/woff2" };
 const PHONES = [360, 390, 600];
 const DESKTOP = 1280;
+const LANGUAGES = readdirSync(join(FRONTEND, "i18n")).map((name) => name.slice(0, 2)).filter((code) => code !== "de");
 
 /** Runs in each frame: renders the rows and measures them. */
 async function measure() {
+  const { useTexts } = await import("/js/i18n.js");
+  useTexts(await (await fetch(`/i18n/${document.documentElement.lang}.json`)).json());
   const { MatchRow, fitTeamNames } = await import("/js/rows.js");
   const league = { key: "l", name: "Senior Shield", country: "Hongkong", flag: "", color: "#3b5f8f", top: false, logo: null };
   const base = {
@@ -37,6 +40,10 @@ async function measure() {
     "added time": { minute: 90, added_time: 12 },
     "half time": { status: "half_time" },
     interrupted: { status: "interrupted" },
+    "extra time break": { status: "extra_time_break" },
+    penalties: { status: "penalties" },
+    postponed: { status: "postponed" },
+    cancelled: { status: "cancelled" },
     finished: { status: "finished" },
     scheduled: { status: "scheduled", minute: null, halftime_score: null },
     "wide score": { score: { home: 10, away: 12 } },
@@ -59,7 +66,7 @@ async function measure() {
   };
   const boxes = (view) => ({
     card: box(view.node), score: box(view.score), home: box(view.teams.home.cell), away: box(view.teams.away.cell),
-    time: box(view.timeCell), minute: box(view.time), league: box(view.block), hint: box(view.hint),
+    time: box(view.timeCell), minute: box(view.time), league: box(view.block), halftime: box(view.halftime), hint: box(view.hint),
   });
   const empty = views.map((view) => ({ id: view.node.dataset.id, ...boxes(view) }));
   views[0].hint.textContent = "⚡ Großchance Warriors";
@@ -87,20 +94,22 @@ async function measure() {
   return { rows: empty, hinted, plain, danger, goal };
 }
 
-const FRAME = `<!DOCTYPE html><html lang="de"><meta charset="utf-8">
+const frame = (language) => `<!DOCTYPE html><html lang="${language}"><meta charset="utf-8">
 <link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/style.css">
 <div class="wrap"><div class="ticker" id="ticker"></div></div>
-<script type="module">parent.report(innerWidth, await (${measure})().catch((error) => ({ error: String(error) })));</script></html>`;
+<script type="module">parent.report(location.hash.slice(1), await (${measure})().catch((error) => ({ error: String(error) })));</script></html>`;
 const widths = [...PHONES, DESKTOP];
+// German in every width, the other languages on the narrowest phone.
+const FRAMES = [...widths.map((width) => ({ key: width, width, language: "de" })), ...LANGUAGES.map((language) => ({ key: language, width: PHONES[0], language }))];
 const PAGE = `<!DOCTYPE html><meta charset="utf-8"><pre id="result"></pre>
 <script>
   const results = {};
-  window.report = (width, result) => {
-    results[width] = result;
-    if (Object.keys(results).length === ${widths.length}) document.getElementById("result").textContent = JSON.stringify(results);
+  window.report = (key, result) => {
+    results[key] = result;
+    if (Object.keys(results).length === ${FRAMES.length}) document.getElementById("result").textContent = JSON.stringify(results);
   };
 </script>
-${widths.map((width) => `<iframe src="/frame" style="border:0;width:${width}px;height:900px"></iframe>`).join("\n")}`;
+${FRAMES.map(({ key, width, language }) => `<iframe src="/frame/${language}#${key}" style="border:0;width:${width}px;height:900px"></iframe>`).join("\n")}`;
 
 let results;
 let reduced; // the same with prefers-reduced-motion
@@ -124,7 +133,7 @@ before(async () => {
   if (!CHROME) return;
   server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    const page = { "/": PAGE, "/frame": FRAME }[path];
+    const page = path === "/" ? PAGE : path.startsWith("/frame/") ? frame(path.slice(-2)) : null;
     try {
       const body = page ?? (await readFile(join(FRONTEND, normalize(path))));
       response.writeHead(200, { "Content-Type": page ? "text/html" : (TYPES[extname(path)] ?? "application/octet-stream") }).end(body);
@@ -171,6 +180,17 @@ for (const width of PHONES) {
     near(hinted.score.center, hinted.card.center, 2, "score above a hint");
   });
 }
+
+test("in every language the time fits into its column and the half-time score below the score", options, () => {
+  for (const language of LANGUAGES) {
+    for (const { id, card, minute, home, halftime, score, away } of results[language].rows) {
+      const row = `"${id}" in "${language}"`;
+      assert.ok(minute.left >= away.right && minute.right <= card.right, `time of ${row} leaves its column`);
+      if (halftime.width) assert.ok(halftime.left >= home.right - 1 && halftime.right <= away.left + 1, `half-time score of ${row} covers a team`);
+      near(score.center, card.center, 2, `score of ${row}`);
+    }
+  }
+});
 
 test("on the desktop the time stays between league and home team, the hint line below the teams", options, () => {
   const { rows, hinted } = results[DESKTOP];

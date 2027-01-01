@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Lastgoals24 – Live-Ergebnisse mit den letzten Toren</title>
-  <meta name="description" content="Schneller Fußball-Livescore für alle Spiele weltweit, von Bundesliga, Premier League und Champions League bis zu Pokalen, Frauen- und Jugendfußball – mit Last-Goals-Feed und Tor-Sound.">
+  <title data-i18n="index.title">Lastgoals24 – Live-Ergebnisse mit den letzten Toren</title>
+  <meta name="description" data-i18n-content="index.description" content="Schneller Fußball-Livescore für alle Spiele weltweit, von Bundesliga, Premier League und Champions League bis zu Pokalen, Frauen- und Jugendfußball – mit Last-Goals-Feed und Tor-Sound.">
+  <!-- lg24:head -->
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#111827">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -18,70 +19,72 @@
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/theme-init.js"></script>
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/language.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <a class="logo" href="/" aria-label="Lastgoals24 Startseite">
+      <a class="logo" href="/" data-i18n-aria-label="index.home" aria-label="Lastgoals24 Startseite">
         <span class="logo-last">LAST</span><span class="logo-goals">GOALS</span><span class="logo-24">24</span>
       </a>
-      <span class="live-count" id="live-count" title="Spiele, die gerade laufen">LIVE <b>0</b></span>
-      <span class="conn" id="conn" data-state="connecting" title="Verbindung zum Server">verbinde…</span>
+      <span class="live-count" id="live-count" data-i18n="index.live_badge" data-i18n-title="index.live_count" title="Spiele, die gerade laufen">LIVE <b>0</b></span>
+      <span class="conn" id="conn" data-state="connecting" data-i18n="ui.conn.connecting" data-i18n-title="index.conn" title="Verbindung zum Server">verbinde…</span>
       <div class="topbar-tools">
         <div class="sound-control">
-          <button type="button" class="tool-btn icon-btn" id="sound-toggle" aria-pressed="true" aria-label="Ton an" title="Ton an – klicken für stumm"></button>
-          <select id="sound-select" class="sound-select" aria-label="Tor-Sound wählen" title="Tor-Sound wählen">
-            <option value="ding">Ding</option>
-            <option value="crowd">Jubel</option>
+          <button type="button" class="tool-btn icon-btn" id="sound-toggle" aria-pressed="true" data-i18n-aria-label="ui.sound_on" data-i18n-title="ui.sound_on_hint" aria-label="Ton an" title="Ton an – klicken für stumm"></button>
+          <select id="sound-select" class="sound-select" data-i18n-aria-label="index.sound_choice" data-i18n-title="index.sound_choice" aria-label="Tor-Sound wählen" title="Tor-Sound wählen">
+            <option value="ding" data-i18n="index.sound_ding">Ding</option>
+            <option value="crowd" data-i18n="index.sound_crowd">Jubel</option>
           </select>
         </div>
         <label class="tool tool-check">
-          <input type="checkbox" id="toast-toggle"> <span>Toasts</span>
+          <input type="checkbox" id="toast-toggle"> <span data-i18n="index.toasts">Toasts</span>
         </label>
-        <button type="button" class="tool-btn" id="theme-toggle" aria-label="Hell/Dunkel umschalten">☀</button>
+        <button type="button" class="tool-btn" id="theme-toggle" data-i18n-aria-label="index.theme" aria-label="Hell/Dunkel umschalten">☀</button>
       </div>
+      <!-- lg24:languages -->
     </div>
   </header>
 
   <main class="wrap layout" id="layout" data-dock="side">
-    <section class="board" aria-label="Spiele">
-      <div class="daybar" role="group" aria-label="Tag wählen">
-        <button type="button" class="tool-btn day-btn" id="day-prev" aria-label="Vorheriger Tag" title="Vorheriger Tag"></button>
-        <p class="day-label" aria-live="polite"><b id="day-name">Heute</b> <span id="day-date"></span></p>
-        <button type="button" class="tool-btn day-btn" id="day-next" aria-label="Nächster Tag" title="Nächster Tag"></button>
-        <span class="tool-btn day-btn day-pick" id="day-pick" title="Datum wählen"><input type="date" id="day-input" aria-label="Datum wählen" required></span>
+    <section class="board" data-i18n-aria-label="index.matches" aria-label="Spiele">
+      <div class="daybar" role="group" data-i18n-aria-label="index.choose_day" aria-label="Tag wählen">
+        <button type="button" class="tool-btn day-btn" id="day-prev" data-i18n-aria-label="index.previous_day" data-i18n-title="index.previous_day" aria-label="Vorheriger Tag" title="Vorheriger Tag"></button>
+        <p class="day-label" aria-live="polite"><b id="day-name" data-i18n="ui.today">Heute</b> <span id="day-date"></span></p>
+        <button type="button" class="tool-btn day-btn" id="day-next" data-i18n-aria-label="index.next_day" data-i18n-title="index.next_day" aria-label="Nächster Tag" title="Nächster Tag"></button>
+        <span class="tool-btn day-btn day-pick" id="day-pick" data-i18n-title="index.choose_date" title="Datum wählen"><input type="date" id="day-input" data-i18n-aria-label="index.choose_date" aria-label="Datum wählen" required></span>
       </div>
-      <nav class="tabs" role="tablist" aria-label="Spiele filtern">
-        <button type="button" role="tab" class="tab" data-filter="live" aria-selected="true">Live <span class="tab-n"></span></button>
-        <button type="button" role="tab" class="tab" data-filter="all" aria-selected="false">Alle Spiele <span class="tab-n"></span></button>
-        <button type="button" role="tab" class="tab" data-filter="finished" aria-selected="false">Beendet <span class="tab-n"></span></button>
-        <button type="button" role="tab" class="tab" data-filter="upcoming" aria-selected="false">Bevorstehend <span class="tab-n"></span></button>
+      <nav class="tabs" role="tablist" data-i18n-aria-label="index.filter" aria-label="Spiele filtern">
+        <button type="button" role="tab" class="tab" data-filter="live" aria-selected="true" data-i18n="index.tab_live">Live <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="all" aria-selected="false" data-i18n="index.tab_all">Alle Spiele <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="finished" aria-selected="false" data-i18n="index.tab_finished">Beendet <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="upcoming" aria-selected="false" data-i18n="index.tab_upcoming">Bevorstehend <span class="tab-n"></span></button>
       </nav>
       <div class="filters">
-        <input type="search" id="search" class="search" placeholder="Team suchen…  ( / )" aria-label="Nach Teamname suchen" autocomplete="off">
+        <input type="search" id="search" class="search" data-i18n-placeholder="index.search" data-i18n-aria-label="index.search_label" placeholder="Team suchen…  ( / )" aria-label="Nach Teamname suchen" autocomplete="off">
         <details class="league-filter" id="league-filter">
-          <summary>Ligen <span id="league-filter-count"></span></summary>
+          <summary data-i18n="index.leagues">Ligen <span id="league-filter-count"></span></summary>
           <div class="league-checks" id="league-checks"></div>
         </details>
       </div>
-      <div class="ticker" id="ticker" role="table" aria-label="Spielstände" aria-live="off"></div>
-      <p class="ticker-empty" id="ticker-empty">Lade Spiele…</p>
+      <div class="ticker" id="ticker" role="table" data-i18n-aria-label="index.scores" aria-label="Spielstände" aria-live="off"></div>
+      <p class="ticker-empty" id="ticker-empty" data-i18n="ui.loading">Lade Spiele…</p>
     </section>
 
     <div class="goals-backdrop" id="goals-backdrop" hidden></div>
     <section class="goals" id="goals" aria-labelledby="goals-title">
-      <button type="button" class="sheet-handle" id="sheet-handle" aria-label="Letzte Tore schließen"></button>
+      <button type="button" class="sheet-handle" id="sheet-handle" data-i18n-aria-label="index.close_last_goals" aria-label="Letzte Tore schließen"></button>
       <header class="goals-head">
-        <h2 id="goals-title">⚽ Letzte Tore</h2>
-        <button type="button" class="tool-btn goals-dock" id="goals-dock" title="Position wechseln">Seite</button>
-        <button type="button" class="tool-btn goals-close" id="goals-close" aria-label="Schließen">✕</button>
+        <h2 id="goals-title" data-i18n="index.last_goals">⚽ Letzte Tore</h2>
+        <button type="button" class="tool-btn goals-dock" id="goals-dock" data-i18n="ui.dock.side" data-i18n-title="index.dock" title="Position wechseln">Seite</button>
+        <button type="button" class="tool-btn goals-close" id="goals-close" data-i18n-aria-label="index.close" aria-label="Schließen">✕</button>
       </header>
       <ol class="goals-list" id="goals-list" aria-live="polite"></ol>
-      <p class="goals-empty" id="goals-empty">Noch keine Tore. Sobald irgendwo der Ball zappelt, steht es hier.</p>
+      <p class="goals-empty" id="goals-empty" data-i18n="index.no_goals">Noch keine Tore. Sobald irgendwo der Ball zappelt, steht es hier.</p>
     </section>
   </main>
 
-  <button type="button" class="goals-fab" id="goals-fab" aria-controls="goals">
+  <button type="button" class="goals-fab" id="goals-fab" aria-controls="goals" data-i18n="index.last_goals">
     ⚽ Letzte Tore <span class="fab-badge" id="fab-badge" hidden>0</span>
   </button>
 
@@ -91,36 +94,44 @@
     <div class="wrap footer-inner">
       <span>© <span id="footer-year">2026</span> lastgoals24</span>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="#impressum">Impressum</a>
+      <a href="#impressum" data-i18n="index.imprint">Impressum</a>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="#datenschutz">Datenschutz</a>
-      <span class="footer-note">TV-Angaben ohne Gewähr, Stand Saison 2026/27</span>
+      <a href="#datenschutz" data-i18n="index.privacy">Datenschutz</a>
+      <span class="footer-note" data-i18n="index.tv_notice">TV-Angaben ohne Gewähr, Stand Saison 2026/27</span>
     </div>
   </footer>
 
   <dialog class="match-detail" id="match-detail" aria-labelledby="md-title">
-    <button type="button" class="sheet-handle" id="md-handle" aria-label="Spielstatistik schließen"></button>
+    <button type="button" class="sheet-handle" id="md-handle" data-i18n-aria-label="index.close_detail" aria-label="Spielstatistik schließen"></button>
     <header class="md-head">
-      <h2 id="md-title">Spielstatistik</h2>
-      <button type="button" class="tool-btn" id="md-close" aria-label="Schließen">✕</button>
+      <h2 id="md-title" data-i18n="index.detail">Spielstatistik</h2>
+      <button type="button" class="tool-btn" id="md-close" data-i18n-aria-label="index.close" aria-label="Schließen">✕</button>
     </header>
     <div class="md-body" id="md-body"></div>
   </dialog>
 
   <dialog class="modal" id="impressum" aria-labelledby="impressum-title">
-    <h2 id="impressum-title">Impressum</h2>
-    <p>Angaben gemäß § 5 DDG</p>
+    <h2 id="impressum-title" data-i18n="index.imprint">Impressum</h2>
+    <!-- lg24:german --><p>Angaben gemäß § 5 DDG</p><!-- /lg24:german -->
     <p>Tarik Tosunoglu<br>Mittelstraße 7c<br>61231 Bad Nauheim<br>Deutschland</p>
     <p>E-Mail: <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
-    <p>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV: Tarik Tosunoglu, Anschrift wie oben.</p>
-    <p>Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.</p>
-    <form method="dialog"><button class="modal-close">Schließen</button></form>
+    <!-- lg24:german --><p>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV: Tarik Tosunoglu, Anschrift wie oben.</p><!-- /lg24:german -->
+    <p data-i18n="legal.imprint">Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.</p>
+    <!-- lg24:translated
+    <p><a href="/#impressum" hreflang="de" data-i18n="legal.imprint_link"></a></p>
+    -->
+    <form method="dialog"><button class="modal-close" data-i18n="index.close">Schließen</button></form>
   </dialog>
 
   <dialog class="modal" id="datenschutz" aria-labelledby="datenschutz-title">
-    <h2 id="datenschutz-title">Datenschutz</h2>
+    <h2 id="datenschutz-title" data-i18n="index.privacy">Datenschutz</h2>
+    <!-- lg24:translated
+    <p data-i18n="legal.privacy"></p>
+    <p><a href="/#datenschutz" hreflang="de" data-i18n="legal.privacy_link"></a></p>
+    -->
+    <!-- lg24:german -->
     <p><strong>Verantwortlicher:</strong> Tarik Tosunoglu, Mittelstraße 7c, 61231 Bad Nauheim, <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
-    <p><strong>Webseite: keine Konten, keine Cookies, kein Tracking.</strong> Die Webseite von Lastgoals24 setzt bei Besuchern keine Cookies und nutzt keine Analyse- oder Werbedienste. Deine Einstellungen (Ton an/aus, Filter, Hell/Dunkel) werden nur lokal in deinem Browser gespeichert (localStorage) und nicht an uns übertragen.</p>
+    <p><strong>Webseite: keine Konten, keine Cookies, kein Tracking.</strong> Die Webseite von Lastgoals24 setzt bei Besuchern keine Cookies und nutzt keine Analyse- oder Werbedienste. Deine Einstellungen (Ton an/aus, Filter, Hell/Dunkel, Sprache) werden nur lokal in deinem Browser gespeichert (localStorage) und nicht an uns übertragen.</p>
     <p><strong>Reichweitenmessung ohne Cookies:</strong> Wir zählen, wie viele Besucher neu sind und wie viele innerhalb von 7 Tagen wiederkommen. Dafür bilden wir aus IP-Adresse und Browserkennung mit einem geheimen Schlüssel einen Prüfwert (Hash). IP-Adresse und Browserkennung speichern wir dafür nicht. Den Hash löschen wir nach 7 Tagen automatisch. Dauerhaft bleiben nur Tageszahlen: neue und wiederkehrende Besucher, Seitenaufrufe, Herkunfts-Domain verlinkender Seiten und die Höchstzahl gleichzeitiger Zuschauer. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer einfachen Besucherstatistik).</p>
     <p><strong>Ausnahme für unsere eigenen Geräte:</strong> Damit wir uns nicht selbst mitzählen, können wir unsere Geräte mit einem Cookie markieren (<code>lg24_intern</code>, höchstens 400 Tage). Es wird nur gesetzt, wenn eine Seite mit dem Zusatz <code>?intern</code> aufgerufen wird, enthält keine Kennung und dient nur dazu, das Gerät nicht mitzuzählen. Mit <code>?intern=off</code> wird es gelöscht. Rechtsgrundlage: § 25 Abs. 2 Nr. 2 TDDDG.</p>
     <p><strong>Server und Protokolle:</strong> Die Seite läuft auf einem Server der Hetzner Online GmbH in Deutschland. Beim Aufruf werden technisch notwendige Daten verarbeitet (IP-Adresse, Zeitpunkt, aufgerufene Seite, Browser-Typ), um die Seite auszuliefern und vor Missbrauch zu schützen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse am sicheren Betrieb). Protokolle werden nach spätestens 14 Tagen gelöscht.</p>
@@ -136,9 +147,10 @@
     <p><strong>Import aus dem Wettkonto:</strong> Importierst du einen Schein aus deinem Wettkonto, überträgt die App den sichtbaren Text der Schein-Seite an uns, und wir geben ihn zum Auslesen an Anthropic weiter (siehe oben). Das passiert erst, wenn du auf „Diesen Schein importieren“ tippst. Kundendaten wie Name, Adresse, Kundennummer, Kontostand und IBAN filtern die App und unser Server vorher automatisch heraus, soweit sie als solche erkennbar sind. Wir speichern den Text nicht: Er liegt auf unserem Server nur während des Auslesens im Arbeitsspeicher. Deine Zugangsdaten beim Wettanbieter überträgt die App nicht an uns. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.</p>
     <p><strong>Löschen:</strong> Einzelne Scheine und den Chatverlauf kannst du in der App jederzeit löschen. Mit „Konto löschen“ entfernst du sofort und endgültig das Konto mit allen Scheinen, Nachrichten und Anmeldungen.</p>
     <p class="legal-date">Stand: Januar 2027</p>
-    <form method="dialog"><button class="modal-close">Schließen</button></form>
+    <!-- /lg24:german -->
+    <form method="dialog"><button class="modal-close" data-i18n="index.close">Schließen</button></form>
   </dialog>
 
-  <noscript><p class="wrap">Lastgoals24 braucht JavaScript für die Live-Ergebnisse.</p></noscript>
+  <noscript><p class="wrap" data-i18n="index.noscript">Lastgoals24 braucht JavaScript für die Live-Ergebnisse.</p></noscript>
 </body>
 </html>
