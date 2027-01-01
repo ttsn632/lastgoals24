@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from datetime import date
+from html.parser import HTMLParser
 
 import httpx
 import pytest
@@ -66,11 +67,32 @@ async def test_matches_snapshot(app: FastAPI) -> None:
     assert response.headers["cache-control"] == "no-store"
 
 
+class TabParser(HTMLParser):
+    """Collects filter and selected state of every `role="tab"` element."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tabs: list[tuple[str | None, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if values.get("role") == "tab":
+            self.tabs.append((values.get("data-filter"), values.get("aria-selected")))
+
+
 async def test_frontend_is_served_with_security_headers(app: FastAPI) -> None:
     async with client(app) as http:
         response = await http.get("/")
     assert response.status_code == 200
     assert "Letzte Tore" in response.text
+    parser = TabParser()
+    parser.feed(response.text)
+    assert parser.tabs == [
+        ("live", "true"),
+        ("all", "false"),
+        ("finished", "false"),
+        ("upcoming", "false"),
+    ]
     assert "default-src 'self'" in response.headers["content-security-policy"]
 
 

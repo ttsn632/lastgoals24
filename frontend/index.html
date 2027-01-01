@@ -45,9 +45,15 @@
 
   <main class="wrap layout" id="layout" data-dock="side">
     <section class="board" aria-label="Spiele">
+      <div class="daybar" role="group" aria-label="Tag wählen">
+        <button type="button" class="tool-btn day-btn" id="day-prev" aria-label="Vorheriger Tag" title="Vorheriger Tag"></button>
+        <p class="day-label" aria-live="polite"><b id="day-name">Heute</b> <span id="day-date"></span></p>
+        <button type="button" class="tool-btn day-btn" id="day-next" aria-label="Nächster Tag" title="Nächster Tag"></button>
+        <span class="tool-btn day-btn day-pick" id="day-pick" title="Datum wählen"><input type="date" id="day-input" aria-label="Datum wählen" required></span>
+      </div>
       <nav class="tabs" role="tablist" aria-label="Spiele filtern">
-        <button type="button" role="tab" class="tab" data-filter="all" aria-selected="true">Alle Spiele <span class="tab-n"></span></button>
-        <button type="button" role="tab" class="tab" data-filter="live" aria-selected="false">Live <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="live" aria-selected="true">Live <span class="tab-n"></span></button>
+        <button type="button" role="tab" class="tab" data-filter="all" aria-selected="false">Alle Spiele <span class="tab-n"></span></button>
         <button type="button" role="tab" class="tab" data-filter="finished" aria-selected="false">Beendet <span class="tab-n"></span></button>
         <button type="button" role="tab" class="tab" data-filter="upcoming" aria-selected="false">Bevorstehend <span class="tab-n"></span></button>
       </nav>

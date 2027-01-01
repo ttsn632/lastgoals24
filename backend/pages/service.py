@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from backend.config import Settings
-from backend.models import Match, Phase
+from backend.models import Match, Phase, TimelineEvent
 from backend.pages import sitemap
 from backend.pages.archive import Archive
 from backend.pages.render import Page, Renderer
@@ -142,6 +142,23 @@ class MatchPages:
         return self._renderer.match_page(
             entry, self._clock(), current=live is not None, others=others, country=country
         )
+
+    def timeline(self, match_id: str) -> tuple[TimelineEvent, ...] | None:
+        """The stored events of a match, None if it has no page."""
+        try:
+            entry = self.archive.find(match_id)
+        except (sqlite3.Error, OSError) as error:
+            logger.error("Events of %s not read: %s", match_id, error)
+            return None
+        return entry.match.timeline if entry is not None else None
+
+    def with_page(self, match_ids: Iterable[str]) -> set[str]:
+        """Those of the matches that have a page."""
+        try:
+            return self.archive.known(match_ids)
+        except (sqlite3.Error, OSError) as error:
+            logger.error("Match pages not looked up: %s", error)
+            return set()
 
     def not_found(self) -> Page:
         return self._renderer.not_found()

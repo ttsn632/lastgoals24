@@ -16,6 +16,8 @@ How it works:
   current simulated time. That keeps the simulation deterministic for a given
   seed and clock, which the tests rely on.
 
+Other days than today (`fetch_day`) are played out completely or still to come.
+
 The simulated clock runs `speed` times faster than real time (default 4x), so
 you see plenty of goals while developing. `force_goal` adds a goal right now,
 see the `POST /api/dev/goal` endpoint.
@@ -27,7 +29,7 @@ import math
 import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from backend.leagues import TOP_LEAGUES, League, LeagueRegistry
@@ -70,6 +72,9 @@ YELLOW_CARDS_EXPECTED = 3.6
 SUBSTITUTIONS_PER_TEAM = 5
 ASSIST_PROBABILITY = 0.7
 MISSED_PENALTIES_EXPECTED = 0.08
+
+OTHER_DAY_START = time(17, 0, tzinfo=UTC)
+"""The matches of another day kick off within two hours before and one hour after this."""
 
 Clock = Callable[[], datetime]
 
@@ -291,6 +296,24 @@ class MockProvider(MatchProvider):
 
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
         return [match for match in self.snapshot() if match.id in match_ids]
+
+    async def fetch_day(self, day: date) -> list[Match]:
+        """One round per league, always the same for a seed and day. Today comes from
+        `fetch_matches`; near midnight the day changes in UTC here."""
+        today = self._clock().astimezone(UTC).date()
+        if day == today:
+            return []
+        start = datetime.combine(day, OTHER_DAY_START)
+        seed = (self._seed or 0) * 1_000_000 + day.toordinal()
+        planner = MockProvider(seed=seed, clock=lambda: start)
+        shown_at = start + timedelta(days=1 if day < today else -1)
+        return [
+            fixture.to_match(shown_at, fixture.kickoff).model_copy(
+                update={"id": f"{fixture.id}-{day.isoformat()}"}
+            )
+            for planned in planner._rounds.values()
+            for fixture in planned.fixtures
+        ]
 
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()

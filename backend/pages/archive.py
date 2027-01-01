@@ -255,6 +255,14 @@ class Archive:
         row = self._one("SELECT * FROM matches WHERE id = ?", url["match_id"] if url else address)
         return self._archived(row) if row else None
 
+    def known(self, match_ids: Iterable[str]) -> set[str]:
+        """Those of the ids that are stored."""
+        rows = self._all(
+            "SELECT id FROM matches WHERE id IN (SELECT value FROM json_each(?))",
+            json.dumps(list(match_ids)),
+        )
+        return {row["id"] for row in rows}
+
     def _archived(self, row: Row) -> ArchivedMatch:
         league = self._one("SELECT data FROM leagues WHERE key = ?", row["league"])
         assert league is not None, "saved together with the match"

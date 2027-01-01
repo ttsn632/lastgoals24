@@ -23,6 +23,8 @@ export function stateFromSnapshot(snapshot) {
     tv: snapshot.tv ?? null, // channels by league, see tv.js
     recentGoalsLimit: snapshot.recent_goals_limit,
     goalBufferSize: snapshot.goal_buffer_size,
+    timezone: snapshot.timezone ?? "Europe/Berlin", // an older backend does not send these three
+    dayRange: { back: snapshot.days_back ?? 0, ahead: snapshot.days_ahead ?? 0 },
     recentGoals: [...snapshot.recent_goals],
     recentRedCards: [...(snapshot.recent_red_cards ?? [])],
   };
@@ -165,6 +167,45 @@ export function tabCounts(state, { query = "", leagues = null } = {}) {
   return { all: count("all"), live: count("live"), finished: count("finished"), upcoming: count("upcoming") };
 }
 
+// --- Other days -------------------------------------------------------------------
+//
+// The live state only holds today. Another day is loaded once (GET /api/days/{day})
+// and shown as one list in the server's order, finished matches included.
+
+/**
+ * Build a day from the GET /api/days/{day} response. It never carries events, so those
+ * that `known`, the day as it was loaded before, already has are kept.
+ */
+export function dayFromResponse(response, loadedAt, known = null) {
+  const withEvents = (match) => {
+    const timeline = known?.matches.get(match.id)?.timeline;
+    return timeline?.length && !match.timeline?.length ? { ...match, timeline } : match;
+  };
+  return {
+    day: response.day,
+    leagues: new Map(response.leagues.map((l) => [l.key, l])),
+    matches: new Map(response.matches.map((m) => [m.id, withEvents(m)])), // in display order
+    pages: new Set(response.pages), // ids of the matches with a match page
+    loadedAt,
+  };
+}
+
+/**
+ * Take over matches of the day that are in the live state: yesterday's late matches
+ * are still running after midnight. They keep their last state when they leave it.
+ */
+export function updateDay(day, state) {
+  for (const id of day.matches.keys()) {
+    const live = state.matches.get(id);
+    if (live) day.matches.set(id, live);
+  }
+}
+
+/** Matches of another day to list for a tab. */
+export function matchesForDay(day, { tab = "all", query = "", leagues = null } = {}) {
+  return [...day.matches.values()].filter((match) => matchesFilter(match, { tab, query, leagues }));
+}
+
 // --- League filter --------------------------------------------------------------
 //
 // filter = { hiddenTop: Set of top league keys switched off,
@@ -181,13 +222,14 @@ export function leagueVisible(league, { hiddenTop = new Set(), topOnly = false }
   return !topOnly;
 }
 
-/** Keys of all leagues (known ones and those of current matches) shown under `filter`. */
-export function visibleLeagueKeys(state, filter) {
+/** Keys of all leagues (known ones, those of current matches and of `day`) shown under `filter`. */
+export function visibleLeagueKeys(state, filter, day = null) {
   const keys = new Set();
   const check = (league) => {
     if (leagueVisible(league, filter)) keys.add(league.key);
   };
   for (const league of state.leagues.values()) check(league);
+  for (const league of day?.leagues.values() ?? []) check(league);
   for (const match of state.matches.values()) {
     if (!state.leagues.has(match.league)) check(unknownLeague(match.league));
   }

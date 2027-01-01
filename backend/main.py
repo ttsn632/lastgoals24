@@ -14,7 +14,7 @@ import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated
 from urllib.parse import parse_qsl, quote, urlencode
 from zoneinfo import ZoneInfo
@@ -28,6 +28,14 @@ from pydantic import BaseModel
 
 from backend.broadcaster import RESYNC, Broadcaster
 from backend.config import Settings, get_settings
+from backend.days import (
+    DAYS_AHEAD,
+    DAYS_BACK,
+    DayOutOfRange,
+    DayResponse,
+    Days,
+    DayUnavailable,
+)
 from backend.leagues import League
 from backend.models import Chance, ChangeBatch, Layout, Match, MatchEvent, TimelineEvent
 from backend.ordering import sort_matches
@@ -79,6 +87,11 @@ class MatchesResponse(BaseModel):
     """How many goals (and as many red cards) server and client keep."""
     tv: TvGuide
     """TV channels by league, for the country of this visitor."""
+    timezone: str
+    """Decides when a day begins."""
+    days_back: int
+    days_ahead: int
+    """How far from today `GET /api/days/{day}` reaches."""
 
 
 class HealthResponse(BaseModel):
@@ -112,6 +125,7 @@ class AppState:
     stats: VisitorStats
     pages: MatchPages
     tv: TvRights
+    days: Days
     accounts: Accounts | None = None
     """The API for the app, None unless `ENABLE_ACCOUNTS` is set."""
 
@@ -153,6 +167,7 @@ def create_app(
         ),
         pages=pages,
         tv=tv,
+        days=Days(provider, store, settings.timezone, pages.with_page),
     )
     excluded_networks = settings.stats_excluded_networks()
     zone = ZoneInfo(settings.timezone)
@@ -256,16 +271,35 @@ def create_app(
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
             tv=state.tv.guide(visitor_country(request.headers), now.astimezone(zone).date()),
+            timezone=settings.timezone,
+            days_back=DAYS_BACK,
+            days_ahead=DAYS_AHEAD,
         )
+
+    @app.get("/api/days/{day}", response_model=DayResponse)
+    async def get_day(day: date) -> Response:
+        """All matches of another day, for the date bar. Cached, see `backend.days`."""
+        try:
+            body = await state.days.get(day)
+        except DayOutOfRange as error:
+            raise HTTPException(status_code=404, detail="Day out of range") from error
+        except DayUnavailable as error:
+            raise HTTPException(status_code=503, detail="Matches could not be loaded") from error
+        return Response(body, media_type="application/json")
 
     @app.get("/api/matches/{match_id}/timeline")
     async def get_timeline(match_id: str) -> list[TimelineEvent]:
-        """Timeline of one match; loads missing events from the provider first."""
+        """Timeline of one match; loads missing events from the provider first.
+
+        A match of another day has the events stored for its match page.
+        """
         try:
             timeline = await state.poller.load_timeline(match_id)
         except ProviderError as error:
             logger.warning("Loading events of %s failed: %s", match_id, error)
             raise HTTPException(status_code=502, detail="Events could not be loaded") from error
+        if timeline is None:
+            timeline = pages.timeline(match_id)
         if timeline is None:
             raise HTTPException(status_code=404, detail="Unknown match")
         return list(timeline)

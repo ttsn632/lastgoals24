@@ -51,19 +51,25 @@ export function flagIcon(id) {
   return svg("0 0 24 16", "flag", FLAGS[id] ?? NEUTRAL_FLAG);
 }
 
+const LINE_ICON = { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" };
+const LINE_ICONS = {
+  previous: [["path", { d: "M14.5 5.5 8 12l6.5 6.5" }]],
+  next: [["path", { d: "M9.5 5.5 16 12l-6.5 6.5" }]],
+  calendar: [["rect", { x: 4, y: 5.5, width: 16, height: 14.5, rx: 2.5 }], ["path", { d: "M4 10h16M8.5 3v4M15.5 3v4" }]],
+};
+
+/** Icons of the date bar: "previous", "next" or "calendar". */
+export function lineIcon(name) {
+  return svg("0 0 24 24", "icon", LINE_ICONS[name], LINE_ICON);
+}
+
 const SPEAKER = ["path", { d: "M4 9.5h3.5L12 5.5v13l-4.5-4H4z" }];
 const SPEAKER_ON = [SPEAKER, ["path", { d: "M15.5 9.2a4 4 0 0 1 0 5.6" }], ["path", { d: "M18.2 6.6a7.6 7.6 0 0 1 0 10.8" }]];
 const SPEAKER_OFF = [SPEAKER, ["path", { d: "M15.5 9.5l5 5M20.5 9.5l-5 5" }]];
 
 /** Flat 2D speaker: with sound waves when `on`, with an X when muted. */
 export function speakerIcon(on) {
-  return svg("0 0 24 24", "icon", on ? SPEAKER_ON : SPEAKER_OFF, {
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": "1.8",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-  });
+  return svg("0 0 24 24", "icon", on ? SPEAKER_ON : SPEAKER_OFF, LINE_ICON);
 }
 
 const failedLogos = new Set();

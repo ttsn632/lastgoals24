@@ -158,7 +158,7 @@ class ApiFootballProvider(MatchProvider):
         return None
 
     async def fetch_day(self, day: date) -> list[Match]:
-        """One request; the caller caches (see `backend.accounts.fixtures`)."""
+        """One request; the callers cache (see `backend.days`, `backend.accounts.fixtures`)."""
         return await self._get_fixtures({"date": day.isoformat(), "timezone": self._timezone})
 
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
