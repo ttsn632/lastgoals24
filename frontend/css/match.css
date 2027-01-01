@@ -25,8 +25,8 @@
 .mp-status.is-live { color: var(--live-minute); }
 .mp-status.is-postponed { color: var(--score-live-text); }
 .mp-meta { margin: 4px 16px 16px; text-align: center; color: var(--muted); font-size: var(--font-size-small); }
-.mp-tv { margin: -8px 16px 16px; text-align: center; font-size: var(--font-size-small); overflow-wrap: anywhere; }
-.mp-tv small { display: block; color: var(--muted); font-size: var(--font-size-tiny); }
+.mp-card.tv-box { margin: 0; border: 0; padding: 14px 16px; }
+.mp-card .tv-title { font-size: var(--font-size-heading); }
 .mp-moved { margin: 0 16px 16px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--newest); text-align: center; }
 
 .mp-section { padding: 14px 16px; }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import timedelta
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,17 @@ from backend.main import create_app
 from backend.models import Match, MatchStatus, Score, Side, Team, TimelineEvent, TimelineKind, Venue
 from backend.providers import MockProvider
 from backend.tv_rights import current_tv_rights
-from tests.pages.conftest import LOWER, PATH, START, FakeProvider, Site, finished, fixture, goal
+from tests.pages.conftest import (
+    LOWER,
+    PATH,
+    START,
+    TURKISH_CUP,
+    FakeProvider,
+    Site,
+    finished,
+    fixture,
+    goal,
+)
 
 
 def title(html: str) -> str:
@@ -29,6 +40,32 @@ def structured(html: str) -> dict[str, object]:
     found = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
     assert found
     return json.loads(found[1])  # type: ignore[no-any-return]
+
+
+def faq(html: str) -> tuple[str, str] | None:
+    """Question and answer of the FAQ structured data."""
+    for data in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S):
+        page = json.loads(data)
+        if page["@type"] == "FAQPage":
+            [question] = page["mainEntity"]
+            return question["name"], question["acceptedAnswer"]["text"]
+    return None
+
+
+def visible_question(html: str) -> str:
+    return unescape(re.search(r'<p class="tv-question">(.*?)</p>', html)[1])  # type: ignore[index]
+
+
+def description(html: str) -> str:
+    return unescape(re.search(r'<meta name="description" content="(.*?)">', html)[1])  # type: ignore[index]
+
+
+def rows(html: str) -> list[tuple[str, str, str]]:
+    """(flag, country, channels) of every line in the box, the visitor's country first."""
+    found = re.findall(
+        r'flags\.svg#(\w+)".*?class="tv-country">(.*?)<.*?class="tv-channels.*?">(.*?)<', html
+    )
+    return [(flag, unescape(country), unescape(text)) for flag, country, text in found]
 
 
 async def sitemap_paths(site: Site) -> set[str]:
@@ -71,7 +108,7 @@ async def test_finished_match_has_everything_in_the_html(site: Site) -> None:
 async def test_life_of_a_top_league_match(site: Site) -> None:
     await site.show(fixture())
     preview = await site.html(PATH)
-    assert title(preview).startswith("Dortmund – Leipzig (26.12.2026)")
+    assert title(preview).startswith("Dortmund – Leipzig: Wer zeigt es?")
     assert "Noch nicht angepfiffen" in preview
     assert robots(preview) == "index, follow"
 
@@ -570,12 +607,52 @@ async def test_previews_only_of_top_leagues_and_few_requests(site: Site) -> None
     }
     await site.pages.sync_once()
     await site.pages.sync_once()
-    assert len(site.provider.asked_days) == 7
+    assert len(site.provider.asked_days) == 14
     assert await sitemap_paths(site) == {"/spiel/dortmund-leipzig-2026-12-27"}
     assert (await site.get("/spiel/af-2")).status_code == 404
     site.clock.now += timedelta(hours=12)
     await site.pages.sync_once()
-    assert len(site.provider.asked_days) == 14
+    assert len(site.provider.asked_days) == 28
+
+
+async def test_previews_of_a_league_with_known_channels(site: Site) -> None:
+    """The Turkish Cup is no top league, but people ask who shows it."""
+    in_two_weeks = START + timedelta(days=14)
+    site.provider.known = {"af-1": fixture(kickoff=in_two_weeks, league=TURKISH_CUP.key)}
+    await site.pages.sync_once()
+    path = "/spiel/dortmund-leipzig-2027-01-09"
+    assert await sitemap_paths(site) == {path}
+    turkey = (await site.get(path, CF_IPCountry="TR")).text
+    assert robots(turkey) == "index, follow"
+    assert rows(turkey)[:2] == [
+        ("tr", "Türkei", "Free-TV: ATV, A Spor, A Haber"),
+        ("de", "Deutschland", "Sportdigital · DAZN"),
+    ]
+
+
+async def test_after_the_season_of_the_channels_only_top_leagues_have_previews(
+    site: Site,
+) -> None:
+    last_day = current_tv_rights().valid_until
+    kickoff = START.replace(year=last_day.year, month=last_day.month, day=last_day.day)
+    site.clock.now = kickoff - timedelta(days=1)
+    cup = {"league": TURKISH_CUP.key}
+    site.provider.known = {
+        "af-1": fixture(kickoff=kickoff, **cup),
+        "af-2": fixture(id="af-2", kickoff=kickoff + timedelta(days=1), **cup),
+        "af-3": fixture(
+            id="af-3", kickoff=kickoff + timedelta(days=1), home=Team(name="SC Freiburg")
+        ),
+    }
+    await site.pages.sync_once()
+    listed = {"/spiel/dortmund-leipzig-2027-06-30", "/spiel/freiburg-leipzig-2027-07-01"}
+    assert await sitemap_paths(site) == listed
+    assert (await site.get("/spiel/af-2")).status_code == 404
+
+    # The daily list brings the match anyway: a page, but not for search engines.
+    await site.show(site.provider.known["af-2"])
+    assert robots(await site.html("/spiel/dortmund-leipzig-2027-07-01")) == "noindex, follow"
+    assert await sitemap_paths(site) == listed
 
 
 async def test_preview_follows_a_match_to_another_day(site: Site) -> None:
@@ -659,30 +736,92 @@ async def test_provider_failure_is_tried_again(site: Site) -> None:
     assert "B. Beispiel" in await site.html(PATH)
 
 
-async def test_page_names_the_channels_for_the_visitors_country(site: Site) -> None:
+async def test_page_names_the_channels_of_all_countries(site: Site) -> None:
     await site.show(fixture(), fixture(id="af-2", league=LOWER.key, home=Team(name="Persepolis")))
     default = await site.html(PATH)
-    assert "📺 Sky · Konferenz: DAZN · teils Free-TV: RTL<" in default  # Saturday 15:30
-    assert "TV-Rechte der Liga in Deutschland" in default
+    germany = ("de", "Deutschland", "Sky · Konferenz: DAZN · teils Free-TV: RTL")  # Saturday 15:30
+    assert rows(default)[0] == germany
+    assert ("pl", "Polen", "Eleven Sports") in rows(default)
+    assert default.count("is-own") == 1
+    assert default.index("is-own") < default.index("<details") < default.index(">Österreich<")
+
     turkey = (await site.get(PATH, CF_IPCountry="TR")).text
-    assert "📺 S Sport Plus<" in turkey
-    assert "TV-Rechte der Liga in der Türkei" in turkey
-    assert "📺" not in await site.html("/spiel/persepolis-leipzig-2026-12-26")
+    assert rows(turkey)[:2] == [("tr", "Türkei", "S Sport Plus"), germany]
+    assert sorted(rows(turkey)) == sorted(rows(default))
+
+    # Nothing is known for the Netherlands, which the page says.
+    netherlands = (await site.get(PATH, CF_IPCountry="NL")).text
+    assert rows(netherlands)[0] == ("nl", "Niederlande", "Kein Sender bekannt")
+    assert "Niederlande" not in default
+    assert "tv-box" not in await site.html("/spiel/persepolis-leipzig-2026-12-26")
 
     await site.show(fixture(status=MatchStatus.CANCELLED))
-    assert "📺" not in await site.html(PATH)
+    html = await site.html(PATH)
+    assert "tv-box" not in html and faq(html) is None
 
 
-async def test_page_follows_the_kickoff_to_another_slot(site: Site) -> None:
+async def test_search_engines_see_the_same_whatever_the_country(site: Site) -> None:
+    await site.show(fixture())
+    pages = [(await site.get(PATH, CF_IPCountry=code)).text for code in ("DE", "US", "TR")]
+    assert len({(title(html), description(html), faq(html)) for html in pages}) == 1
+
+
+async def test_title_asks_who_shows_it_until_kickoff(site: Site) -> None:
+    await site.show(fixture())
+    html = await site.html(PATH)
+    asks = "Dortmund – Leipzig: Wer zeigt es? TV & Livestream (26.12.2026)"
+    assert unescape(title(html)) == asks
+    assert description(html).startswith(
+        "Wer zeigt Dortmund – Leipzig (Bundesliga) am Samstag, 26.12.2026, 15:30 Uhr live im TV "
+        "und Stream? Deutschland: Sky · Konferenz: DAZN · teils Free-TV: RTL. Österreich: "
+    )
+    assert visible_question(html) == "Wer zeigt Dortmund – Leipzig heute (26.12.2026)?"
+    assert faq(html)[0] == visible_question(html)  # type: ignore[index]
+    assert "Türkei: S Sport Plus. " in faq(html)[1]  # type: ignore[index]
+
+    for match, question in (
+        (
+            fixture(status=MatchStatus.FIRST_HALF),
+            "Wer zeigt Dortmund – Leipzig heute (26.12.2026)?",
+        ),
+        (finished(), "Wer hat Dortmund – Leipzig heute (26.12.2026) gezeigt?"),
+    ):
+        await site.show(match)
+        html = await site.html(PATH)
+        assert "Live-Ticker & Ergebnis" in unescape(title(html))
+        assert "Wer zeigt" not in title(html) + description(html)
+        assert rows(html)[0][1] == "Deutschland"
+        assert faq(html)[0] == visible_question(html) == question  # type: ignore[index]
+
+
+async def test_question_names_the_day(site: Site) -> None:
     await site.show(fixture(kickoff=START + timedelta(days=1)))
-    assert "📺 DAZN<" in await site.html("/spiel/dortmund-leipzig-2026-12-27")
+    html = await site.html("/spiel/dortmund-leipzig-2026-12-27")
+    assert visible_question(html) == "Wer zeigt Dortmund – Leipzig am 27.12.2026?"
+    assert faq(html)[0] == visible_question(html)  # type: ignore[index]
+    assert rows(html)[0][2] == "DAZN"  # the slot of Sunday
+
+    await site.show(fixture(id="af-7", home=Team(name="SC Freiburg"), kickoff_known=False))
+    html = await site.html((await site.get("/spiel/af-7")).headers["location"])
+    assert visible_question(html) == "Wer zeigt Freiburg – Leipzig?"
+    assert faq(html)[0] == visible_question(html)  # type: ignore[index]
+    assert unescape(title(html)) == "Freiburg – Leipzig: Wer zeigt es? TV & Livestream"
+
+
+async def test_result_wording_without_channels_or_when_the_match_is_overdue(site: Site) -> None:
+    await site.show(fixture(league=LOWER.key))
+    html = await site.html(PATH)
+    assert "Live-Ticker & Ergebnis" in unescape(title(html)) and faq(html) is None
+    await site.show(fixture())
+    site.clock.now += timedelta(hours=4)
+    assert "Live-Ticker & Ergebnis" in unescape(title(await site.html(PATH)))
 
 
 async def test_page_outside_of_the_season_names_no_channels(site: Site) -> None:
     later = START + timedelta(days=365)
     site.clock.now = later
     await site.show(fixture(kickoff=later))
-    assert "📺" not in await site.html("/spiel/dortmund-leipzig-2027-12-26")
+    assert "tv-box" not in await site.html("/spiel/dortmund-leipzig-2027-12-26")
 
 
 async def test_footer_names_the_season_of_the_channels(site: Site) -> None:

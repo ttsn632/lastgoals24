@@ -231,17 +231,17 @@ test("team names link only to match pages that exist, the detail loads the event
 });
 
 test("the channels of a match on another day stand in its detail, not in the list", async () => {
-  const note = "TV-Rechte der Liga in Deutschland.";
+  const texts = { title: "Wo läuft das Spiel?", all_countries: "Alle Länder", no_channel: "Kein Sender bekannt", note: "Ohne Gewähr." };
   const bl1 = { ...league("bl1", true), api_football_id: 78 };
   const page = await open(RUNNING, {
     search: `?date=${day(1)}`,
-    snapshotExtra: { leagues: [bl1], tv: { country: "DE", note, leagues: { 78: { text: "Sky · DAZN", only_team: null, slots: [] } } } },
+    snapshotExtra: { leagues: [bl1], tv: { texts, countries: [{ code: "DE", name: "Deutschland", leagues: { 78: { text: "Sky · DAZN", only_team: null, slots: [] } } }] } },
     dayMatches: (date) => ({ day: date, leagues: [bl1], matches: [match("next", "scheduled")], pages: [] }),
   });
   assert.deepEqual(page.rows(), ["next"]);
   assert.ok(!page.$("ticker").textContent.includes("📺"));
   await page.click(page.$("ticker").querySelector('[data-detail="next"]'));
-  assert.equal(page.$("md-body").querySelector(".md-tv").textContent, `📺 Sky · DAZN${note}`);
+  assert.equal(page.$("md-body").querySelector(".tv-box").textContent, "📺 Wo läuft das Spiel?DeutschlandSky · DAZNOhne Gewähr.");
 });
 
 test("an open match detail keeps its events when the day is loaded again", async () => {

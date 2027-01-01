@@ -18,7 +18,7 @@ import { fitTeamNames, MatchRow, teamCrest, teamName } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
 import { applyBatch, classifyBatch, dayFromResponse, goalHighlights, goalsMissed, isBehind, matchesForDay, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, updateDay, visibleLeagueKeys } from "./state.js";
 import { LiveSync } from "./sync.js";
-import { tvLine } from "./tv.js";
+import { tvBox, tvChannels } from "./tv.js";
 import { dayIn, dayLabel, dayRange, formatDay, isDay, neighbourDay, parseView, viewSearch } from "./view.js";
 
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
@@ -349,7 +349,7 @@ function renderDetail() {
   }
   const phase = phaseOf(match);
   const league = leagueOf(match.league);
-  const tv = tvLine(state.tv, league, match);
+  const tv = tvChannels(state.tv, league, match);
   // The frame is only built again for another match, at kickoff or when names, crests, the kickoff time or the channels change.
   const key = JSON.stringify([match.id, phase === "upcoming", match.home, match.away, league, match.kickoff, tv]);
   if (detail.key !== key) buildDetail(match, league, tv, key);
@@ -374,7 +374,7 @@ function buildDetail(match, league, tv, key) {
     h("span", { class: "league-name", text: league.name }),
     h("span", { class: "country", text: countryLabel(league) }),
   );
-  const channels = tv && h("p", { class: "md-tv" }, tv, h("small", { text: state.tv.note }));
+  const channels = tv && tvBox(tv, state.tv.texts);
   if (phaseOf(match) === "upcoming") {
     detail = { key };
     $("md-body").replaceChildren(

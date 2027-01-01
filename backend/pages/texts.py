@@ -1,15 +1,18 @@
 """German wording of the match pages. Pure functions.
 
-The labels match those of the "Spielstatistik" dialog (`frontend/js/format.js`).
+The labels match those of the "Spielstatistik" dialog (`frontend/js/format.js`). The sentences
+about TV channels are in `backend/tv_texts.py`.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from backend import tv_texts
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineEvent, TimelineKind
 from backend.pages.countries import COUNTRIES_DE
@@ -22,8 +25,11 @@ from backend.pages.lifecycle import (
     was_abandoned,
 )
 from backend.pages.slugs import short_names
+from backend.tv_rights import CountryChannels
 
 SITE_NAME = "Lastgoals24"
+DESCRIPTION_COUNTRIES = 3
+"""So many countries with their channels fit into the description."""
 
 _WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 _REGIONS = {
@@ -152,7 +158,7 @@ def status_text(match: Match, now: datetime, *, current: bool) -> str:
 
 def page_title(match: Match, zone: ZoneInfo) -> str:
     """E.g. "Dortmund – Leipzig 2:1 (26.12.2026) · Live-Ticker & Ergebnis · Lastgoals24"."""
-    teams = " – ".join(short_names(match.home.name, match.away.name))
+    teams = _teams(match)
     date = f" ({short_date(match.kickoff, zone)})" if match.kickoff_known else ""
     if is_planned_again(match):
         return f"{teams} unterbrochen{date} · {SITE_NAME}"
@@ -211,6 +217,53 @@ def page_description(match: Match, league: League, zone: ZoneInfo, *, current: b
     ]
     more = " und weitere" if len(scorers) > 5 else ""
     return f"{text} Tore: {', '.join(scorers[:5])}{more}." if scorers else text
+
+
+def is_ahead(match: Match, now: datetime) -> bool:
+    """Is the match still to come, so that people ask who shows it?"""
+    return (
+        match.status is MatchStatus.SCHEDULED
+        and not is_planned_again(match)
+        and (not match.kickoff_known or now - match.kickoff <= MATCH_LASTS)
+    )
+
+
+def tv_title(match: Match, zone: ZoneInfo) -> str:
+    """E.g. "Bayern – Liverpool: Wer zeigt es? TV & Livestream (18.09.2026)"."""
+    return tv_texts.page_title(_teams(match), _known_date(match, zone))
+
+
+def tv_description(
+    match: Match, league: League, zone: ZoneInfo, channels: Sequence[CountryChannels]
+) -> str:
+    """The snippet below the title in search results while the match is still to come."""
+    kickoff = long_date(match.kickoff, zone) if match.kickoff_known else ""
+    main = [(c.name, c.text) for c in channels[:DESCRIPTION_COUNTRIES]]
+    return tv_texts.page_description(_teams(match), league.name, kickoff, main)
+
+
+def tv_question(match: Match, zone: ZoneInfo, now: datetime) -> str:
+    """The question above the channels, e.g. "Wer zeigt Bayern – Liverpool am 18.09.2026?"."""
+    date = _known_date(match, zone)
+    finished = match.phase is Phase.FINISHED
+    today = date == short_date(now, zone)
+    return tv_texts.question(_teams(match), date, today=today, finished=finished)
+
+
+def tv_answer(match: Match, zone: ZoneInfo, channels: Sequence[CountryChannels]) -> str:
+    """The answer to `tv_question` for the structured data."""
+    home, away = short_names(match.home.name, match.away.name)
+    return tv_texts.answer(
+        home, away, _known_date(match, zone), [(c.name, c.text) for c in channels]
+    )
+
+
+def _teams(match: Match) -> str:
+    return " – ".join(short_names(match.home.name, match.away.name))
+
+
+def _known_date(match: Match, zone: ZoneInfo) -> str:
+    return short_date(match.kickoff, zone) if match.kickoff_known else ""
 
 
 def moved_text(moved_from: datetime, match: Match, zone: ZoneInfo) -> str:

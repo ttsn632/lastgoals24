@@ -327,9 +327,21 @@ a.m-name[href]:hover { text-decoration: underline; }
 .md-teams.is-live .md-score b { background: var(--score-live-bg); color: var(--score-live-text); }
 .md-score small { color: var(--muted); font-weight: 500; font-size: var(--font-size-tiny); white-space: nowrap; }
 .md-kickoff { margin: 0; padding: 0 16px 8px; text-align: center; color: var(--muted); }
-.md-tv { margin: 0; padding: 0 16px 10px; text-align: center; font-size: var(--font-size-small); overflow-wrap: anywhere; }
-.md-tv small { display: block; color: var(--muted); font-size: var(--font-size-tiny); }
 .md-empty { margin: 0; padding: 8px 16px; color: var(--muted); text-align: center; font-size: var(--font-size-small); }
+
+/* "Wo läuft das Spiel?", here and on the match pages */
+.tv-box { margin: 0 12px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-card); font-size: var(--font-size-small); }
+.tv-title { margin: 0 0 6px; font-size: var(--font-size-small); font-weight: 700; }
+.tv-question { margin: 0 0 8px; }
+.tv-list { list-style: none; margin: 0; padding: 0; }
+.tv-row { display: grid; grid-template-columns: 21px minmax(0, 11em) minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.tv-row:first-child { border-top: 0; }
+.tv-row.is-own { border-radius: var(--radius-control); background: var(--newest); font-weight: 600; }
+.tv-row .flag { width: 21px; height: 14px; align-self: start; margin-top: 2px; }
+.tv-country, .tv-channels { min-width: 0; overflow-wrap: anywhere; }
+.tv-channels.is-unknown, .tv-note { color: var(--muted); }
+.tv-more summary { cursor: pointer; padding: 8px; font-weight: 600; user-select: none; }
+.tv-note { margin: 6px 0 0; font-size: var(--font-size-tiny); }
 
 .md-timeline { list-style: none; margin: 0; padding: 0 12px; }
 .md-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); align-items: center; min-height: 34px; border-top: 1px solid var(--line); }

@@ -27,6 +27,8 @@ class FakeEventSource {
 /** The parts of a page the script uses. */
 function pageOf(html, follow = true) {
   const content = { innerHTML: html, dataset: { matchId: "af-1", ...(follow && { follow: "" }) } };
+  const more = { open: false, setAttribute: () => (more.open = true) }; // "Alle Länder"
+  content.querySelector = () => more;
   const page = { title: html, content, getElementById: () => page.content };
   content.replaceWith = (next) => {
     next.replaceWith = content.replaceWith;
@@ -70,6 +72,21 @@ test("a change of this match loads the page again, one of another match does not
   assert.deepEqual(requests, [["/spiel/a-b-2026-12-26", { "X-LG24-Refresh": "1" }]]);
   assert.equal(page.content.innerHTML, "1:0");
   assert.equal(page.title, "1:0");
+});
+
+test("the list of all countries stays open when the page is loaded again", async () => {
+  const change = async (html) => {
+    served = pageOf(html);
+    stream().message("changes", { matches: [{ id: "af-1" }], removed: [] });
+    await flush();
+    return page.content.querySelector(".tv-more").open;
+  };
+  assert.equal(await change("1:0 a"), false);
+  page.content.querySelector(".tv-more").open = true;
+  assert.equal(await change("1:0"), true);
+  page.content.querySelector(".tv-more").open = false;
+  assert.equal(await change("1:0 b"), false);
+  await change("1:0");
 });
 
 test("changes while loading lead to one more request, not to one each", async () => {

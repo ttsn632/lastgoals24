@@ -30,6 +30,16 @@ LOWER = League(
     color="#123456",
 )
 
+TURKISH_CUP = League(
+    key="af206",
+    name="Cup",
+    short="CUP",
+    country="Turkey",
+    flag="tr",
+    color="#123456",
+    api_football_id=206,
+)
+
 
 @dataclass
 class FakeProvider(MatchProvider):
@@ -59,7 +69,7 @@ class FakeProvider(MatchProvider):
         return [self.known[match_id] for match_id in match_ids if match_id in self.known]
 
     def leagues(self) -> Mapping[str, League]:
-        return {**TOP_LEAGUES_BY_KEY, LOWER.key: LOWER}
+        return {**TOP_LEAGUES_BY_KEY, LOWER.key: LOWER, TURKISH_CUP.key: TURKISH_CUP}
 
 
 @dataclass

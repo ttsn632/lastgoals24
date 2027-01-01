@@ -20,7 +20,7 @@ export function stateFromSnapshot(snapshot) {
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
     chances: chancesByMatch(snapshot.chances),
-    tv: snapshot.tv ?? null, // channels by league, see tv.js
+    tv: snapshot.tv ?? null, // channels by country and league, see tv.js
     recentGoalsLimit: snapshot.recent_goals_limit,
     goalBufferSize: snapshot.goal_buffer_size,
     timezone: snapshot.timezone ?? "Europe/Berlin", // an older backend does not send these three

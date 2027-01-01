@@ -34,6 +34,7 @@ from backend.pages.lifecycle import (
 )
 from backend.pages.report_facts import facts_key
 from backend.pages.slugs import match_slug
+from backend.tv_rights import TvRights
 
 SCHEMA_VERSION = 1
 SCHEMA = """
@@ -119,11 +120,15 @@ class Archive:
 
     Args:
         path: The database file, or ":memory:".
+        tv: Decides with the league which matches are listed before kickoff.
         simulated: The matches are invented (mock mode), so no page may be listed.
     """
 
-    def __init__(self, path: Path | str, timezone: str, *, simulated: bool = False) -> None:
+    def __init__(
+        self, path: Path | str, timezone: str, tv: TvRights, *, simulated: bool = False
+    ) -> None:
         self._path = path
+        self._tv = tv
         self._zone = ZoneInfo(timezone)
         self._simulated = simulated
         self._connection: sqlite3.Connection | None = None
@@ -206,7 +211,9 @@ class Archive:
             "away": match.away.name,
             "score": f"{match.score.home}:{match.score.away}" if has_score(match) else "",
             "visible": not self._simulated
-            and is_indexable(match, league, now, moved=moved_from is not None),
+            and is_indexable(
+                match, league, now, day=day, tv=self._tv, moved=moved_from is not None
+            ),
             "updated_at": _iso(now),
             "next_check": check,
             "moved_from": moved_from,
