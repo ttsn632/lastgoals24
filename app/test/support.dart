@@ -12,6 +12,7 @@ import 'package:lastgoals24/data/account_model.dart';
 import 'package:lastgoals24/data/api.dart';
 import 'package:lastgoals24/data/drawings.dart';
 import 'package:lastgoals24/data/models.dart';
+import 'package:lastgoals24/data/originals.dart';
 import 'package:lastgoals24/data/push.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -191,15 +192,20 @@ Directory tempFolder() {
   return folder;
 }
 
-AccountModel accountFor(FakeServer server, {SessionStore? session, Directory? folder}) =>
-    AccountModel(
-      Api(
-        baseUrl: Uri.parse('https://test'),
-        store: session ?? MemorySession('token'),
-        client: server.client,
-      ),
-      Drawings(folder ?? tempFolder()),
-    );
+AccountModel accountFor(
+  FakeServer server, {
+  SessionStore? session,
+  Directory? folder,
+  Directory? originals,
+}) => AccountModel(
+  Api(
+    baseUrl: Uri.parse('https://test'),
+    store: session ?? MemorySession('token'),
+    client: server.client,
+  ),
+  Drawings(folder ?? tempFolder()),
+  Originals(originals ?? tempFolder()),
+);
 
 /// A loaded account for a widget test. Files need real time, so it is made outside of the
 /// test's fake clock.
@@ -207,11 +213,15 @@ Future<AccountModel> loadedAccount(
   WidgetTester tester,
   FakeServer server, {
   Map<int, List<Stroke>> drawings = const {},
+  Map<int, Uint8List> originals = const {},
 }) async => (await tester.runAsync(() async {
   final account = accountFor(server);
   await account.load();
   for (final MapEntry(:key, :value) in drawings.entries) {
     await account.drawings.save(key, value);
+  }
+  for (final MapEntry(:key, :value) in originals.entries) {
+    await account.originals.save(server.email!, key, value);
   }
   await pumpEventQueue(); // the question for the text import
   return account;

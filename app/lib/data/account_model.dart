@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'drawings.dart';
 import 'models.dart';
+import 'originals.dart';
 
 enum AccountPhase {
   loading,
@@ -20,13 +21,14 @@ enum AccountPhase {
 
 /// The login and the user's slips, shared by all tabs.
 class AccountModel extends ChangeNotifier {
-  AccountModel(this.api, this.drawings);
+  AccountModel(this.api, this.drawings, this.originals);
 
   /// The server evaluates the tips from memory every 15 seconds.
   static const refreshInterval = Duration(seconds: 15);
 
   final Api api;
   final Drawings drawings;
+  final Originals originals;
 
   AccountPhase phase = AccountPhase.loading;
   Account? account;
@@ -94,6 +96,7 @@ class AccountModel extends ChangeNotifier {
       account = next;
       slips = loaded;
       phase = next.email == null ? AccountPhase.loggedOut : AccountPhase.loggedIn;
+      if (loggedIn) _sweepOriginals();
     } on ApiException catch (error) {
       if (version != _version) return;
       problem = error.message;
@@ -127,8 +130,15 @@ class AccountModel extends ChangeNotifier {
   }
 
   Future<void> deleteAccount() async {
-    await api.deleteAccount();
-    await drawings.clear();
+    final email = account?.email;
+    try {
+      await api.deleteAccount();
+    } on ApiException catch (error) {
+      // It may be deleted although the answer got lost.
+      if (error.status == 0 && email != null) await originals.clear(email);
+      rethrow;
+    }
+    await Future.wait([drawings.clear(), if (email != null) originals.clear(email)]);
     _reset(AccountPhase.loggedOut);
   }
 
@@ -170,9 +180,18 @@ class AccountModel extends ChangeNotifier {
     if (version != _version) return;
     if (!quiet) _tell(slips, next);
     slips = next;
+    _sweepOriginals();
     notifyListeners();
     unawaited(_askForTextImport());
   }
+
+  /// Delete the pictures of slips that are gone: deleted on another phone, or the answer to
+  /// deleting them here got lost.
+  void _sweepOriginals() =>
+      unawaited(originals.keepOnly(account!.email!, {for (final slip in slips) slip.id}));
+
+  /// The picture a slip was read from, null if there is none on this phone.
+  Future<Uint8List?> original(int id) => originals.read(account!.email!, id);
 
   /// What is left of the limits of the day.
   Future<void> refreshLimits() async {
@@ -184,7 +203,8 @@ class AccountModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Slip> add(DraftSlip draft) async {
+  /// Store a slip, and on this phone the picture it was read from.
+  Future<Slip> add(DraftSlip draft, {Uint8List? original}) async {
     final session = api.session;
     final Slip slip;
     try {
@@ -196,14 +216,29 @@ class AccountModel extends ChangeNotifier {
       }
       rethrow;
     }
-    if (session == api.session) _change([slip, ..._without(slip.id)]);
+    if (session != api.session) return slip;
+    _change([slip, ..._without(slip.id)]);
+    final email = account?.email;
+    if (original != null && email != null) {
+      await originals.save(email, slip.id, original);
+    }
     return slip;
   }
 
   Future<void> delete(int id) async {
     final session = api.session;
-    await request((api) => api.deleteSlip(id));
-    await drawings.remove(id);
+    final email = account?.email;
+    try {
+      await request((api) => api.deleteSlip(id));
+    } on ApiException catch (error) {
+      // It may be gone although the answer got lost (0), or was before (404): look again.
+      if (error.status == 0 || error.status == 404) refresh().ignore();
+      rethrow;
+    }
+    await Future.wait([
+      drawings.remove(id),
+      if (email != null) originals.remove(email, id),
+    ]);
     if (session == api.session) _change(_without(id));
   }
 

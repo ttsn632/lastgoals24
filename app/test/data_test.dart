@@ -8,6 +8,7 @@ import 'package:lastgoals24/data/account_model.dart';
 import 'package:lastgoals24/data/api.dart';
 import 'package:lastgoals24/data/drawings.dart';
 import 'package:lastgoals24/data/models.dart';
+import 'package:lastgoals24/data/originals.dart';
 import 'package:lastgoals24/widgets/pen.dart';
 
 import 'support.dart';
@@ -242,6 +243,7 @@ void main() {
           client: server.client,
         ),
         _NoDrawings(),
+        Originals(Directory('')),
       );
     });
 
@@ -490,6 +492,179 @@ void main() {
       await drawings.load();
       expect(drawings[1], isEmpty);
       expect(drawings[2], hasLength(1));
+    });
+  });
+
+  group('originals', () {
+    final image = Uint8List.fromList([1, 2, 3]);
+    late FakeServer server;
+    late Directory folder;
+    late AccountModel account;
+
+    setUp(() async {
+      server = FakeServer(slips: [slipJson(), slipJson(id: 2)]);
+      server.answers['DELETE /api/app/slips/1'] = (_) => http.Response('', 204);
+      folder = tempFolder();
+      account = accountFor(server, originals: folder);
+      await account.load();
+      await account.originals.save(server.email!, 1, image);
+      await account.originals.save(server.email!, 2, image);
+    });
+
+    List<String> files() => [
+      for (final file in folder.listSync(recursive: true).whereType<File>())
+        file.uri.pathSegments.last,
+    ]..sort();
+
+    void allowLogin() {
+      server.answers['POST /api/app/account/logout'] = (_) => http.Response('', 204);
+      server.answers['POST /api/app/account/login'] = (_) =>
+          FakeServer.json({...server.account, 'session': 'neu'});
+    }
+
+    test('are kept with the slip they were read from, and survive a restart', () async {
+      final slip = await account.add(DraftSlip(), original: Uint8List.fromList([7]));
+      expect(slip.id, 7);
+      expect(await Originals(folder).read(server.email!, 7), [7]);
+      expect(files(), ['1', '2', '7']);
+    });
+
+    test('never go to the server with the slip', () async {
+      await account.add(DraftSlip(), original: image);
+      final sent = server.body('POST /api/app/slips')! as Json;
+      expect(sent.keys, DraftSlip().toJson().keys);
+    });
+
+    test('are not stored without a picture or without a slip', () async {
+      await account.add(DraftSlip());
+      server.answers['POST /api/app/slips'] = (_) => http.Response('', 503);
+      await expectLater(
+        account.add(DraftSlip(), original: image),
+        throwsA(isA<ApiException>()),
+      );
+      expect(files(), ['1', '2']);
+      expect(await account.original(7), isNull);
+    });
+
+    test('are stored when saving works at the second try', () async {
+      final draft = DraftSlip();
+      server.answers['POST /api/app/slips'] = (_) =>
+          throw http.ClientException('Connection closed while receiving data');
+      await expectLater(
+        account.add(draft, original: image),
+        throwsA(isA<ApiException>()),
+      );
+      server.answers.remove('POST /api/app/slips');
+      await account.add(draft, original: image);
+      expect(await account.original(7), image);
+    });
+
+    test('go with their slip', () async {
+      await account.delete(1);
+      expect(files(), ['2']);
+    });
+
+    test('stay when the slip could not be deleted', () async {
+      server.answers['DELETE /api/app/slips/1'] = (_) => http.Response('', 503);
+      await expectLater(account.delete(1), throwsA(isA<ApiException>()));
+      await pumpEventQueue();
+      expect(files(), ['1', '2']);
+    });
+
+    test('go when the answer to deleting the slip got lost', () async {
+      server.answers['DELETE /api/app/slips/1'] = (_) {
+        server.slips = [slipJson(id: 2)];
+        throw http.ClientException('Connection closed while receiving data');
+      };
+      await expectLater(account.delete(1), throwsA(isA<ApiException>()));
+      await pumpEventQueue();
+      expect(account.slips.single.id, 2);
+      expect(await account.original(1), isNull);
+      expect(files(), ['2']);
+    });
+
+    test('stay after logging out and go with the account', () async {
+      allowLogin();
+      server.answers['DELETE /api/app/account'] = (_) => http.Response('', 204);
+      await account.logOut();
+      await account.logIn('token');
+      expect(await account.original(1), image);
+      expect(files(), ['1', '2']);
+      await account.deleteAccount();
+      expect(files(), isEmpty);
+    });
+
+    test('go when the slip was deleted elsewhere while the app was closed', () async {
+      server.slips = [slipJson(id: 2)];
+      final again = accountFor(server, originals: folder);
+      await again.load();
+      expect(await again.original(1), isNull);
+      expect(await again.original(2), image);
+      expect(files(), ['2']);
+    });
+
+    test('of a new slip survive a list that was on its way', () async {
+      final answer = Completer<http.Response>();
+      server.answers['GET /api/app/slips'] = (_) => answer.future;
+      final refresh = account.refresh();
+      await account.add(DraftSlip(), original: image);
+      answer.complete(FakeServer.json(<Json>[]));
+      await refresh;
+      expect(await account.original(7), image);
+      expect(files(), ['1', '2', '7']);
+    });
+
+    test('of two accounts on one phone are kept apart', () async {
+      allowLogin();
+      server.answers['DELETE /api/app/account'] = (_) => http.Response('', 204);
+      final mine = server.slips;
+      await account.logOut();
+      server
+        ..email = 'du@example.com'
+        ..slips = [];
+      await account.logIn('token');
+      expect(await account.original(1), isNull);
+      await account.add(DraftSlip(), original: image);
+      expect(files(), ['1', '2', '7']);
+      await account.deleteAccount();
+      expect(files(), ['1', '2']);
+
+      server
+        ..email = ' Ich@Example.com'
+        ..slips = mine;
+      await account.logIn('token');
+      expect(await account.original(1), image);
+    });
+
+    test('go when the answer to deleting the account got lost', () async {
+      server.answers['DELETE /api/app/account'] = (_) =>
+          throw http.ClientException('Connection closed while receiving data');
+      await expectLater(account.deleteAccount(), throwsA(isA<ApiException>()));
+      expect(files(), isEmpty);
+    });
+
+    test('stay when the account could not be deleted', () async {
+      server.answers['DELETE /api/app/account'] = (_) => http.Response('', 503);
+      await expectLater(account.deleteAccount(), throwsA(isA<ApiException>()));
+      expect(await account.original(1), image);
+      expect(files(), ['1', '2']);
+    });
+
+    test('stay when the session is lost', () async {
+      server.answers['GET /api/app/slips'] = (_) => http.Response('', 401);
+      await expectLater(account.refresh(), throwsA(isA<ApiException>()));
+      expect(account.phase, AccountPhase.loggedOut);
+      expect(await account.originals.read(server.email!, 1), image);
+      expect(files(), ['1', '2']);
+    });
+
+    test('that cannot be stored do not cost the slip', () async {
+      final file = File('${folder.path}/file')..writeAsStringSync('');
+      final broken = accountFor(server, originals: Directory('${file.path}/originals'));
+      await broken.load();
+      final slip = await broken.add(DraftSlip(), original: image);
+      expect(broken.slip(slip.id), isNotNull);
+      expect(await broken.original(slip.id), isNull);
     });
   });
 

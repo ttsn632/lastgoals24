@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../data/api.dart';
@@ -6,6 +8,7 @@ import '../logic/format.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/original_view.dart';
 import '../widgets/paper_slip.dart';
 import '../widgets/pen.dart';
 import 'fixture_picker.dart';
@@ -17,7 +20,17 @@ Route<void> slipRoute(int id, {bool imported = false}) => MaterialPageRoute<void
 Future<void> openSlip(BuildContext context, int id) =>
     Navigator.push(context, slipRoute(id));
 
-/// One slip, live: as a table or as paper.
+enum _View {
+  table('Tabelle'),
+  paper('Papier'),
+  original('Originalschein');
+
+  const _View(this.label);
+
+  final String label;
+}
+
+/// One slip, live: as a table, as paper, or the picture it was read from.
 class SlipDetail extends StatefulWidget {
   const SlipDetail({super.key, required this.id, this.imported = false});
 
@@ -31,9 +44,12 @@ class SlipDetail extends StatefulWidget {
 }
 
 class _SlipDetailState extends State<SlipDetail> {
-  bool _paper = false;
+  _View _view = _View.table;
   bool _deleting = false;
   PenController? _pen;
+  late final Future<Uint8List?> _original = AccountScope.read(
+    context,
+  ).original(widget.id);
 
   PenController _penFor(BuildContext context) {
     final drawings = AccountScope.read(context).drawings;
@@ -56,7 +72,8 @@ class _SlipDetailState extends State<SlipDetail> {
     final yes = await confirm(
       context,
       'Schein löschen?',
-      'Der Schein und deine Zeichnung darauf werden endgültig gelöscht.',
+      'Der Schein, deine Zeichnung darauf und das Originalbild werden endgültig '
+          'gelöscht.',
       'Löschen',
     );
     if (!yes || !mounted) return;
@@ -85,7 +102,7 @@ class _SlipDetailState extends State<SlipDetail> {
       );
     }
     return Scaffold(
-      backgroundColor: _paper ? const Color(0xFF2B2F36) : null,
+      backgroundColor: _view == _View.paper ? const Color(0xFF2B2F36) : null,
       appBar: AppBar(
         title: Text(slip.name),
         actions: [
@@ -115,7 +132,7 @@ class _SlipDetailState extends State<SlipDetail> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: SizedBox(
               width: double.infinity,
-              child: SegmentedButton<bool>(
+              child: SegmentedButton<_View>(
                 showSelectedIcon: false,
                 style: SegmentedButton.styleFrom(
                   backgroundColor: Palette.field,
@@ -123,21 +140,30 @@ class _SlipDetailState extends State<SlipDetail> {
                   foregroundColor: Palette.text,
                   selectedForegroundColor: Palette.ink,
                   side: const BorderSide(color: Palette.line),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Tabelle')),
-                  ButtonSegment(value: true, label: Text('Papier')),
+                segments: [
+                  for (final view in _View.values)
+                    ButtonSegment(
+                      value: view,
+                      // Smaller rather than cut off on narrow phones.
+                      label: FittedBox(fit: BoxFit.scaleDown, child: Text(view.label)),
+                    ),
                 ],
-                selected: {_paper},
-                onSelectionChanged: (value) => setState(() => _paper = value.single),
+                selected: {_view},
+                onSelectionChanged: (value) => setState(() => _view = value.single),
               ),
             ),
           ),
         ),
       ),
-      body: _paper ? _paperView(context, slip) : _table(context, slip),
-      bottomNavigationBar: _paper ? PenBar(_penFor(context)) : null,
+      body: switch (_view) {
+        _View.table => _table(context, slip),
+        _View.paper => _paperView(context, slip),
+        _View.original => OriginalView(_original),
+      },
+      bottomNavigationBar: _view == _View.paper ? PenBar(_penFor(context)) : null,
     );
   }
 

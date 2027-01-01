@@ -79,7 +79,8 @@ Future<void> showImportSheet(BuildContext context) => showModalBottomSheet<void>
               Text(
                 '${bookmaker ? 'Bild oder Text gehen' : 'Das Bild geht'} zum Auslesen an '
                 'den KI-Dienst Claude (Anthropic). '
-                'Lastgoals24 speichert davon nur den Schein, den du bestätigst. '
+                'Der Server speichert davon nur den Schein, den du bestätigst. Das Bild '
+                'bleibt als Originalschein auf deinem Handy. '
                 'Verdecke Namen und Kundennummern.',
                 style: const TextStyle(color: Palette.muted, fontSize: 11, height: 1.45),
               ),

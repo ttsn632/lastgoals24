@@ -11,6 +11,7 @@ import 'config.dart';
 import 'data/account_model.dart';
 import 'data/api.dart';
 import 'data/drawings.dart';
+import 'data/originals.dart';
 import 'data/push.dart';
 
 Future<void> main() async {
@@ -23,11 +24,13 @@ Future<void> main() async {
   }
   final prefs = await SharedPreferences.getInstance();
   final support = await getApplicationSupportDirectory();
+  final documents = await getApplicationDocumentsDirectory();
   runApp(
     Lastgoals24App(
       account: AccountModel(
         Api(baseUrl: Config.baseUrl, store: SecureSessionStore()),
         Drawings(Directory('${support.path}/drawings')),
+        Originals(Directory('${documents.path}/originals')),
       ),
       push: Push(prefs),
       prefs: prefs,

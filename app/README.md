@@ -3,7 +3,7 @@
 Flutter-App (`com.lastgoals24.app`) mit drei Tabs:
 
 - **Live:** die Livescore-Seite lastgoals24.com mit Tor-Sound und Hinweis ohne Netz.
-- **Meine Scheine:** eigene Wettscheine mit Anbieter, Herkunft, Filtern und Summen. Jeder Schein lässt sich als Tabelle oder als Papier-Bon ansehen. Auf dem Papier setzt die App die Haken selbst, mit dem Stift kann man dazu kritzeln.
+- **Meine Scheine:** eigene Wettscheine mit Anbieter, Herkunft, Filtern und Summen. Jeder Schein lässt sich als Tabelle, als Papier-Bon oder als Originalschein ansehen, also als das Bild, aus dem er gelesen wurde. Auf dem Papier setzt die App die Haken selbst, mit dem Stift kann man dazu kritzeln.
 - **Assistent:** Fragen zu den eigenen Scheinen. Er meldet sich von selbst, wenn auf einem Schein nur noch ein Spiel offen ist.
 
 Ein Schein kommt per Scan, als Bild oder PDF oder von Hand in die App. Den Import aus dem Wettkonto bietet sie nur an, wenn der Server ihn unterstützt (siehe „Server“). Jeden Schein prüft der Nutzer vor dem Speichern. Die App ist ein Tracker: Man kann darin nicht wetten, und sie enthält weder Wettangebote noch Werbung. Quoten zeigt sie nur von den eigenen Scheinen.
@@ -54,10 +54,10 @@ flutter test
 lib/
 ├── main.dart, app.dart   Start, 18+-Frage, Tabs, Deep Link
 ├── config.dart           Einstellungen aus --dart-define
-├── data/                 API, Konto und Scheine, Zeichnungen, Push, Bilder
+├── data/                 API, Konto und Scheine, Zeichnungen, Originalscheine, Push, Bilder
 ├── logic/                reine Funktionen: Formate, Anbieter, Text einer Anbieter-Seite, Anmelde-Link
 ├── screens/              Seiten
-└── widgets/              Karten, Papier-Bon, Stift
+└── widgets/              Karten, Papier-Bon, Stift, Originalschein
 assets/js/                Skripte für die eingebauten Webseiten
 store/                    Texte und Icon für App Store und Play Store
 ```
@@ -87,6 +87,7 @@ Scan, Foto, Datei und Eintragen von Hand hängen davon nicht ab.
 ### Was nur auf dem Handy liegt
 
 - **Zeichnungen** auf dem Papier-Bon, eine Datei je Schein. Der Server hat dafür keinen Endpunkt. Auf einem zweiten Handy fehlen sie deshalb, und beim Löschen der App gehen sie verloren.
+- **Originalscheine:** das Foto, der Screenshot oder die PDF-Seite, aus der ein Schein gelesen wurde, ein Ordner je Konto mit einer Datei je Schein (`lib/data/originals.dart`). Der Ordner heißt nach einem Hash der E-Mail-Adresse. Der Server bekommt das Bild nur zum Auslesen und speichert es nicht. Es wird mit dem Schein oder dem Konto gelöscht. Wurde der Schein auf einem anderen Handy gelöscht, verschwindet es hier beim nächsten Laden der Scheine. Nach dem Abmelden oder einer abgelaufenen Anmeldung bleibt es erhalten. Auf einem zweiten Handy, bei Scheinen ohne Bild (von Hand, aus dem Wettkonto) und bei Scheinen aus älteren App-Versionen steht dort „Kein Originalschein gespeichert“.
 - **Anmeldungen bei Wettanbietern** im eingebauten Browser. „Bei Wettanbietern abmelden“ in den Einstellungen löscht alle Webdaten der App: Cookies, localStorage und übrigen Speicher der Webseiten sowie den Cache. Die Live-Seite nutzt denselben Speicher. Ihre Einstellungen wie der Tor-Sound werden deshalb zurückgesetzt, und sie lädt danach neu.
 
 ## Import aus dem Wettkonto
