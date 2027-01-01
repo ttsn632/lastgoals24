@@ -56,9 +56,8 @@ LEAGUE_IDS: dict[str, tuple[int, ...]] = {
     "Scottish Premiership": (179,),
     "MLS": (253,),
     "Saudi Pro League": (307,),
-    # Nations League, World Cup and European Championship qualifiers in Europe:
-    # the same contracts cover all three.
-    "Nations League / WM-Qualifikation": (5, 32, 960),
+    # Nations League and World Cup qualifiers in Europe.
+    "Nations League / WM-Qualifikation": (5, 32),
 }
 """League name in the table -> league ids of API-Football."""
 
@@ -67,6 +66,8 @@ _FREE_TV_LABELS = {
     "some": "teils Free-TV",
     "final": "Finale im Free-TV",
 }
+_UNKNOWN_COUNTRIES = ("", "XX", "T1")
+"""`CF-IPCountry` without a country: header missing, location unknown, Tor."""
 _NOT_PLAYED = (MatchStatus.POSTPONED, MatchStatus.CANCELLED)
 
 
@@ -127,6 +128,7 @@ class TvGuide(BaseModel):
 class TvRights:
     """The table of a season, prepared per country."""
 
+    season: str
     valid_from: date
     valid_until: date
     guides: Mapping[str, TvGuide]
@@ -163,6 +165,7 @@ def prepare(table: TvTable) -> TvRights:
         for league_id in ids:
             leagues[entry.country][league_id] = TvLine(text=text, only_team=entry.only_team)
     return TvRights(
+        season=table.season,
         valid_from=table.valid_from,
         valid_until=table.valid_until,
         guides={
@@ -193,15 +196,17 @@ def _text(entry: TvEntry) -> str:
 def visitor_country(headers: Mapping[str, str]) -> str:
     """The country whose channels a visitor sees.
 
-    Cloudflare's `CF-IPCountry` decides; without one the table covers, the region of the
-    preferred browser language ("de-AT"), else Germany. Used for this request only.
+    Cloudflare's `CF-IPCountry` decides; a country outside the table gets the channels of
+    Germany. Only when the country is missing or unknown, the region of the preferred browser
+    language ("de-AT") counts, else Germany. Used for this request only.
     """
     country = headers.get("cf-ipcountry", "").strip().upper()
     if country in COUNTRIES:
         return country
-    for region in _language_regions(headers.get("accept-language", "")):
-        if region in COUNTRIES:
-            return region
+    if country in _UNKNOWN_COUNTRIES:
+        for region in _language_regions(headers.get("accept-language", "")):
+            if region in COUNTRIES:
+                return region
     return DEFAULT_COUNTRY
 
 

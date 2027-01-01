@@ -213,10 +213,11 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 
 - **Zuordnung:** `LEAGUE_IDS` verbindet die Liganamen der Datei mit den Liga-IDs von API-Football.
 - **Sicherheit:** Gezeigt werden nur Einträge mit `confidence` „hoch“ oder „mittel“. Bei „niedrig“ steht beim Spiel kein Sender.
-- **Free-TV:** Zeigt ein freier Sender nur einen Teil der Spiele, steht dort „teils Free-TV“ (`free_tv_scope`: `all`, `some` oder `final`). `only_team` beschränkt einen Eintrag auf Spiele einer Mannschaft (Nations League und Qualifikation: nur Deutschland).
-- **Land des Besuchers:** Header `CF-IPCountry` von Cloudflare, sonst die Region aus `Accept-Language` (z. B. `de-AT`), sonst Deutschland. Das Land wird nicht gespeichert. In Cloudflare muss dafür „IP Geolocation“ eingeschaltet sein.
-- **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen und die Saison im Hinweis „TV-Angaben ohne Gewähr“ (`frontend/index.html`, `backend/pages/templates/base.html`) anpassen.
+- **Free-TV:** Zeigt ein freier Sender nur einen Teil der Spiele, steht dort „teils Free-TV“ (`free_tv_scope`: `all`, `some` oder `final`). `only_team` beschränkt einen Eintrag auf Spiele einer Mannschaft (Nations League und WM-Qualifikation: nur Deutschland).
+- **Land des Besuchers:** Header `CF-IPCountry` von Cloudflare. Für ein Land außerhalb der Tabelle gelten die Sender für Deutschland. Nur wenn das Land fehlt oder unbekannt ist (`XX`, Tor: `T1`), zählt die Region aus `Accept-Language` (z. B. `de-AT`), sonst Deutschland. Das Land wird nicht gespeichert. In Cloudflare muss dafür „IP Geolocation“ eingeschaltet sein.
+- **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen und die Saison im Hinweis „TV-Angaben ohne Gewähr“ in `frontend/index.html` anpassen. Die Spielseiten nehmen die Saison aus der Datei.
 - **Kein Sender** steht bei verschobenen und abgesagten Spielen.
+- **Noch offen:** Die Qualifikation zur EM 2028 (Liga-ID 960) zeigt noch keine Sender. Sie müssen erst recherchiert und geprüft werden.
 
 ## Besucherzählung
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -24,8 +23,6 @@ from backend.tv_rights import (
 from tests.conftest import make_match
 
 DAY = date(2026, 12, 26)
-FRONTEND = Path(__file__).parent.parent / "frontend"
-PAGES = Path(__file__).parent.parent / "backend" / "pages"
 
 
 @pytest.fixture(scope="module")
@@ -124,12 +121,22 @@ def test_national_team_rights_only_count_for_that_team() -> None:
     assert "RTL" in current.line("DE", DAY, 5, make_match(home=italy, away=germany))
 
 
+def test_european_championship_qualifiers_name_no_channels() -> None:
+    match = make_match(home=Team(name="Germany"), away=Team(name="Malta"))
+    assert "RTL" in current_tv_rights().line("DE", DAY, 32, match)
+    assert current_tv_rights().line("DE", DAY, 960, match) == ""
+
+
 @pytest.mark.parametrize(
     ("cloudflare", "language", "country"),
     [
         ("AT", "de-DE,de;q=0.9", "AT"),  # where the visitor is counts more than the language
         ("gb", "", "GB"),
-        ("FR", "de-CH,de;q=0.9", "CH"),
+        ("FR", "de-CH,de;q=0.9", "DE"),  # a known country outside the table
+        ("XX", "de-CH,de;q=0.9", "CH"),
+        ("T1", "de-CH,de;q=0.9", "CH"),
+        ("", "de-CH,de;q=0.9", "CH"),
+        (None, "de-CH,de;q=0.9", "CH"),
         ("XX", "tr-TR,tr;q=0.9", "TR"),
         ("T1", "", "DE"),
         ("FR", "fr-FR,fr;q=0.9", "DE"),
@@ -144,12 +151,6 @@ def test_national_team_rights_only_count_for_that_team() -> None:
 def test_visitor_country(cloudflare: str | None, language: str | None, country: str) -> None:
     headers = {"cf-ipcountry": cloudflare, "accept-language": language}
     assert visitor_country({k: v for k, v in headers.items() if v is not None}) == country
-
-
-def test_notices_name_the_season_of_the_table(table: TvTable) -> None:
-    notice = f"TV-Angaben ohne Gewähr, Stand Saison {table.season}"
-    for path in (FRONTEND / "index.html", PAGES / "templates" / "base.html"):
-        assert notice in path.read_text(encoding="utf-8"), path
 
 
 def test_sources_are_kept_for_every_shown_entry() -> None:

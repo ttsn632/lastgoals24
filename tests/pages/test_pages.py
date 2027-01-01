@@ -13,6 +13,7 @@ from backend.config import Settings
 from backend.main import create_app
 from backend.models import Match, MatchStatus, Score, Side, Team, TimelineEvent, TimelineKind, Venue
 from backend.providers import MockProvider
+from backend.tv_rights import current_tv_rights
 from tests.pages.conftest import LOWER, PATH, START, FakeProvider, Site, finished, fixture, goal
 
 
@@ -674,3 +675,13 @@ async def test_page_outside_of_the_season_names_no_channels(site: Site) -> None:
     site.clock.now = later
     await site.show(fixture(kickoff=later))
     assert "📺" not in await site.html("/spiel/dortmund-leipzig-2027-12-26")
+
+
+async def test_footer_names_the_season_of_the_channels(site: Site) -> None:
+    await site.show(fixture())
+    for path in ("/", PATH):
+        html = re.sub(r"<!--.*?-->", "", await site.html(path), flags=re.S)
+        footer = re.search(r"<footer.*?</footer>", html, re.S)
+        assert footer, path
+        notice = f"TV-Angaben ohne Gewähr, Stand Saison {current_tv_rights().season}<"
+        assert notice in footer[0], path

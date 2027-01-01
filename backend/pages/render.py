@@ -175,7 +175,10 @@ class Renderer:
 
     def _page(self, template: str, style: str, **values: Any) -> Page:
         html = self._templates.get_template(template).render(
-            style=Markup(style), year=datetime.now(self._zone).year, **values
+            style=Markup(style),
+            year=datetime.now(self._zone).year,
+            tv_season=self._tv.season,
+            **values,
         )
         return Page(
             html=add_version(html, ".html", asset_version(self._frontend_dir)),
