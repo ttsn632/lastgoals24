@@ -33,9 +33,12 @@
     <div class="wrap footer-inner">
       <span>© {{ year }} lastgoals24</span>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="{{ language.home }}#impressum">{{ t("index.imprint") }}</a>
+      <a href="/#impressum" hreflang="de">{{ t("index.imprint") }}</a>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="{{ language.home }}#datenschutz">{{ t("index.privacy") }}</a>
+      <a href="/#datenschutz" hreflang="de">{{ t("index.privacy") }}</a>
+      {%- if language.code != "de" %}
+      <span>{{ t("legal.german_only") }}</span>
+      {%- endif %}
       <span class="footer-note">{{ t("index.tv_notice", season=tv_season) }}</span>
     </div>
   </footer>

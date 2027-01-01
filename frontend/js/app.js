@@ -849,13 +849,14 @@ const MODALS = ["impressum", "datenschutz"];
 
 /** Impressum and Datenschutz: footer links and direct links (#impressum, #datenschutz) open the modal. */
 function initModals() {
+  const modals = MODALS.filter($); // only the German page has them, the others link to it
   const openFromHash = () => {
     const id = location.hash.slice(1);
-    if (!MODALS.includes(id)) return;
-    for (const other of MODALS) if (other !== id && $(other).open) $(other).close();
+    if (!modals.includes(id)) return;
+    for (const other of modals) if (other !== id && $(other).open) $(other).close();
     if (!$(id).open) $(id).showModal();
   };
-  for (const id of MODALS) {
+  for (const id of modals) {
     const dialog = $(id);
     dialog.addEventListener("click", (e) => {
       if (e.target === dialog) dialog.close(); // click on the backdrop

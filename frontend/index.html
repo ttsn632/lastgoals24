@@ -94,9 +94,17 @@
     <div class="wrap footer-inner">
       <span>© <span id="footer-year">2026</span> lastgoals24</span>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="#impressum" data-i18n="index.imprint">Impressum</a>
+      <!-- lg24:german -->
+      <a href="#impressum">Impressum</a>
       <span class="footer-sep" aria-hidden="true">·</span>
-      <a href="#datenschutz" data-i18n="index.privacy">Datenschutz</a>
+      <a href="#datenschutz">Datenschutz</a>
+      <!-- /lg24:german -->
+      <!-- lg24:translated
+      <a href="/#impressum" hreflang="de" data-i18n="index.imprint"></a>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="/#datenschutz" hreflang="de" data-i18n="index.privacy"></a>
+      <span data-i18n="legal.german_only"></span>
+      -->
       <span class="footer-note" data-i18n="index.tv_notice">TV-Angaben ohne Gewähr, Stand Saison 2026/27</span>
     </div>
   </footer>
@@ -110,26 +118,19 @@
     <div class="md-body" id="md-body"></div>
   </dialog>
 
+  <!-- lg24:german -->
   <dialog class="modal" id="impressum" aria-labelledby="impressum-title">
-    <h2 id="impressum-title" data-i18n="index.imprint">Impressum</h2>
-    <!-- lg24:german --><p>Angaben gemäß § 5 DDG</p><!-- /lg24:german -->
+    <h2 id="impressum-title">Impressum</h2>
+    <p>Angaben gemäß § 5 DDG</p>
     <p>Tarik Tosunoglu<br>Mittelstraße 7c<br>61231 Bad Nauheim<br>Deutschland</p>
     <p>E-Mail: <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
-    <!-- lg24:german --><p>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV: Tarik Tosunoglu, Anschrift wie oben.</p><!-- /lg24:german -->
-    <p data-i18n="legal.imprint">Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.</p>
-    <!-- lg24:translated
-    <p><a href="/#impressum" hreflang="de" data-i18n="legal.imprint_link"></a></p>
-    -->
-    <form method="dialog"><button class="modal-close" data-i18n="index.close">Schließen</button></form>
+    <p>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV: Tarik Tosunoglu, Anschrift wie oben.</p>
+    <p>Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.</p>
+    <form method="dialog"><button class="modal-close">Schließen</button></form>
   </dialog>
 
   <dialog class="modal" id="datenschutz" aria-labelledby="datenschutz-title">
-    <h2 id="datenschutz-title" data-i18n="index.privacy">Datenschutz</h2>
-    <!-- lg24:translated
-    <p data-i18n="legal.privacy"></p>
-    <p><a href="/#datenschutz" hreflang="de" data-i18n="legal.privacy_link"></a></p>
-    -->
-    <!-- lg24:german -->
+    <h2 id="datenschutz-title">Datenschutz</h2>
     <p><strong>Verantwortlicher:</strong> Tarik Tosunoglu, Mittelstraße 7c, 61231 Bad Nauheim, <a href="mailto:info@koefteman.de">info@koefteman.de</a></p>
     <p><strong>Webseite: keine Konten, keine Cookies, kein Tracking.</strong> Die Webseite von Lastgoals24 setzt bei Besuchern keine Cookies und nutzt keine Analyse- oder Werbedienste. Deine Einstellungen (Ton an/aus, Filter, Hell/Dunkel, Sprache) werden nur lokal in deinem Browser gespeichert (localStorage) und nicht an uns übertragen.</p>
     <p><strong>Reichweitenmessung ohne Cookies:</strong> Wir zählen, wie viele Besucher neu sind und wie viele innerhalb von 7 Tagen wiederkommen. Dafür bilden wir aus IP-Adresse und Browserkennung mit einem geheimen Schlüssel einen Prüfwert (Hash). IP-Adresse und Browserkennung speichern wir dafür nicht. Den Hash löschen wir nach 7 Tagen automatisch. Dauerhaft bleiben nur Tageszahlen: neue und wiederkehrende Besucher, Seitenaufrufe, Herkunfts-Domain verlinkender Seiten und die Höchstzahl gleichzeitiger Zuschauer. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer einfachen Besucherstatistik).</p>
@@ -147,9 +148,9 @@
     <p><strong>Import aus dem Wettkonto:</strong> Importierst du einen Schein aus deinem Wettkonto, überträgt die App den sichtbaren Text der Schein-Seite an uns, und wir geben ihn zum Auslesen an Anthropic weiter (siehe oben). Das passiert erst, wenn du auf „Diesen Schein importieren“ tippst. Kundendaten wie Name, Adresse, Kundennummer, Kontostand und IBAN filtern die App und unser Server vorher automatisch heraus, soweit sie als solche erkennbar sind. Wir speichern den Text nicht: Er liegt auf unserem Server nur während des Auslesens im Arbeitsspeicher. Deine Zugangsdaten beim Wettanbieter überträgt die App nicht an uns. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.</p>
     <p><strong>Löschen:</strong> Einzelne Scheine und den Chatverlauf kannst du in der App jederzeit löschen. Mit „Konto löschen“ entfernst du sofort und endgültig das Konto mit allen Scheinen, Nachrichten und Anmeldungen.</p>
     <p class="legal-date">Stand: Januar 2027</p>
-    <!-- /lg24:german -->
-    <form method="dialog"><button class="modal-close" data-i18n="index.close">Schließen</button></form>
+    <form method="dialog"><button class="modal-close">Schließen</button></form>
   </dialog>
+  <!-- /lg24:german -->
 
   <noscript><p class="wrap" data-i18n="index.noscript">Lastgoals24 braucht JavaScript für die Live-Ergebnisse.</p></noscript>
 </body>

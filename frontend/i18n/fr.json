@@ -463,10 +463,7 @@
     "dismiss": "Non merci"
   },
   "legal": {
-    "imprint": "Lastgoals24 est un projet privé et non commercial. Toutes les données des matchs proviennent d'API-Football (api-sports.io) et sont affichées sans garantie. Les logos des clubs et des championnats sont des marques de leurs propriétaires et ne servent qu'à l'identification.",
-    "imprint_link": "Mentions légales complètes (en allemand)",
-    "privacy": "En bref : pas de compte, pas de publicité, pas de service d'analyse et pas de cookie pour les visiteurs. Tes réglages restent dans ton navigateur. Pour compter les visiteurs, nous conservons pendant 7 jours un hash calculé à partir de l'adresse IP et du type de navigateur, jamais l'adresse elle-même. Le site est hébergé en Allemagne et diffusé via Cloudflare, qui traite ton adresse IP. Les écussons et logos sont chargés directement depuis API-Sports, qui reçoit aussi ton adresse IP. Questions ou demandes sur tes données : info@koefteman.de. Ceci n'est qu'un résumé, seul le texte complet en allemand fait foi.",
-    "privacy_link": "Politique de confidentialité complète (en allemand)"
+    "german_only": "disponible uniquement en allemand"
   },
   "tv": {
     "box_title": "Sur quelle chaîne voir le match ?",

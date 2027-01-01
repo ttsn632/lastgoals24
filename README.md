@@ -234,7 +234,7 @@ Alle Texte stehen in `frontend/i18n/<code>.json`, eine Datei je Sprache, gemeins
 - **Suchmaschinen:** Jede Seite hat einen Canonical-Link auf sich selbst und hreflang-Links auf alle Sprachen, `x-default` ist Deutsch.
 - **Sprachauswahl:** oben rechts. Passt die Seite nicht zur gewählten oder zur Browsersprache, erscheint ein kleiner Hinweis mit Link. Weitergeleitet wird nie. Die Wahl bleibt als `lg24.lang` im `localStorage`.
 - **Ligen und Länder:** Liganamen kommen von API-Football, bekannte Wettbewerbe haben unter `leagues` einen eigenen Namen (Schlüssel: Liga-ID). Die JSON-Antworten der API bleiben für die App unverändert.
-- **Impressum und Datenschutz:** vollständig nur auf Deutsch. Die anderen Sprachen zeigen die Anschrift, eine kurze Zusammenfassung und einen Link auf den deutschen Text. Ändert sich die Datenschutzerklärung, auch `legal.privacy` in den Sprachdateien prüfen.
+- **Impressum und Datenschutz** gibt es nur auf Deutsch. Die Seiten der anderen Sprachen verlinken in der Fußzeile darauf, mit dem Hinweis „nur auf Deutsch verfügbar“ in ihrer Sprache.
 
 ## TV-Sender
 

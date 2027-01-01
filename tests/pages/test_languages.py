@@ -156,14 +156,18 @@ async def test_german_start_page_says_the_same_as_the_file(site: Site) -> None:
 
 
 @pytest.mark.parametrize("code", OTHERS)
-async def test_legal_notice_keeps_the_address_and_leads_to_the_full_text(
-    site: Site, code: str
-) -> None:
-    html = await site.html(LANGUAGES[code].home)
-    assert "61231 Bad Nauheim" in html
-    assert '<a href="/#impressum" hreflang="de">' in html
-    assert '<a href="/#datenschutz" hreflang="de">' in html
-    assert "DSGVO" not in html
+async def test_legal_texts_are_only_linked_from_other_languages(site: Site, code: str) -> None:
+    await site.show(played())
+    for path in (LANGUAGES[code].home, address(code)):
+        html = await site.html(path)
+        for anchor in ("impressum", "datenschutz"):
+            assert f'<a href="/#{anchor}" hreflang="de">' in html
+            assert f'id="{anchor}"' not in html
+        assert LANGUAGES[code].text("legal.german_only") in text(html)
+    german = await site.html("/")
+    assert 'id="impressum"' in german
+    assert 'id="datenschutz"' in german
+    assert LANGUAGES["de"].text("legal.german_only") not in text(german)
 
 
 async def test_addresses_of_every_language(site: Site) -> None:

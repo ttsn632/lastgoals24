@@ -451,10 +451,7 @@
     "dismiss": "Nein danke"
   },
   "legal": {
-    "imprint": "Lastgoals24 ist ein privates, nicht kommerzielles Projekt. Alle Spieldaten stammen von API-Football (api-sports.io) und werden ohne Gewähr angezeigt. Vereins- und Ligalogos sind Marken der jeweiligen Rechteinhaber und werden nur zur Kennzeichnung angezeigt.",
-    "imprint_link": "Vollständiges Impressum",
-    "privacy": "Kurz gesagt: keine Konten, keine Werbung, keine Analysedienste und keine Cookies für Besucher. Deine Einstellungen bleiben in deinem Browser. Um Besucher zu zählen, speichern wir 7 Tage lang einen Prüfwert (Hash) aus IP-Adresse und Browserkennung, nie die Adresse selbst. Die Seite liegt auf einem Server in Deutschland und wird über Cloudflare ausgeliefert, das deine IP-Adresse verarbeitet. Wappen und Logos kommen direkt von API-Sports, das dabei ebenfalls deine IP-Adresse erhält. Fragen zu deinen Daten: info@koefteman.de. Das ist nur eine Zusammenfassung, es gilt der vollständige Text.",
-    "privacy_link": "Vollständige Datenschutzerklärung"
+    "german_only": "nur auf Deutsch verfügbar"
   },
   "tv": {
     "box_title": "Wo läuft das Spiel?",

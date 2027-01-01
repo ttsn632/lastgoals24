@@ -451,10 +451,7 @@
     "dismiss": "No thanks"
   },
   "legal": {
-    "imprint": "Lastgoals24 is a private, non-commercial project. All match data come from API-Football (api-sports.io) and are shown without guarantee. Club and league logos are trademarks of their owners and are shown for identification only.",
-    "imprint_link": "Full legal notice (in German)",
-    "privacy": "In short: no accounts, no advertising, no analytics services and no cookies for visitors. Your settings stay in your browser. To count visitors we store a hash made from IP address and browser type for 7 days, never the address itself. The site is hosted in Germany and delivered through Cloudflare, which processes your IP address. Crests and league logos load directly from API-Sports, which also receives your IP address. Questions or requests about your data: info@koefteman.de. This is only a summary, the full German text applies.",
-    "privacy_link": "Full privacy policy (in German)"
+    "german_only": "available in German only"
   },
   "tv": {
     "box_title": "Where can I watch the match?",

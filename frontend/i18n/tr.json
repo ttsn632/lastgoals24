@@ -464,10 +464,7 @@
     "dismiss": "Hayır, teşekkürler"
   },
   "legal": {
-    "imprint": "Lastgoals24 özel ve ticari olmayan bir projedir. Tüm maç verileri API-Football'dan (api-sports.io) gelir ve garanti verilmeden gösterilir. Kulüp ve lig logoları hak sahiplerinin markalarıdır ve yalnızca tanıtım amacıyla gösterilir.",
-    "imprint_link": "Künyenin tamamı (Almanca)",
-    "privacy": "Kısaca: hesap yok, reklam yok, analiz hizmeti yok ve ziyaretçiler için çerez yok. Ayarların tarayıcında kalır. Ziyaretçileri saymak için IP adresi ve tarayıcı türünden oluşturulan bir özet değeri (hash) 7 gün saklarız, adresin kendisini asla saklamayız. Site Almanya'da barındırılır ve IP adresini işleyen Cloudflare üzerinden sunulur. Kulüp armaları ve lig logoları doğrudan API-Sports'tan yüklenir; bu sırada IP adresin oraya da iletilir. Verilerinle ilgili soru ve talepler: info@koefteman.de. Bu yalnızca bir özettir, geçerli olan Almanca metnin tamamıdır.",
-    "privacy_link": "Gizlilik politikasının tamamı (Almanca)"
+    "german_only": "yalnızca Almanca"
   },
   "tv": {
     "box_title": "Maç hangi kanalda?",
