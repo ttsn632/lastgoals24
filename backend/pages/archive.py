@@ -1,7 +1,8 @@
 """SQLite storage of the match pages. The only module of this package with SQL.
 
-Every match the site ever showed stays here, with its events and all addresses its page
-ever had. One connection, used from the event loop only, opened on first use.
+Every match the site ever showed stays here, with its events, all addresses its page ever
+had and its reports, one per language. One connection, used from the event loop only, opened
+on first use.
 
 A match without events or score is missing data (the daily list never carries events), so it does
 not replace what is already known (see `lifecycle.with_last_known`).
@@ -14,12 +15,13 @@ import sqlite3
 import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import count
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from backend.languages import DEFAULT_CODE
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase
 from backend.pages.lifecycle import (
@@ -36,8 +38,30 @@ from backend.pages.report_facts import facts_key
 from backend.pages.slugs import match_slug
 from backend.tv_rights import TvRights
 
-SCHEMA_VERSION = 1
-SCHEMA = """
+MAX_REPORT_ATTEMPTS = 3
+"""Per match and language."""
+
+SCHEMA_VERSION = 2
+REPORT_TABLES = """
+CREATE TABLE reports (
+    match_id TEXT NOT NULL REFERENCES matches,
+    language TEXT NOT NULL,
+    top INTEGER NOT NULL,
+    kickoff TEXT NOT NULL,
+    due INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    text TEXT,
+    PRIMARY KEY (match_id, language)
+) WITHOUT ROWID;
+CREATE INDEX reports_due ON reports (language, top, kickoff) WHERE due = 1;
+CREATE TABLE report_days (
+    day TEXT NOT NULL,
+    language TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, language)
+) WITHOUT ROWID;
+"""
+SCHEMA = f"""
 CREATE TABLE matches (
     id TEXT PRIMARY KEY,
     slug TEXT NOT NULL,
@@ -52,18 +76,16 @@ CREATE TABLE matches (
     score TEXT NOT NULL,
     visible INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
+    changed_at TEXT NOT NULL,
     next_check TEXT,
     moved_from TEXT,
-    report TEXT,
     report_key TEXT NOT NULL,
-    report_due INTEGER NOT NULL,
-    report_attempts INTEGER NOT NULL DEFAULT 0,
+    report_wanted INTEGER NOT NULL,
     state BLOB NOT NULL
 );
 CREATE INDEX matches_day ON matches (day, league);
 CREATE INDEX matches_visible ON matches (day, updated_at) WHERE visible = 1;
 CREATE INDEX matches_check ON matches (next_check) WHERE next_check IS NOT NULL;
-CREATE INDEX matches_report ON matches (top, kickoff) WHERE report_due = 1;
 CREATE TABLE urls (
     slug TEXT PRIMARY KEY,
     match_id TEXT NOT NULL REFERENCES matches
@@ -72,13 +94,30 @@ CREATE TABLE leagues (
     key TEXT PRIMARY KEY,
     data TEXT NOT NULL
 );
-CREATE TABLE report_days (
-    day TEXT PRIMARY KEY,
-    count INTEGER NOT NULL
-);
-"""
+{REPORT_TABLES}"""
+"""`updated_at` is the last change of a page, `changed_at` the last change of the match itself,
+which a new report does not touch."""
 
-MAX_REPORT_ATTEMPTS = 3
+FROM_VERSION_1 = f"""
+DROP INDEX matches_report;
+ALTER TABLE report_days RENAME TO german_report_days;
+{REPORT_TABLES}
+INSERT INTO report_days SELECT day, '{DEFAULT_CODE}', count FROM german_report_days;
+DROP TABLE german_report_days;
+INSERT INTO reports (match_id, language, top, kickoff, due, attempts, text)
+    SELECT id, '{DEFAULT_CODE}', top, kickoff, report_due, report_attempts, report FROM matches
+    WHERE report_due = 1 OR report_attempts > 0 OR report IS NOT NULL;
+ALTER TABLE matches ADD COLUMN changed_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE matches RENAME COLUMN report_due TO report_wanted;
+UPDATE matches SET changed_at = updated_at, report_wanted = report_wanted OR (
+    status = '{MatchStatus.FINISHED.value}'
+    AND (report IS NOT NULL OR report_attempts >= {MAX_REPORT_ATTEMPTS})
+);
+ALTER TABLE matches DROP COLUMN report;
+ALTER TABLE matches DROP COLUMN report_attempts;
+"""
+"""Version 1 had German reports only, in the table `matches`."""
+
 MOVED_AT_LEAST = timedelta(hours=12)
 """A smaller change of the kickoff time is no new date, even across midnight."""
 
@@ -100,8 +139,7 @@ class ArchivedMatch:
     slug: str
     indexable: bool
     moved_from: datetime | None
-    """The date it was first planned for, if it got a new one or lost it."""
-    report: str | None
+    """When it was first planned for, if it got a new date or lost it."""
 
 
 @dataclass(frozen=True)
@@ -121,15 +159,23 @@ class Archive:
     Args:
         path: The database file, or ":memory:".
         tv: Decides with the league which matches are listed before kickoff.
+        languages: Codes of the languages to have reports in.
         simulated: The matches are invented (mock mode), so no page may be listed.
     """
 
     def __init__(
-        self, path: Path | str, timezone: str, tv: TvRights, *, simulated: bool = False
+        self,
+        path: Path | str,
+        timezone: str,
+        tv: TvRights,
+        languages: Iterable[str],
+        *,
+        simulated: bool = False,
     ) -> None:
         self._path = path
         self._tv = tv
         self._zone = ZoneInfo(timezone)
+        self._languages = tuple(languages)
         self._simulated = simulated
         self._connection: sqlite3.Connection | None = None
 
@@ -195,8 +241,7 @@ class Archive:
         slug = row["slug"] if row and row["slug_base"] == base else self._claim(db, base, match.id)
         key = facts_key(match)
         same_facts = row is not None and row["report_key"] == key
-        report = row["report"] if row and same_facts else None
-        attempts = row["report_attempts"] if row and same_facts else 0
+        report_wanted = wants_report(match)
         moved_from = self._moved_from(row, known, match)
         values: Row = {
             "id": match.id,
@@ -215,17 +260,29 @@ class Archive:
                 match, league, now, day=day, tv=self._tv, moved=moved_from is not None
             ),
             "updated_at": _iso(now),
+            "changed_at": _iso(now),
             "next_check": check,
             "moved_from": moved_from,
-            "report": report,
             "report_key": key,
-            "report_due": wants_report(match) and report is None and attempts < MAX_REPORT_ATTEMPTS,
-            "report_attempts": attempts,
+            "report_wanted": report_wanted,
             "state": _encode(match),
         }
         columns = ", ".join(values)
         places = ", ".join(f":{name}" for name in values)
         db.execute(f"INSERT OR REPLACE INTO matches ({columns}) VALUES ({places})", values)
+        if not same_facts:
+            db.execute("DELETE FROM reports WHERE match_id = ?", (match.id,))
+        if report_wanted:
+            db.executemany(
+                "INSERT OR IGNORE INTO reports (match_id, language, top, kickoff)"
+                " VALUES (?, ?, ?, ?)",
+                [(match.id, code, league.top, values["kickoff"]) for code in self._languages],
+            )
+        db.execute(
+            "UPDATE reports SET top = ?, kickoff = ?, due = ? AND text IS NULL AND attempts < ?"
+            " WHERE match_id = ?",
+            (league.top, values["kickoff"], report_wanted, MAX_REPORT_ATTEMPTS, match.id),
+        )
 
     def _claim(self, db: sqlite3.Connection, base: str, match_id: str) -> str:
         """The first free address for a match: `base`, `base-2`, ..."""
@@ -251,10 +308,7 @@ class Archive:
             and (not match.kickoff_known or abs(match.kickoff - known.kickoff) >= MOVED_AT_LEAST)
         ):
             first = _iso(known.kickoff)
-        if first is None or not match.kickoff_known:
-            return first
-        old_day = datetime.fromisoformat(first).astimezone(self._zone).date()
-        return first if old_day != match.kickoff.astimezone(self._zone).date() else None
+        return first
 
     def find(self, address: str) -> ArchivedMatch | None:
         """The match for a current or former address, or for a match id."""
@@ -279,20 +333,28 @@ class Archive:
             slug=row["slug"],
             indexable=bool(row["visible"]),
             moved_from=datetime.fromisoformat(row["moved_from"]) if row["moved_from"] else None,
-            report=row["report"],
         )
 
-    def same_day(self, entry: ArchivedMatch, limit: int = 12) -> list[PageLink]:
-        """Other listed matches of the same league and day, none while the date is open."""
+    def same_day(self, entry: ArchivedMatch, zone: ZoneInfo, limit: int = 12) -> list[PageLink]:
+        """Other listed matches of the same league and day, none while the date is open.
+
+        Args:
+            zone: Where the day begins and ends.
+        """
         if not entry.match.kickoff_known:
             return []
-        day = entry.match.kickoff.astimezone(self._zone).date()
+        day = entry.match.kickoff.astimezone(zone).date()
+        start = datetime.combine(day, time(), zone)
+        end = datetime.combine(day + timedelta(days=1), time(), zone)
         rows = self._all(
             "SELECT slug, home, away, score FROM matches"
-            " WHERE day = ? AND league = ? AND visible = 1 AND id <> ?"
-            " AND status <> ?"
+            " WHERE day BETWEEN ? AND ? AND kickoff >= ? AND kickoff < ?"
+            " AND league = ? AND visible = 1 AND id <> ? AND status <> ?"
             " ORDER BY kickoff, id LIMIT ?",
-            day.isoformat(),
+            start.astimezone(self._zone).date().isoformat(),
+            end.astimezone(self._zone).date().isoformat(),
+            _iso(start),
+            _iso(end),
             entry.league.key,
             entry.match.id,
             DATE_OPEN,
@@ -370,50 +432,77 @@ class Archive:
 
     # --- Reports ------------------------------------------------------------------
 
-    def next_report(self, settled_since: datetime) -> ArchivedMatch | None:
-        """The next match to write about: top leagues first, then the latest.
+    def report(self, match_id: str, language: str) -> str | None:
+        """The report about a match in a language, None without one."""
+        row = self._one(
+            "SELECT text FROM reports WHERE match_id = ? AND language = ?", match_id, language
+        )
+        return row["text"] if row else None
+
+    def next_report(self, language: str, settled_since: datetime) -> ArchivedMatch | None:
+        """The next match to write about in a language: top leagues first, then the latest.
 
         Args:
             settled_since: Only matches that have not changed after this time.
         """
         row = self._one(
-            "SELECT * FROM matches WHERE report_due = 1 AND updated_at <= ?"
-            " ORDER BY top DESC, kickoff DESC LIMIT 1",
+            # CROSS JOIN: go through the index of due reports, whatever the planner thinks.
+            "SELECT matches.* FROM reports CROSS JOIN matches ON matches.id = reports.match_id"
+            " WHERE reports.language = ? AND reports.due = 1 AND matches.changed_at <= ?"
+            " ORDER BY reports.top DESC, reports.kickoff DESC LIMIT 1",
+            language,
             _iso(settled_since),
         )
         return self._archived(row) if row else None
 
-    def save_report(self, match: Match, text: str, now: datetime) -> None:
+    def save_report(self, match: Match, language: str, text: str, now: datetime) -> None:
         """Keep a report, unless the match has changed since it was written."""
+        key = facts_key(match)
         with self._open() as db:
             db.execute(
-                "UPDATE matches SET report = ?, report_due = 0, updated_at = ?"
-                " WHERE id = ? AND report_key = ?",
-                (text, _iso(now), match.id, facts_key(match)),
+                "UPDATE reports SET text = ?, due = 0 WHERE match_id = ? AND language = ?"
+                " AND EXISTS (SELECT 1 FROM matches WHERE id = match_id AND report_key = ?)",
+                (text, match.id, language, key),
+            )
+            db.execute(
+                "UPDATE matches SET updated_at = ? WHERE id = ? AND report_key = ?",
+                (_iso(now), match.id, key),
             )
 
-    def report_failed(self, match: Match) -> None:
-        """Count an unusable report; after a few the match goes without."""
+    def report_failed(self, match: Match, language: str) -> None:
+        """Count an unusable report; after a few the match goes without in this language."""
         with self._open() as db:
             db.execute(
-                "UPDATE matches SET report_attempts = report_attempts + 1,"
-                " report_due = report_due AND report_attempts + 1 < ?"
-                " WHERE id = ? AND report_key = ?",
-                (MAX_REPORT_ATTEMPTS, match.id, facts_key(match)),
+                "UPDATE reports SET attempts = attempts + 1, due = due AND attempts + 1 < ?"
+                " WHERE match_id = ? AND language = ?"
+                " AND EXISTS (SELECT 1 FROM matches WHERE id = match_id AND report_key = ?)",
+                (MAX_REPORT_ATTEMPTS, match.id, language, facts_key(match)),
             )
 
-    def reports_on(self, day: date) -> int:
-        """Reports requested on a day, usable or not."""
-        row = self._one("SELECT count FROM report_days WHERE day = ?", day.isoformat())
+    def reports_on(self, day: date, language: str) -> int:
+        """Reports requested on a day in a language, usable or not."""
+        row = self._one(
+            "SELECT count FROM report_days WHERE day = ? AND language = ?",
+            day.isoformat(),
+            language,
+        )
         return int(row["count"]) if row else 0
 
-    def count_report(self, day: date) -> None:
+    def count_report(self, day: date, language: str) -> None:
         with self._open() as db:
             db.execute(
-                "INSERT INTO report_days VALUES (?, 1)"
-                " ON CONFLICT (day) DO UPDATE SET count = count + 1",
-                (day.isoformat(),),
+                "INSERT INTO report_days VALUES (?, ?, 1)"
+                " ON CONFLICT (day, language) DO UPDATE SET count = count + 1",
+                (day.isoformat(), language),
             )
+
+    def _plan_missing_reports(self, db: sqlite3.Connection) -> None:
+        """Reports in a language that is new since the matches were stored."""
+        db.executemany(
+            "INSERT OR IGNORE INTO reports (match_id, language, top, kickoff, due)"
+            " SELECT id, ?, top, kickoff, 1 FROM matches WHERE report_wanted = 1",
+            [(code,) for code in self._languages],
+        )
 
     # --- Access -------------------------------------------------------------------
 
@@ -441,10 +530,16 @@ class Archive:
                     connection.executescript(
                         f"BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
                     )
+                elif version == 1:
+                    connection.executescript(
+                        f"BEGIN; {FROM_VERSION_1} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+                    )
                 elif version != SCHEMA_VERSION:
                     raise sqlite3.DatabaseError(
                         f"{self._path} has schema version {version}, expected {SCHEMA_VERSION}"
                     )
+                with connection:
+                    self._plan_missing_reports(connection)
             except sqlite3.Error:
                 connection.close()
                 raise

@@ -113,6 +113,7 @@ class Renderer:
         now: datetime,
         *,
         current: bool,
+        report: str | None,
         others: list[PageLink],
         country: str,
     ) -> Page:
@@ -120,10 +121,18 @@ class Renderer:
 
         Args:
             current: The match is in the live data right now.
-            others: Pages to link to, of the same league and day.
+            report: What Claude wrote about the match in this language, if it did.
+            others: Pages to link to, of the same league and day (in the zone of the language).
             country: Where the visitor is, for the TV channels.
         """
         match, league = entry.match, entry.league
+        if (
+            entry.moved_from
+            and match.kickoff_known
+            and language.date(entry.moved_from, self._zone)
+            == language.date(match.kickoff, self._zone)
+        ):
+            entry = replace(entry, moved_from=None)
         path_of = match_path(entry.slug)
         url = self._site_url + path_of(language)
         day = match.kickoff.astimezone(self._zone).date()
@@ -147,14 +156,8 @@ class Renderer:
             and not (match.status is MatchStatus.POSTPONED and match.kickoff_known)
             else ""
         )
-        # Claude writes in German only; every other page has the text made from templates.
-        report = (
-            entry.report
-            if language is self._languages.default
-            and match.status is MatchStatus.FINISHED
-            and not match.score_outdated
-            else None
-        )
+        if match.status is not MatchStatus.FINISHED or match.score_outdated:
+            report = None
         return self._page(
             "match.html",
             style,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as html_module
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -211,15 +212,66 @@ async def test_visits_count_in_every_language(site: Site) -> None:
     assert (today.page_views, today.visitors) == (2, 1)
 
 
-async def test_german_has_the_written_report_others_the_text_from_the_data(site: Site) -> None:
+async def test_a_page_without_a_report_in_its_language_has_the_text_from_the_data(
+    site: Site,
+) -> None:
     await site.show(played())
     entry = site.pages.archive.find(SLUG)
     assert entry is not None
-    site.pages.archive.save_report(entry.match, "Ein Bericht von Claude.", site.clock())
+    site.pages.archive.save_report(entry.match, "de", "Ein Bericht von Claude.", site.clock())
     assert "Ein Bericht von Claude." in await site.html(address("de"))
     english = await site.html(address("en"))
     assert "Claude" not in english
     assert "The half-time score was 1-0." in english
+
+
+async def test_other_matches_are_those_of_the_day_in_the_heading(site: Site) -> None:
+    """27.12. 01:00 in Berlin is still the evening of the 26th in Brasilia."""
+    late = datetime(2026, 12, 27, 0, 0, tzinfo=UTC)
+
+    def match(number: int, home: str, kickoff: datetime) -> Match:
+        return finished(id=f"af-{number}", home=Team(name=home), kickoff=kickoff)
+
+    await site.show(
+        match(1, "Santos", late),
+        match(2, "Gremio", late - timedelta(hours=5)),  # 26th in both
+        match(3, "Bahia", late + timedelta(hours=19)),  # 27th in both
+        match(4, "Recife", late + timedelta(hours=2, minutes=59)),  # 26th 23:59 in Brasilia
+        match(5, "Ceara", late + timedelta(hours=3)),  # 27th 00:00 in Brasilia
+        match(6, "Goias", late - timedelta(hours=22)),  # 25th 23:00 in Brasilia
+    )
+    expected = {
+        "pt": ("26/12/2026", {"Gremio", "Recife"}),
+        "de": ("27.12.2026", {"Bahia", "Recife", "Ceara"}),
+    }
+    for code, (date, teams) in expected.items():
+        html = await site.html(address(code, "santos-leipzig-2026-12-27"))
+        others = re.search(r'<h2>([^<]*)</h2>\s*<ul class="mp-others">(.*?)</ul>', html, re.S)
+        assert others
+        assert date in others[1]
+        names = ("Gremio", "Bahia", "Recife", "Ceara", "Goias")
+        assert {name for name in names if name in others[2]} == teams
+
+
+async def test_moved_only_where_the_date_is_another_one(site: Site) -> None:
+    """26.12. 04:00 and 27.12. 00:30 in Berlin are both the 26th in Brasilia. 28.12. 00:30 and
+    23:30 in Berlin are the same day there, but not in London."""
+    early = datetime(2026, 12, 26, 3, 0, tzinfo=UTC)
+    await site.show(fixture(kickoff=early))
+    await site.show(fixture(kickoff=early + timedelta(hours=20, minutes=30)))
+    berlin = await site.html(address("de", "dortmund-leipzig-2026-12-27"))
+    brasilia = await site.html(address("pt", "dortmund-leipzig-2026-12-27"))
+    assert "Verschoben" in berlin and "EventRescheduled" in berlin
+    assert "mp-moved" not in brasilia and "EventRescheduled" not in brasilia
+
+    night = datetime(2026, 12, 27, 23, 30, tzinfo=UTC)
+    await site.show(fixture(id="af-2", kickoff=night, home=Team(name="Santos")))
+    await site.show(
+        fixture(id="af-2", kickoff=night + timedelta(hours=23), home=Team(name="Santos"))
+    )
+    slug = "santos-leipzig-2026-12-28"
+    assert "mp-moved" not in await site.html(address("de", slug))
+    assert "mp-moved" in await site.html(address("en", slug))
 
 
 async def test_article_of_a_shootout_and_a_sending_off(site: Site) -> None:

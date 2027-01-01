@@ -1,8 +1,8 @@
 """The languages of the site, one file per language: `frontend/i18n/<code>.json`.
 
 Server and browser share these files. A new language is one more file, nothing else: its
-addresses, sitemaps, hreflang links and its entry in the language menu follow from it. What
-a file leaves out is shown in German.
+addresses, sitemaps, hreflang links, its entry in the language menu and its match reports
+(section `report`) follow from it. What a file leaves out is shown in German.
 
 Placeholders like `{team}` are filled in by `Language.text` here and by `t` in
 `frontend/js/i18n.js`.
@@ -115,10 +115,13 @@ class Language:
         """E.g. "Samstag, 26.12.2026, 18:30 Uhr"."""
         return self._moment("format.date_time", moment, site_zone)
 
+    def zone(self, site_zone: ZoneInfo) -> ZoneInfo:
+        """The time zone most readers of the language live in, else that of the site."""
+        name = self.text("format.timezone")
+        return ZoneInfo(name) if name else site_zone
+
     def _moment(self, key: str, moment: datetime, site_zone: ZoneInfo) -> str:
-        """In the time zone most readers of the language live in, else in that of the site."""
-        zone = self.text("format.timezone")
-        local = moment.astimezone(ZoneInfo(zone) if zone else site_zone)
+        local = moment.astimezone(self.zone(site_zone))
         return self.text(
             key,
             weekday=self.texts["format"]["weekdays"][local.weekday()],

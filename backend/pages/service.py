@@ -1,13 +1,14 @@
 """Keeps the match pages up to date and answers requests for them and the start pages.
 
-The poller hands over every match that changed. Two background tasks add the rest:
+The poller hands over every match that changed. Background tasks add the rest:
 
 * maintenance: the fixtures of the coming days for the leagues with a preview (see
   `lifecycle.has_preview`), and single matches that need another look (see
   `lifecycle.next_check`). At most one request for up to 20 matches
   per round, plus one or two per previewed day every 12 hours (the fixtures, and matches
   no longer among them), so a small part of the daily quota.
-* reports, only with an Anthropic key and never about simulated matches.
+* reports, one task per language, so that none waits for another; only with an Anthropic key
+  and never about simulated matches.
 
 A problem in here is logged and never touches the live scores.
 """
@@ -82,7 +83,8 @@ class MatchPages:
         self._clock = clock
         self._zone = ZoneInfo(settings.timezone)
         self._site_url = settings.site_url_base()
-        self._report_limit = settings.report_daily_limit
+        self._german_report_limit = settings.report_daily_limit
+        self._other_report_limit = settings.report_daily_limit_other_languages
         self.languages = load_languages(settings.frontend_dir / "i18n")
         self._tv = tv or {code: current_tv_rights(lang) for code, lang in self.languages.items()}
         self._german_tv = self._tv[DEFAULT_CODE]
@@ -93,6 +95,7 @@ class MatchPages:
             ":memory:" if simulated else settings.seo_db_path,
             settings.timezone,
             self._german_tv,
+            self.languages,
             simulated=simulated,
         )
         self._renderer = Renderer(settings, self.languages, self._tv)
@@ -111,7 +114,10 @@ class MatchPages:
     def start(self) -> None:
         self._tasks.append(asyncio.create_task(self._maintain()))
         if self._writer is not None:
-            self._tasks.append(asyncio.create_task(self._write_reports()))
+            self._tasks += [
+                asyncio.create_task(self._write_reports(language))
+                for language in self.languages.values()
+            ]
 
     async def aclose(self) -> None:
         for task in self._tasks:
@@ -151,13 +157,13 @@ class MatchPages:
         if live is not None and live.phase is Phase.LIVE:
             running = live.model_dump(include={"status", "minute", "added_time"})
             entry = replace(entry, match=entry.match.model_copy(update=running))
-        others = self.archive.same_day(entry)
         return self._renderer.match_page(
             language,
             entry,
             self._clock(),
             current=live is not None,
-            others=others,
+            report=self.archive.report(entry.match.id, language.code),
+            others=self.archive.same_day(entry, language.zone(self._zone)),
             country=country,
         )
 
@@ -270,39 +276,47 @@ class MatchPages:
 
     # --- Reports ------------------------------------------------------------------
 
-    async def _write_reports(self) -> None:
+    async def _write_reports(self, language: Language) -> None:
         while True:
             pause = REPORT_SECONDS
             try:
-                while await self.write_report():
+                while await self.write_report(language):
                     pass
             except Exception as error:
                 from backend.pages.report import ReportUnavailable
 
                 if not isinstance(error, ReportUnavailable):
-                    logger.exception("Unexpected error while writing match reports")
+                    logger.exception(
+                        "Unexpected error while writing match reports (%s)", language.code
+                    )
                 else:
-                    logger.warning("Claude is not available for match reports: %s", error)
+                    logger.warning(
+                        "Claude is not available for match reports (%s): %s", language.code, error
+                    )
                 pause = REPORT_RETRY_SECONDS
             await asyncio.sleep(pause)
 
-    async def write_report(self) -> bool:
-        """Write the next report. False if there is nothing to do or the daily limit is reached.
+    async def write_report(self, language: Language) -> bool:
+        """Write the next report in a language.
+
+        False if there is nothing to do or the daily limit of the language is reached.
 
         Raises:
             ReportUnavailable: if Claude did not answer.
         """
         now = self._clock()
         today = now.astimezone(self._zone).date()
-        if self._writer is None or self.archive.reports_on(today) >= self._report_limit:
+        german = language is self.languages.default
+        limit = self._german_report_limit if german else self._other_report_limit
+        if self._writer is None or self.archive.reports_on(today, language.code) >= limit:
             return False
-        entry = self.archive.next_report(now - REPORT_DELAY)
+        entry = self.archive.next_report(language.code, now - REPORT_DELAY)
         if entry is None:
             return False
-        self.archive.count_report(today)
-        text = await self._writer.write(facts_for(entry.match, entry.league))
+        self.archive.count_report(today, language.code)
+        text = await self._writer.write(language, facts_for(language, entry.match, entry.league))
         if text is None:
-            self.archive.report_failed(entry.match)
+            self.archive.report_failed(entry.match, language.code)
         else:
-            self.archive.save_report(entry.match, text, self._clock())
+            self.archive.save_report(entry.match, language.code, text, self._clock())
         return True

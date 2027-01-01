@@ -49,6 +49,8 @@ def test_every_text_is_translated_with_the_same_values(code: str) -> None:
     for key, text in translated.items():
         if key in GERMAN and not key.startswith("format."):
             assert placeholders(text) <= placeholders(GERMAN[key]), key
+        if key.startswith("report."):
+            assert placeholders(text) == placeholders(GERMAN[key]), key
     for key in ("weekdays", "months"):
         assert len(FILES[code]["format"][key]) == len(FILES["de"]["format"][key])
 
