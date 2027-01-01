@@ -94,6 +94,13 @@ def test_every_reliable_entry_is_shown_and_no_other(table: TvTable) -> None:
         ("GB", 39, "Sky Sports · TNT Sports"),
         ("ES", 140, "Movistar Plus+ · DAZN · teils Free-TV: Teledeporte"),
         ("US", 253, "Apple TV"),
+        ("ES", 78, "DAZN"),
+        ("IT", 78, "Sky Sport · NOW"),
+        ("SE", 78, "Viaplay"),
+        # The free channel shows some of the matches only.
+        ("IT", 307, "teils Free-TV: Sportitalia"),
+        ("PL", 45, "teils Free-TV: TVP Sport"),
+        ("BR", 848, "teils Free-TV: CazéTV"),
         # The Turkish Cup (Ziraat Türkiye Kupası) is league 206 of API-Football.
         ("TR", 206, "Free-TV: ATV, A Spor, A Haber"),
         ("DE", 206, "Sportdigital · DAZN"),

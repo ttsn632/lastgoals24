@@ -82,14 +82,16 @@ class MatchPages:
         self._zone = ZoneInfo(settings.timezone)
         self._site_url = settings.site_url_base()
         self._report_limit = settings.report_daily_limit
+        self._tv = tv or current_tv_rights()
         # Invented matches must neither be found by search engines nor mix with real ones.
         simulated = isinstance(provider, MockProvider)
         self.archive = Archive(
             ":memory:" if simulated else settings.seo_db_path,
             settings.timezone,
+            self._tv,
             simulated=simulated,
         )
-        self._renderer = Renderer(settings, tv or current_tv_rights())
+        self._renderer = Renderer(settings, self._tv)
         self._previews: dict[date, datetime] = {}
         """Day -> when its fixtures were loaded."""
         self._sitemap: tuple[datetime, str] | None = None
@@ -237,7 +239,9 @@ class MatchPages:
             matches = await self._provider.fetch_day(day)
             leagues = self._provider.leagues()
             planned = [
-                m for m in matches if (league := leagues.get(m.league)) and has_preview(league)
+                match
+                for match in matches
+                if (league := leagues.get(match.league)) and has_preview(league, day, self._tv)
             ]
             self.archive.save(planned, leagues, self._clock())
             self._previews[day] = self._clock()

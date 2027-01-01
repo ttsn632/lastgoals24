@@ -122,6 +122,7 @@ class Renderer:
         else:
             title = texts.page_title(match, self._zone)
             description = texts.page_description(match, league, self._zone, current=current)
+        question = texts.tv_question(match, self._zone, now)
         style = _style(match, league.color)
         moved = (
             texts.moved_text(entry.moved_from, match, self._zone)
@@ -139,7 +140,7 @@ class Renderer:
             image=f"{self._site_url}/apple-touch-icon.png",
             indexable=entry.indexable,
             structured_data=self._structured_data(entry, url, description),
-            faq=self._faq(match, channels),
+            faq=self._faq(question, match, channels),
             match_id=match.id,
             follow=current and match.phase is not Phase.FINISHED,
             phase=match.phase.value,
@@ -163,7 +164,7 @@ class Renderer:
             moved=moved,
             tv=self._tv.box(country, channels),
             tv_texts=tv_texts,
-            tv_question=texts.tv_question(match, self._zone, now),
+            tv_question=question,
             venue=", ".join(filter(None, (match.venue.name, match.venue.city)))
             if match.venue
             else "",
@@ -234,11 +235,13 @@ class Renderer:
             data["location"] = place
         return _json_ld(data)
 
-    def _faq(self, match: Match, channels: tuple[CountryChannels, ...]) -> Markup | None:
+    def _faq(
+        self, question: str, match: Match, channels: tuple[CountryChannels, ...]
+    ) -> Markup | None:
         """schema.org `FAQPage`: who shows the match. None without a known channel."""
         if not channels:
             return None
-        question, answer = texts.tv_faq(match, self._zone, channels)
+        answer = texts.tv_answer(match, self._zone, channels)
         return _json_ld(
             {
                 "@context": "https://schema.org",

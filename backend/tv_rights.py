@@ -63,8 +63,6 @@ LEAGUE_IDS: dict[str, tuple[int, ...]] = {
 }
 """League name in the table -> league ids of API-Football."""
 
-_COVERED_IDS = frozenset(league_id for ids in LEAGUE_IDS.values() for league_id in ids)
-
 _UNKNOWN_COUNTRIES = ("", "XX", "T1")
 """`CF-IPCountry` without a country: header missing, location unknown, Tor."""
 _NOT_PLAYED = (MatchStatus.POSTPONED, MatchStatus.CANCELLED)
@@ -258,13 +256,12 @@ class TvRights:
             others=tuple(c for c in channels if c.code != country),
         )
 
+    def has_league(self, league_id: int | None, day: date) -> bool:
+        """Are channels known for the league on that day, in any country?"""
+        return self._covers(day) and any(league_id in c.leagues for c in self.countries.values())
+
     def _covers(self, day: date) -> bool:
         return self.valid_from <= day <= self.valid_until
-
-
-def is_covered(league_id: int | None) -> bool:
-    """Is the league in the table? Then a match page has something to say before kickoff."""
-    return league_id in _COVERED_IDS
 
 
 def prepare(table: TvTable) -> TvRights:

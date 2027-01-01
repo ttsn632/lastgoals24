@@ -8,11 +8,11 @@ matches without any data are not; their pages exist, but say `noindex`.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from backend.leagues import League
 from backend.models import Match, MatchStatus, Phase, Score, Side, TimelineKind
-from backend.tv_rights import is_covered
+from backend.tv_rights import TvRights
 
 STALE_AFTER = timedelta(days=1)
 """A match that should have started this long ago, but never did, counts as without data."""
@@ -84,15 +84,18 @@ def with_last_known(match: Match, known: Match) -> Match:
     return match.model_copy(update={"kicked_off": match.kicked_off or has_kicked_off(known)})
 
 
-def has_preview(league: League) -> bool:
-    """Do the matches of a league get a page days before kickoff, for search engines too?"""
-    return league.top or is_covered(league.api_football_id)
+def has_preview(league: League, day: date, tv: TvRights) -> bool:
+    """Do matches of a league on `day` get a page days before kickoff, for search engines too?"""
+    return league.top or tv.has_league(league.api_football_id, day)
 
 
-def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) -> bool:
+def is_indexable(
+    match: Match, league: League, now: datetime, *, day: date, tv: TvRights, moved: bool
+) -> bool:
     """May search engines list the page?
 
     Args:
+        day: Day of the match in the time zone of the site.
         moved: The match lost the date it was planned for, or got a new one.
     """
     if has_data(match):
@@ -101,7 +104,7 @@ def is_indexable(match: Match, league: League, now: datetime, *, moved: bool) ->
         return False
     if match.status is MatchStatus.POSTPONED or (moved and not match.kickoff_known):
         return False
-    return has_preview(league) and now - match.kickoff <= STALE_AFTER
+    return has_preview(league, day, tv) and now - match.kickoff <= STALE_AFTER
 
 
 def next_check(match: Match, now: datetime, *, checked: bool) -> datetime | None:

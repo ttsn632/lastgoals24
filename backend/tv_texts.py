@@ -88,16 +88,10 @@ def page_description(
     return f"Wer zeigt {teams} ({league}){when} live im TV und Stream? {_list(channels)}"
 
 
-def faq(
-    home: str, away: str, date: str, channels: Iterable[tuple[str, str]], *, finished: bool
-) -> tuple[str, str]:
-    """Question and answer for the structured data of the page."""
+def answer(home: str, away: str, date: str, channels: Iterable[tuple[str, str]]) -> str:
+    """The answer to `question` for the structured data of the page."""
     when = f" am {date}" if date else ""
-    verb = "lief" if finished else "läuft"
-    return (
-        f"Wo {verb} {home} gegen {away}?",
-        f"{home} gegen {away}{when} im TV und Livestream: {_list(channels)} {NOTE}",
-    )
+    return f"{home} gegen {away}{when} im TV und Livestream: {_list(channels)} {NOTE}"
 
 
 def _list(channels: Iterable[tuple[str, str]]) -> str:

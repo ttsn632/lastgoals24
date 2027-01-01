@@ -433,6 +433,137 @@
       ]
     },
     {
+      "league": "Bundesliga",
+      "country": "RS",
+      "confidence": "mittel",
+      "subscription": [
+        "United Media"
+      ],
+      "free_tv": [],
+      "note": "United Media hält exklusiv die Rechte an Bundesliga und 2. Bundesliga (alle Spiele) für Serbien bis Ende 2028/29. Damit ist die Saison 2026/27 abgedeckt. Die Quellen nennen keinen konkreten Sender. Es liegt nahe, dass die Spiele bei Arena Sport laufen, dem Sportsender von United Media. Das ist aber nicht belegt.",
+      "sources": [
+        "https://www.dfl.de/en/news/bundesliga-international-signs-four-year-extension-with-united-media-in-balkans-greece-cyprus-bulgaria/",
+        "https://unitedmedia.net/united-media-renews-exclusive-bundesliga-rights-for-the-next-four-seasons/",
+        "https://www.sportcal.com/media/bundesliga-builds-out-new-rights-cycle-with-united-media-renewal/"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "SE",
+      "confidence": "mittel",
+      "subscription": [
+        "Viaplay"
+      ],
+      "free_tv": [],
+      "note": "2021 haben NENT Group (heute Viaplay Group) und die Bundesliga einen Vertrag über zwei Rechtezyklen bis 2029 geschlossen. Er umfasst Bundesliga und 2. Bundesliga in Schweden, Norwegen, Dänemark, Finnland und Island. Damit ist die Saison 2026/27 formal abgedeckt. Eine direkte Meldung von Viaplay oder Sender habe ich nicht gefunden, und ob der Vertrag später nachverhandelt wurde, konnte ich nicht prüfen.",
+      "sources": [
+        "https://www.viaplaygroup.com/sites/viaplay-corp/files/pr/202104267293-1.pdf?ts=1685694450",
+        "https://www.inderes.dk/en/releases/nordic-entertainment-group-nent-group-and-bundesliga-agree-historic-two-cycle-nine-market-deal-until-2029"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "NO",
+      "confidence": "mittel",
+      "subscription": [
+        "Viaplay"
+      ],
+      "free_tv": [],
+      "note": "Norwegen gehört zum Nordic-Vertrag zwischen NENT/Viaplay und der Bundesliga, der bis 2029 läuft. Damit ist die Saison 2026/27 formal abgedeckt. Eine direkte Meldung von Viaplay oder Sender habe ich nicht gefunden, und ob der Vertrag später nachverhandelt wurde, konnte ich nicht prüfen.",
+      "sources": [
+        "https://www.viaplaygroup.com/sites/viaplay-corp/files/pr/202104267293-1.pdf?ts=1685694450",
+        "https://www.inderes.dk/en/releases/nordic-entertainment-group-nent-group-and-bundesliga-agree-historic-two-cycle-nine-market-deal-until-2029"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "DK",
+      "confidence": "mittel",
+      "subscription": [
+        "Viaplay"
+      ],
+      "free_tv": [],
+      "note": "Dänemark gehört zum Nordic-Vertrag zwischen NENT/Viaplay und der Bundesliga, der bis 2029 läuft. Damit ist die Saison 2026/27 formal abgedeckt. Eine direkte Meldung von Viaplay oder Sender habe ich nicht gefunden, und ob der Vertrag später nachverhandelt wurde, konnte ich nicht prüfen.",
+      "sources": [
+        "https://www.viaplaygroup.com/sites/viaplay-corp/files/pr/202104267293-1.pdf?ts=1685694450",
+        "https://www.inderes.dk/en/releases/nordic-entertainment-group-nent-group-and-bundesliga-agree-historic-two-cycle-nine-market-deal-until-2029"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "ES",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut offizieller Mitteilung der DFL/Bundesliga International vom 13.08.2024 hat DAZN die Exklusivrechte an Bundesliga und Bundesliga 2 in Spanien von 2025/26 bis einschließlich 2028-29. Damit ist die Saison 2026/27 abgedeckt.",
+      "sources": [
+        "https://www.dfl.de/en/news/bundesliga-international-to-partner-with-dazn-in-spain-for-next-broadcast-rights-cycle/"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "IT",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky Sport",
+        "NOW"
+      ],
+      "free_tv": [],
+      "note": "Laut der offiziellen Sky-Italia-Seite zur Bundesliga 2026/27 zeigt Sky Sport die Bundesliga. Der Vertrag läuft bis 2028/29. NOW als Streamingzugang wird bei WhereSports für die Bundesliga genannt.",
+      "sources": [
+        "https://programmi.sky.it/sport/calcio/bundesliga",
+        "https://wheresports.com/league/german-bundesliga/"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "FR",
+      "confidence": "mittel",
+      "subscription": [
+        "beIN Sports"
+      ],
+      "free_tv": [],
+      "note": "beIN SPORTS hat den Vertrag mit Bundesliga International bis 2028/29 verlängert. Die offiziellen Mitteilungen nennen die Bundesliga.",
+      "sources": [
+        "https://www.dfl.de/en/news/bundesliga-international-and-bein-sports-sign-new-four-year-broadcasting-deal/",
+        "https://www.broadbandtvnews.com/2025/06/12/bein-sports-renews-bundesliga-rights-in-france-until-2029/"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "AL",
+      "confidence": "mittel",
+      "subscription": [
+        "Tring Sport"
+      ],
+      "free_tv": [],
+      "note": "Tring hat von 2025/26 bis 2028/29 die Exklusivrechte an Bundesliga und 2. Bundesliga in Albanien und Kosovo, Kommentar nur auf Albanisch. Damit ist 2026/27 abgedeckt. Der Vertrag wurde von Bundesliga International zusammen mit der Agentur Infront geschlossen und hat DigitAlb als Rechteinhaber abgelöst. Laut Live Soccer TV sind alle 612 Spiele beider Ligen enthalten. Die Spiele laufen nur im Abo, ein frei empfangbarer Sender ist nicht bekannt.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2025/03/27/bundesliga-secures-eastern-europe-tv-deals/",
+        "https://www.sportcal.com/media/bundesliga-infront-tie-up-deals-in-nine-european-markets-through-2029/",
+        "https://www.bundesliga.com/en/bundesliga/info/broadcasters/albania/al",
+        "https://www.livesoccertv.com/channels/tring-ott/"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "XK",
+      "confidence": "mittel",
+      "subscription": [
+        "Tring Sport"
+      ],
+      "free_tv": [],
+      "note": "Tring hat von 2025/26 bis 2028/29 die Exklusivrechte an Bundesliga und 2. Bundesliga in Albanien und Kosovo, Kommentar nur auf Albanisch. Damit ist 2026/27 abgedeckt. Der Vertrag wurde von Bundesliga International zusammen mit der Agentur Infront geschlossen und hat DigitAlb als Rechteinhaber abgelöst. Laut Live Soccer TV sind alle 612 Spiele beider Ligen enthalten. Die Spiele laufen nur im Abo, ein frei empfangbarer Sender ist nicht bekannt.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2025/03/27/bundesliga-secures-eastern-europe-tv-deals/",
+        "https://www.sportcal.com/media/bundesliga-infront-tie-up-deals-in-nine-european-markets-through-2029/",
+        "https://www.bundesliga.com/en/bundesliga/info/broadcasters/albania/al",
+        "https://www.livesoccertv.com/channels/tring-ott/"
+      ]
+    },
+    {
       "league": "2. Bundesliga",
       "country": "DE",
       "confidence": "hoch",
@@ -2058,11 +2189,12 @@
       "league": "Conference League",
       "country": "BR",
       "confidence": "hoch",
-      "subscription": [
+      "subscription": [],
+      "free_tv": [
         "CazéTV"
       ],
-      "free_tv": [],
-      "note": "CazéTV (LiveMode) hat die Rechte an der Europa League und der Conference League für 2024/25 bis 2026/27 gekauft. Die Rechte gelten für alle Plattformen und damit auch für 2026/27. CazéTV ist ein Streaming- und YouTube-Angebot und kein klassischer Fernsehsender. Deshalb steht es nicht unter free_tv. Ob alle Spiele kostenlos laufen und ob Spiele an lineare TV-Sender weiterlizenziert wurden, haben die Quellen nicht bestätigt. Ab 2027/28 übernehmen ESPN und Disney+ die Rechte. Für 2026/27 ist das noch nicht relevant.",
+      "free_tv_scope": "some",
+      "note": "CazéTV (LiveMode) hat die Rechte an der Europa League und der Conference League für 2024/25 bis 2026/27 gekauft. Die Rechte gelten für alle Plattformen und damit auch für 2026/27. CazéTV ist ein Streaming- und YouTube-Angebot und kein klassischer Fernsehsender. Ob alle Spiele kostenlos laufen und ob Spiele an lineare TV-Sender weiterlizenziert wurden, haben die Quellen nicht bestätigt. Ab 2027/28 übernehmen ESPN und Disney+ die Rechte. Für 2026/27 ist das noch nicht relevant.",
       "sources": [
         "https://maquinadoesporte.com.br/midia/cazetv-obtem-direitos-de-transmissao-de-liga-europa-e-conference-league/",
         "https://www.tudocelular.com/android/noticias/n214880/cazetv-compra-direitos-europa-conference-league.html",
@@ -2655,7 +2787,7 @@
       "free_tv": [
         "TVP Sport"
       ],
-      "free_tv_scope": "all",
+      "free_tv_scope": "some",
       "note": "Die Telewizja Polska (TVP) hat die exklusiven FA-Cup-Rechte für die Saisons 2025/26, 2026/27 und 2027/28 erworben. Vorher lagen sie bei Eleven Sports. Laut den Berichten zeigt TVP pro Saison 80 Spiele: 79 FA-Cup-Partien und den Community Shield. Nach einem Fanportal ist TVP Sport zusätzlich über Canal+ online (Paket Ultra) erreichbar.",
       "sources": [
         "https://sportowefakty.wp.pl/pilka-nozna/1225328/tvp-pokaze-te-rozgrywki-jest-potwierdzenie",
@@ -4836,21 +4968,6 @@
     },
     {
       "league": "Primeira Liga",
-      "country": "IN",
-      "confidence": "hoch",
-      "subscription": [
-        "SportVot"
-      ],
-      "free_tv": [],
-      "note": "Die Streamingplattform SportVot hat über Sportfive exklusive Streamingrechte für Indien, Sri Lanka und die Malediven erworben. Der Vertrag gilt für die Saison 2026/27. Er umfasst aber nur Ligaspiele mit Beteiligung von Sporting CP, Benfica und FC Porto. Laut Khelnow läuft etwa das Lissabon-Derby 2026/27 in Indien auf SportVot. Ob SportVot kostenlos ist, geht aus den Quellen nicht hervor. Das Vergleichsportal wheresports führt für Indien zusätzlich TrillerTV. Das ist aber nur ein Aggregator und durch keine offizielle Quelle bestätigt, deshalb nicht aufgenommen. Für die übrigen Spiele ist kein Rechteinhaber belegt.",
-      "sources": [
-        "https://www.sportcal.com/news/sportvot-gives-liga-portugal-trio-coverage-in-india-sri-lanka-maldives/",
-        "https://www.sportcal.com/media/sportvot-gives-liga-portugal-trio-coverage-in-india-sri-lanka-maldives/",
-        "https://khelnow.com/football/benfica-vs-sporting-cp-where-to-watch-liga-portugal-202612"
-      ]
-    },
-    {
-      "league": "Primeira Liga",
       "country": "JP",
       "confidence": "hoch",
       "subscription": [
@@ -4864,25 +4981,6 @@
         "https://www.insideworldfootball.com/2026/08/10/dazn-adds-portugals-primeira-liga-to-its-spanish-output/",
         "https://www.sportcal.com/news/sportvot-gives-liga-portugal-trio-coverage-in-india-sri-lanka-maldives/",
         "https://livesoccertv.com/channels/dazn-japan/?x-api-token="
-      ]
-    },
-    {
-      "league": "Primeira Liga",
-      "country": "US",
-      "confidence": "hoch",
-      "subscription": [
-        "beIN Sports",
-        "Benfica TV"
-      ],
-      "free_tv": [],
-      "note": "beIN SPORTS USA hat für 2026/27 die exklusiven US-Rechte und zeigt jedes Ligaspiel live, auf den linearen Kanälen und über beIN SPORTS CONNECT. beIN SPORTS ist auch über Fubo erhältlich. Der frühere Rechteinhaber GolTV/Fanatiz gilt nur für 2025/26. Laut LiveSoccerTV zeigt BTV (Benfica TV International) in den USA weiterhin Benficas Heimspiele. Das passt nicht ganz zur genannten Exklusivität von beIN und ist nur über diese eine Quelle belegt. Frei empfangbare Übertragungen sind nicht bekannt.",
-      "sources": [
-        "https://www.portugalresident.com/bein-sports-liga-portugal-usa/",
-        "https://www.fubo.tv/news/soccer/primeira-liga/what-channel-is-primeira-liga-on/",
-        "https://worldsoccertalk.com/primeira-liga-tv-schedule/",
-        "https://www.livesoccertv.com/competitions/portugal/liga-sagres/watch/usa/",
-        "https://www.livesoccertv.com/competitions/portugal/liga-sagres/",
-        "https://eco.sapo.pt/2026/08/07/dazn-compra-direitos-da-liga-portugal-para-espanha-japao-italia-e-belgica/"
       ]
     },
     {
@@ -4903,22 +5001,6 @@
         "https://www.terra.com.br/esportes/futebol/internacional/portugal/campeonato-portugues/campeonato-portugues-e-championship-ganham-exibicao-gratuita-no-brasil,d59aac7d56da408c88e402fd82c2caa2rnjdqgny.html",
         "https://futebol365.pt/artigo/nsports-sublicencia-direitos-da-liga-portugal-e-efl-championship-no-brasil-via-espn",
         "https://www.365scores.com/pt-br/news/magazine/campeonato-portugues-onde-assistir-jogos-datas/"
-      ]
-    },
-    {
-      "league": "Primeira Liga",
-      "country": "AR",
-      "confidence": "mittel",
-      "subscription": [
-        "DSports",
-        "DGO"
-      ],
-      "free_tv": [],
-      "note": "Laut Medienberichten vom August 2026 hat DSPORTS (Waiken ILW) die Rechte an allen Spielen von Benfica, Porto und Sporting. Das gilt für Argentinien, Chile, Kolumbien, Ecuador, Peru und Uruguay. Ausgewählte Spiele pro Spieltag gibt es auch auf der Streaming-Plattform DGO. Ob DSPORTS auch andere Spiele zeigt, ist unklar. Ein Aggregator (wheresports.com) nennt dagegen ESPN/Disney+ für Argentinien. Das ist nicht bestätigt und widerspricht den Meldungen.",
-      "sources": [
-        "https://www.tribunadeportiva.com.ar/2026/08/la-liga-de-portugal-por-dsports-y-dgo.html",
-        "https://comunidaria.com/dsports-transmite-liga-de-portugal-principales-torneos-futbol-europeo/",
-        "https://wheresports.com/league/portuguese-primeira-liga/"
       ]
     },
     {
@@ -5188,10 +5270,12 @@
       "confidence": "hoch",
       "subscription": [
         "Paramount+",
-        "CBS Sports Network",
+        "CBS Sports Network"
+      ],
+      "free_tv": [
         "CBS Sports Golazo Network"
       ],
-      "free_tv": [],
+      "free_tv_scope": "some",
       "note": "Laut Yahoo Sports zur Saison 2026/27 zeigt CBS die Spiele: Die meisten laufen live auf Paramount+, ausgewählte Spiele pro Woche auf CBS Sports Network. Diese Spiele sind auch über fubo abrufbar, die Paramount+-Spiele auch über Amazon Prime Video. Laut World Soccer Talk (Spielplan für 2026) laufen einzelne Spiele auch auf CBS Sports Golazo Network. Das ist ein Streaming-Sender, kein klassisches frei empfangbares Fernsehen. Ob Spiele auf dem frei empfangbaren Sender CBS laufen, ließ sich nicht belegen. Der ursprüngliche CBS-Vertrag lief laut SportsPro bis 2025. Aktuelle Quellen bestätigen aber CBS/Paramount+ auch für 2026/27. Die genauen Vertragsdetails zur Verlängerung habe ich nicht gefunden.",
       "sources": [
         "https://sports.yahoo.com/articles/watch-scottish-premiership-live-streams-100001093.html",
@@ -5308,104 +5392,6 @@
       "note": "Laut der Quelle sind ab 2026 alle MLS-Spiele im Apple-TV-Abo enthalten. Die Quelle nennt keine einzelnen Länder. Dass dies für das Vereinigte Königreich gilt, wird nur aus Apples weltweitem Rechtemodell abgeleitet. Ob ein britischer Sender zusätzlich Rechte hat, ob es Free-TV gibt und wie der Kalender 2027 aussieht, konnte wegen eines Suchlimits nicht geprüft werden.",
       "sources": [
         "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "PL",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Die Websuche ist fehlgeschlagen, weil das Limit für Suchanfragen erreicht wurde. Diese Angabe ist deshalb nicht durch eine aktuelle Recherche bestätigt. Sie beruht auf meinem Vorwissen: Apple hält nach dem Vertrag mit der MLS für 2023 bis 2032 die weltweiten Rechte an allen MLS-Spielen. Laut meinem Wissensstand (Ankündigung von Ende 2025, nicht erneut geprüft) sind die Spiele ab 2026 im normalen Apple-TV-Abo enthalten. Der frühere separate MLS Season Pass fällt dann weg. Ein polnischer Sub-Lizenznehmer, etwa ein lineares TV-Programm, ist mir nicht bekannt. Einen Free-TV-Sender konnte ich nicht belegen. Zur Saisonangabe: Die MLS spielt 2026 noch im Kalenderjahr. Für 2027 ist eine Umstellung auf einen Herbst-Frühjahr-Rhythmus geplant.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "CZ",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen tschechischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "GR",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen griechischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "HR",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen kroatischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "SE",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen schwedischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "NO",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen norwegischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
-      ]
-    },
-    {
-      "league": "MLS",
-      "country": "DK",
-      "confidence": "mittel",
-      "subscription": [
-        "Apple TV"
-      ],
-      "free_tv": [],
-      "note": "Diese Angabe ist nicht durch eine aktuelle Websuche bestätigt, weil das Suchlimit erreicht war. Sie beruht auf meinem Vorwissen über Apples weltweiten MLS-Rechtevertrag für 2023 bis 2032. Einen dänischen Sub-Lizenznehmer oder Free-TV-Sender konnte ich nicht belegen.",
-      "sources": [
-        "https://www.mlssoccer.com",
-        "https://tv.apple.com"
       ]
     },
     {
@@ -6018,7 +6004,7 @@
       "free_tv": [
         "Sportitalia"
       ],
-      "free_tv_scope": "all",
+      "free_tv_scope": "some",
       "note": "Sportitalia hat die Rechte für 2025/26 und 2026/27 verlängert, mit drei Spielen pro Woche. Dass Sportitalia frei über digitales Antennenfernsehen (DTT) empfangbar ist, stammt aus meinem allgemeinen Wissen. Die Quellen bestätigen das nicht ausdrücklich, bitte prüfen. In der Liste der Liga für 2025/26 stand zusätzlich ComoTV für Italien. Ob ComoTV auch 2026/27 überträgt, ist nicht belegt.",
       "sources": [
         "https://sporticos.com/en-gb/news/sportitalia-extends-saudi-pro-league-broadcasting-rights-for-two-more-years",
@@ -6050,7 +6036,7 @@
       "free_tv": [
         "KIJK"
       ],
-      "free_tv_scope": "all",
+      "free_tv_scope": "some",
       "note": "Talpa hat die Rechte für drei Spielzeiten. Seit 9. Oktober 2026 laufen drei Spiele pro Spieltag live und kostenlos auf der Streamingplattform KIJK, ohne Abo oder Pay-per-View. Ziggo-Kunden können über die KIJK-App bei Ziggo zuschauen. KIJK ist ein kostenloser Stream, kein klassischer frei empfangbarer Fernsehsender.",
       "sources": [
         "https://www.voetbalnieuws.nl/nieuws/2137356/saudi-pro-league-kijken-in-nederland-zo-volg-je-reijnders-en-co-vn.html",
@@ -6145,20 +6131,6 @@
       "sources": [
         "https://media.sportbusiness.com/event/uefa-nations-league/",
         "https://www.sportcal.com/media/dazn-capitalizes-on-spains-world-cup-win-with-uefa-nations-league-rights/"
-      ]
-    },
-    {
-      "league": "Nations League / WM-Qualifikation",
-      "country": "IT",
-      "confidence": "mittel",
-      "subscription": [
-        "Sky Sport"
-      ],
-      "free_tv": [],
-      "note": "Sky Italia (Pay-TV) hat die Rechte an der Nations League 2026/27, der EURO-2028-Qualifikation und der EURO 2028. Sky zeigt ausgewählte Gruppenspiele anderer Nationalmannschaften und alle Spiele der Nations-League-Endrunde im Juni 2027, auch mit Beteiligung Italiens. Zu den Italien-Spielen kündigt Sky Vor- und Nachberichte an. Wer die Gruppenspiele Italiens live überträgt, etwa ein Free-TV-Sender wie die Rai, ist in den Quellen nicht belegt. Start der Nations League ist der 24. September 2026.",
-      "sources": [
-        "https://www.sportcal.com/media/sky-italia-snaps-up-uefa-national-team-rights-package-through-2028/",
-        "https://www.goal.com/en/lists/sky-acquire-the-rights-to-uefa-euro-2028-the-nations-league-and-the-euro-qualifiers/bltaf9e22e5b252b446"
       ]
     },
     {

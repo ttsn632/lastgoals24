@@ -250,15 +250,11 @@ def tv_question(match: Match, zone: ZoneInfo, now: datetime) -> str:
     return tv_texts.question(_teams(match), date, today=today, finished=finished)
 
 
-def tv_faq(match: Match, zone: ZoneInfo, channels: Sequence[CountryChannels]) -> tuple[str, str]:
-    """Question and answer for the structured data."""
+def tv_answer(match: Match, zone: ZoneInfo, channels: Sequence[CountryChannels]) -> str:
+    """The answer to `tv_question` for the structured data."""
     home, away = short_names(match.home.name, match.away.name)
-    return tv_texts.faq(
-        home,
-        away,
-        _known_date(match, zone),
-        [(c.name, c.text) for c in channels],
-        finished=match.phase is Phase.FINISHED,
+    return tv_texts.answer(
+        home, away, _known_date(match, zone), [(c.name, c.text) for c in channels]
     )
 
 
