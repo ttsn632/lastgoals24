@@ -92,12 +92,7 @@ function renderTicker() {
   const now = Date.now() + serverOffsetMs;
   const highlights = goalHighlights(state, now);
   const matches = matchesForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
-  matchList.render(
-    matches.map((match) => {
-      const league = leagueOf(match.league);
-      return { match, league, goal: highlights.get(match.id), chance: state.chances.get(match.id), tv: tvLine(state.tv, league, match) };
-    }),
-  );
+  matchList.render(matches.map((match) => ({ match, league: leagueOf(match.league), goal: highlights.get(match.id), chance: state.chances.get(match.id) })));
   $("ticker").hidden = matches.length === 0;
   $("ticker-empty").hidden = matches.length > 0;
   if (matches.length === 0) setText($("ticker-empty"), emptyText());

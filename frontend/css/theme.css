@@ -49,7 +49,6 @@
 
   /* Match rows */
   --row-height: 48px;
-  --row-height-tv: 58px;    /* with a line of TV channels; the same before, during and after the match */
   --row-gap: 5px;
 
   /* Radii */

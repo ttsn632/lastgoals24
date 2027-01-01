@@ -124,8 +124,6 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: var(--radius-row); box-shadow: var(--shadow-card);
 }
 .match:hover { background: var(--row-hover); }
-.match.has-tv { min-height: var(--row-height-tv); }
-.has-tv .m-middle { padding-top: 3px; }
 
 .m-league { grid-area: league; }
 .m-time { grid-area: time; }

@@ -17,7 +17,7 @@ export function tvLine(tv, league, match) {
   return text && `📺 ${text}`;
 }
 
-const formats = new Map(); // making one is slow, and the list asks for every match on every update
+const formats = new Map(); // making one is slow, and an open match asks on every update
 
 /** Weekday ("Sat") and time ("15:30") of a kickoff in a time zone. */
 function localKickoff(kickoff, timeZone) {
