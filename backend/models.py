@@ -209,9 +209,8 @@ class Match(Frozen):
     score_outdated: bool = Field(default=False, exclude=True)
     """Set by the archive: `score` is the last one known, the provider has none any more.
     Not sent to browsers."""
-    kickoff_known: bool = Field(default=True, exclude=True)
-    """False while the date is open; `kickoff` is only a placeholder then. Not sent to
-    browsers."""
+    kickoff_known: bool = True
+    """False while the date is open; `kickoff` is only a placeholder then."""
     kicked_off: bool = Field(default=False, exclude=True)
     """True if the match is known to have started, even if nothing else here shows it.
     Ask `backend.pages.lifecycle.has_kicked_off`. Not sent to browsers."""

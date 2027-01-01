@@ -309,6 +309,28 @@ def test_stream_sends_a_timeline_only_when_events_changed() -> None:
     assert len(full["timeline"]) == full["minute"] // 3 > 0
 
 
+def test_stream_tells_when_the_kickoff_gets_known() -> None:
+    class Provider(MatchProvider):
+        known = True
+
+        async def fetch_matches(self) -> list[Match]:
+            """Switches between an open and a fixed date with every poll."""
+            self.known = not self.known
+            return [make_match(status=MatchStatus.SCHEDULED, kickoff_known=self.known)]
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, poll_interval_seconds=0.05, night_poll_interval_seconds=0.05
+    )
+    with (
+        serve(create_app(settings, Provider())) as url,
+        httpx.Client(base_url=url, timeout=5) as http,
+        http.stream("GET", "/api/stream") as response,
+    ):
+        batches = [json.loads(e["data"]) for e in read_events(response, 3)[1:]]
+    sent = [match["kickoff_known"] for batch in batches for match in batch["matches"]]
+    assert sorted(sent) == [False, True]
+
+
 def test_stream_replays_missed_batches_after_reconnect(live_server: str) -> None:
     with httpx.Client(base_url=live_server, timeout=5) as http:
         stream_id = http.get("/api/matches").json()["stream"]

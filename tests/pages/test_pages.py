@@ -241,8 +241,11 @@ async def test_match_that_never_had_a_date(site: Site) -> None:
     assert "26.12.2026" not in html and "Verschoben" not in html
     assert "startDate" not in structured(html)
     assert PATH not in await site.html("/spiel/freiburg-leipzig-2026-12-26")
-    text = (await site.get("/api/matches")).text
-    assert "kickoff_known" not in text and "kicked_off" not in text
+    response = await site.get("/api/matches")
+    # Browsers need to know that the kickoff is a placeholder: it is no TV slot.
+    known = {match["id"]: match["kickoff_known"] for match in response.json()["matches"]}
+    assert known == {"af-1": False, "af-2": True}
+    assert "kicked_off" not in response.text
 
     # The first real date is not a postponement.
     await site.show(fixture(kickoff=START + timedelta(days=2)), other)

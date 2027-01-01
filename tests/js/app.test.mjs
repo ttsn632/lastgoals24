@@ -332,5 +332,7 @@ test("the channels stand in the match detail, not in the list, and follow the ki
   const moved = { ...match("live", "bl1", "first_half"), kickoff: "2026-12-27T14:30:00Z" }; // a Sunday
   page.send({ stream: "s", version: (version += 1), matches: [moved], removed: [], events: [] });
   assert.equal(shown(), `📺 DAZN${note}`);
+  page.send({ stream: "s", version: (version += 1), matches: [{ ...moved, kickoff_known: false }], removed: [], events: [] });
+  assert.equal(shown(), `📺 Sky · DAZN${note}`); // the Sunday is only a placeholder now
   await $("md-close").fire("click");
 });
