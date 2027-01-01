@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated
 from urllib.parse import parse_qsl, quote, urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,6 +39,7 @@ from backend.security import content_security_policy
 from backend.static_files import VersionedStaticFiles
 from backend.stats import IpNetwork, StatsResponse, VisitorStats, client_ip, in_networks
 from backend.store import GOAL_BUFFER_SIZE, MatchStore
+from backend.tv_rights import TvGuide, TvRights, current_tv_rights, visitor_country
 
 if TYPE_CHECKING:
     from backend.accounts.routes import Accounts
@@ -75,6 +77,8 @@ class MatchesResponse(BaseModel):
     """How many entries the "Letzte Tore" box shows, after the league filter."""
     goal_buffer_size: int
     """How many goals (and as many red cards) server and client keep."""
+    tv: TvGuide
+    """TV channels by league, for the country of this visitor."""
 
 
 class HealthResponse(BaseModel):
@@ -107,6 +111,7 @@ class AppState:
     poller: Poller
     stats: VisitorStats
     pages: MatchPages
+    tv: TvRights
     accounts: Accounts | None = None
     """The API for the app, None unless `ENABLE_ACCOUNTS` is set."""
 
@@ -131,7 +136,8 @@ def create_app(
         goal_teaser=timedelta(seconds=settings.goal_teaser_seconds),
     )
     broadcaster = Broadcaster(replay_size=settings.sse_replay_buffer)
-    pages = MatchPages(settings, provider, store)
+    tv = current_tv_rights()
+    pages = MatchPages(settings, provider, store, tv=tv)
     state = AppState(
         settings=settings,
         store=store,
@@ -146,8 +152,10 @@ def create_app(
             else "",
         ),
         pages=pages,
+        tv=tv,
     )
     excluded_networks = settings.stats_excluded_networks()
+    zone = ZoneInfo(settings.timezone)
 
     accounts: Accounts | None = None
     if settings.enable_accounts:
@@ -231,12 +239,13 @@ def create_app(
         return response
 
     @app.get("/api/matches", response_model=MatchesResponse)
-    async def get_matches() -> MatchesResponse:
+    async def get_matches(request: Request) -> MatchesResponse:
         """Complete current state: all matches of the day plus the last goals and red cards."""
+        now = datetime.now(UTC)
         return MatchesResponse(
             stream=store.stream_id,
             version=store.version,
-            generated_at=datetime.now(UTC),
+            generated_at=now,
             provider=provider.name,
             leagues=list(store.leagues.values()),
             matches=sort_matches(store.matches.values(), store.leagues),
@@ -246,6 +255,7 @@ def create_app(
             recent_red_cards=list(reversed(store.recent_red_cards)),
             recent_goals_limit=settings.recent_goals_limit,
             goal_buffer_size=GOAL_BUFFER_SIZE,
+            tv=state.tv.guide(visitor_country(request.headers), now.astimezone(zone).date()),
         )
 
     @app.get("/api/matches/{match_id}/timeline")

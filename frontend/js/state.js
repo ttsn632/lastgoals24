@@ -20,6 +20,7 @@ export function stateFromSnapshot(snapshot) {
     matches: new Map(snapshot.matches.map((m) => [m.id, m])),
     layout: snapshot.layout,
     chances: chancesByMatch(snapshot.chances),
+    tv: snapshot.tv ?? null, // channels by league, see tv.js
     recentGoalsLimit: snapshot.recent_goals_limit,
     goalBufferSize: snapshot.goal_buffer_size,
     recentGoals: [...snapshot.recent_goals],

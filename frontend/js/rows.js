@@ -40,7 +40,8 @@ export class MatchRow {
     this.halftime = h("span", { class: "m-ht" });
     // The middle opens the match detail ("Spielstatistik").
     this.button = h("button", { type: "button", class: "m-score" }, this.score, this.halftime);
-    // Line for a short live note ("Großchance"); takes no space while empty.
+    // Line for the TV channels; a short live note ("Großchance") takes their place,
+    // so the card keeps its height. Takes no space while empty.
     this.hint = h("span", { class: "m-hint", role: "cell" });
     this.node = h(
       "div",
@@ -64,18 +65,19 @@ export class MatchRow {
 
   /**
    * Show `match`. `goal` tells which sides scored within the last minute
-   * (`{ home, away }`, see `goalHighlights`), `chance` the side with a big chance. Only what changed is written.
+   * (`{ home, away }`, see `goalHighlights`), `chance` the side with a big chance,
+   * `tv` the line with the channels. Only what changed is written.
    */
-  update({ match, league, goal = null, chance = null }) {
+  update({ match, league, goal = null, chance = null, tv = "" }) {
     const shown = this.shown;
     const scored = { home: Boolean(goal?.home), away: Boolean(goal?.away) };
-    if (shown && shown.match === match && shown.league === league && shown.chance === chance && shown.scored.home === scored.home && shown.scored.away === scored.away) return;
-    this.shown = { match, league, scored, chance };
+    if (shown && shown.match === match && shown.league === league && shown.chance === chance && shown.tv === tv && shown.scored.home === scored.home && shown.scored.away === scored.away) return;
+    this.shown = { match, league, scored, chance, tv };
 
     const phase = phaseOf(match);
     const fresh = scored.home || scored.away;
     this.pulsing &&= fresh; // without motion there is no animationend: the tint goes with the highlight
-    setClass(this.node, `match is-${phase}${fresh ? " goal-fresh" : ""}${this.pulsing ? " match--goal" : ""}`);
+    setClass(this.node, `match is-${phase}${fresh ? " goal-fresh" : ""}${this.pulsing ? " match--goal" : ""}${tv ? " has-tv" : ""}`);
     if (shown?.match.id !== match.id) {
       setAttr(this.node, "data-id", match.id);
       setAttr(this.button, "data-detail", match.id);
@@ -114,7 +116,8 @@ export class MatchRow {
       this.setPulse(true);
     }
 
-    setText(this.hint, chance ? `⚡ Großchance ${match[chance].name}` : "");
+    setText(this.hint, chance ? `⚡ Großchance ${match[chance].name}` : tv);
+    setAttr(this.hint, "title", !chance && tv ? tv : null); // long lines are cut off
     setClass(this.hint, `m-hint${chance ? " match__hint--danger" : ""}`);
 
     const ht = match.halftime_score;

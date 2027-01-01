@@ -8,6 +8,8 @@ import threading
 import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from datetime import date
 
 import httpx
 import pytest
@@ -464,3 +466,15 @@ async def test_missing_events_are_loaded_once_and_broadcast() -> None:
     assert isinstance(batch, ChangeBatch)
     assert [match.id for match in batch.matches] == ["m1"]
     assert batch.version == snapshot["version"] == 2
+
+
+async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -> None:
+    current = state(app).tv
+    state(app).tv = replace(current, valid_from=date.min, valid_until=date.max)
+    async with client(app) as http:
+        austria = (await http.get("/api/matches", headers={"CF-IPCountry": "AT"})).json()["tv"]
+        default = (await http.get("/api/matches")).json()["tv"]
+    assert (austria["country"], default["country"]) == ("AT", "DE")
+    assert "in Österreich" in austria["note"]
+    assert austria["leagues"]["218"] == {"text": "Sky · teils Free-TV: ORF 1", "only_team": None}
+    assert "218" not in default["leagues"]  # not reliably known for Germany

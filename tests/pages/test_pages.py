@@ -653,3 +653,24 @@ async def test_provider_failure_is_tried_again(site: Site) -> None:
     provider.down = False
     await site.pages.sync_once()
     assert "B. Beispiel" in await site.html(PATH)
+
+
+async def test_page_names_the_channels_for_the_visitors_country(site: Site) -> None:
+    await site.show(fixture(), fixture(id="af-2", league=LOWER.key, home=Team(name="Persepolis")))
+    default = await site.html(PATH)
+    assert "📺 Sky · DAZN · teils Free-TV: SAT.1, RTL" in default
+    assert "TV-Rechte der Liga in Deutschland" in default
+    turkey = (await site.get(PATH, CF_IPCountry="TR")).text
+    assert "📺 S Sport Plus<" in turkey
+    assert "TV-Rechte der Liga in der Türkei" in turkey
+    assert "📺" not in await site.html("/spiel/persepolis-leipzig-2026-12-26")
+
+    await site.show(fixture(status=MatchStatus.CANCELLED))
+    assert "📺" not in await site.html(PATH)
+
+
+async def test_page_outside_of_the_season_names_no_channels(site: Site) -> None:
+    later = START + timedelta(days=365)
+    site.clock.now = later
+    await site.show(fixture(kickoff=later))
+    assert "📺" not in await site.html("/spiel/dortmund-leipzig-2027-12-26")

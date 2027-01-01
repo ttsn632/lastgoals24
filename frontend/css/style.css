@@ -124,6 +124,8 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: var(--radius-row); box-shadow: var(--shadow-card);
 }
 .match:hover { background: var(--row-hover); }
+.match.has-tv { min-height: var(--row-height-tv); }
+.has-tv .m-middle { padding-top: 3px; }
 
 .m-league { grid-area: league; }
 .m-time { grid-area: time; }
@@ -310,6 +312,8 @@ a.m-name:hover { text-decoration: underline; }
 .md-teams.is-live .md-score b { background: var(--score-live-bg); color: var(--score-live-text); }
 .md-score small { color: var(--muted); font-weight: 500; font-size: var(--font-size-tiny); white-space: nowrap; }
 .md-kickoff { margin: 0; padding: 0 16px 8px; text-align: center; color: var(--muted); }
+.md-tv { margin: 0; padding: 0 16px 10px; text-align: center; font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.md-tv small { display: block; color: var(--muted); font-size: var(--font-size-tiny); }
 .md-empty { margin: 0; padding: 8px 16px; color: var(--muted); text-align: center; font-size: var(--font-size-small); }
 
 .md-timeline { list-style: none; margin: 0; padding: 0 12px; }
@@ -341,6 +345,7 @@ a.m-name:hover { text-decoration: underline; }
 .footer { border-top: 1px solid var(--border); padding: 14px 0 80px; color: var(--muted); font-size: var(--font-size-small); }
 .footer-inner { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 .footer-sep { opacity: 0.6; }
+.footer-note { margin-left: auto; font-size: var(--font-size-tiny); }
 .legal-date { margin-top: 12px !important; color: var(--muted); font-size: var(--font-size-small); }
 .modal a { color: inherit; }
 
@@ -435,6 +440,7 @@ a.m-name:hover { text-decoration: underline; }
   .m-team .crest { width: var(--crest-size-phone); height: var(--crest-size-phone); }
   .m-team .crest-badge { font-size: var(--crest-font-phone); }
   .score { min-width: 42px; padding: 0 3px; }
+  .footer-note { margin-left: 0; }
 
   /* "Letzte Tore": the same short names, fitted in the same way. */
   .goal { grid-template-columns: 50px minmax(0, 1fr) minmax(36px, max-content) minmax(0, 1fr) 26px; }

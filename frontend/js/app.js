@@ -18,6 +18,7 @@ import { fitTeamNames, MatchRow, teamCrest, teamName } from "./rows.js";
 import { GoalSound, soundSettings } from "./sound.js";
 import { applyBatch, classifyBatch, goalHighlights, goalsMissed, isBehind, matchesForTab, shownEvents, stateFromSnapshot, tabCounts, unknownLeague, visibleLeagueKeys } from "./state.js";
 import { LiveSync } from "./sync.js";
+import { tvLine } from "./tv.js";
 
 const ALERT_MAX_AGE_MS = 90_000; // do not ring for goals older than this (e.g. after a reconnect)
 const TOAST_MS = 5000;
@@ -91,7 +92,12 @@ function renderTicker() {
   const now = Date.now() + serverOffsetMs;
   const highlights = goalHighlights(state, now);
   const matches = matchesForTab(state, { tab: ui.tab, query: ui.query, leagues: ui.leagues });
-  matchList.render(matches.map((match) => ({ match, league: leagueOf(match.league), goal: highlights.get(match.id), chance: state.chances.get(match.id) })));
+  matchList.render(
+    matches.map((match) => {
+      const league = leagueOf(match.league);
+      return { match, league, goal: highlights.get(match.id), chance: state.chances.get(match.id), tv: tvLine(state.tv, league, match) };
+    }),
+  );
   $("ticker").hidden = matches.length === 0;
   $("ticker-empty").hidden = matches.length > 0;
   if (matches.length === 0) setText($("ticker-empty"), emptyText());
@@ -253,9 +259,10 @@ function renderDetail() {
   }
   const phase = phaseOf(match);
   const league = leagueOf(match.league);
-  // The frame is only built again for another match, at kickoff or when names, crests or the kickoff time change.
-  const key = JSON.stringify([match.id, phase === "upcoming", match.home, match.away, league, match.kickoff]);
-  if (detail.key !== key) buildDetail(match, league, key);
+  const tv = tvLine(state.tv, league, match);
+  // The frame is only built again for another match, at kickoff or when names, crests, the kickoff time or the channels change.
+  const key = JSON.stringify([match.id, phase === "upcoming", match.home, match.away, league, match.kickoff, tv]);
+  if (detail.key !== key) buildDetail(match, league, tv, key);
   if (phase === "upcoming") return;
 
   const ht = match.halftime_score ? `Halbzeit ${match.halftime_score.home}:${match.halftime_score.away}` : "";
@@ -269,7 +276,7 @@ function renderDetail() {
   }
 }
 
-function buildDetail(match, league, key) {
+function buildDetail(match, league, tv, key) {
   const head = h(
     "div",
     { class: "md-league", "--league": league.color },
@@ -277,12 +284,14 @@ function buildDetail(match, league, key) {
     h("span", { class: "league-name", text: league.name }),
     h("span", { class: "country", text: countryLabel(league) }),
   );
+  const channels = tv && h("p", { class: "md-tv" }, tv, h("small", { text: state.tv.note }));
   if (phaseOf(match) === "upcoming") {
     detail = { key };
     $("md-body").replaceChildren(
       head,
       h("div", { class: "md-teams" }, h("span", { class: "md-home", text: match.home.name }), h("span", { class: "md-vs", text: "–" }), h("span", { class: "md-away", text: match.away.name })),
       h("p", { class: "md-kickoff" }, "Anstoß: ", h("b", { text: formatKickoffLong(match.kickoff) })),
+      ...(channels ? [channels] : []),
     );
     return;
   }
@@ -297,7 +306,7 @@ function buildDetail(match, league, key) {
   );
   const timeline = h("div");
   detail = { key, teams, score, note, timeline, shownTimeline: null };
-  $("md-body").replaceChildren(head, teams, timeline);
+  $("md-body").replaceChildren(head, teams, ...(channels ? [channels] : []), timeline);
 }
 
 function renderTimeline(match) {

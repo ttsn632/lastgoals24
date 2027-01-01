@@ -1,0 +1,1578 @@
+{
+  "season": "2026/27",
+  "valid_from": "2026-07-01",
+  "valid_until": "2027-06-30",
+  "entries": [
+    {
+      "league": "Bundesliga",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky",
+        "DAZN"
+      ],
+      "free_tv": [
+        "SAT.1",
+        "RTL"
+      ],
+      "free_tv_scope": "some",
+      "note": "Die DFL hat die nationalen Medienrechte für die Saisons 2025/26 bis 2028/29 vergeben, die Saison 2026/27 ist also abgedeckt. Sky zeigt das Freitagsspiel um 20:30 Uhr, alle Samstags-Einzelspiele um 15:30 Uhr und das Topspiel am Samstag um 18:30 Uhr. DAZN zeigt die Samstagskonferenz um 15:30 Uhr und die Sonntagsspiele. SAT.1 zeigt neun Spiele live im Free-TV: die Saisoneröffnung, die Freitagsspiele vor und nach der Winterpause, den Supercup und die Relegation. Laut Fussballdaten darf RTL in der Saison 2026/27 bis zu zehn Bundesliga-Spiele live im Free-TV zeigen. Laut anstosszeiten.de sind das zusätzlich frei empfangbare Übertragungen von Sky. Die ARD (Sportschau) und Sport1 zeigen nur Zusammenfassungen, keine Live-Spiele.",
+      "sources": [
+        "https://www.bundesliga.com/de/bundesliga/news/bundesliga-spiele-im-fernsehen-tv-sender-rtl-dazn-sky-prime-363",
+        "https://www.sky.de/sport/fussball/bundesliga/rechte",
+        "https://www.kicker.de/fussball-uebertragungsrechte-ab-2025-26-wer-zeigt-was-1076525/artikel",
+        "https://www.fussballdaten.de/news/bundesliga-uebertragung-2026-27-wer-zeigt-spiele-live-tv-stream/",
+        "https://anstosszeiten.de/bundesliga/tv/",
+        "https://videoschiri.com/anbieter/sat1"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky",
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut Sky hat Sky die Bundesliga-Rechte für 2025/26 bis 2028/29 auch für Österreich erworben. Dort zeigt Sky sieben der neun festen Anstoßzeiten, darunter den Freitagabend. Die Angabe zu DAZN (Samstagskonferenz und Sonntagsspiele) beruht auf einem Bericht von kicker.at über die DFL-Vergabe. Eine ausdrückliche Bestätigung von DAZN für Österreich habe ich nicht gefunden. Zu Free-TV-Livespielen der deutschen Bundesliga in Österreich gibt es keine gesicherte Information. Die Berichte über Sky Österreich und den ORF betreffen die österreichische Bundesliga, nicht die deutsche.",
+      "sources": [
+        "https://www.sky.at/sport/fussball/bundesliga/rechte",
+        "https://sport.sky.de/fussball/artikel/alles-zu-den-tv-rechten-der-bundesliga-und-2-bundesliga-so-seht-ihr-die-bundesliga-ab-sommer-2025-auf-sky/13267402/34349",
+        "https://www.kicker.at/tv-rechte-dazn-sichert-sich-die-bundesliga-konferenz-ab-2025-1071925/artikel"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky",
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut Sky gelten dessen Rechte für 2025/26 bis 2028/29 auch für die Schweiz. Laut watson.ch braucht man in der Schweiz ab 2025/26 zwei Abos: Sky zeigt das Freitagsspiel und alle Samstags-Einzelspiele inklusive Topspiel, DAZN die Konferenz und die Sonntagsspiele. Zu Free-TV-Livespielen in der Schweiz habe ich keine gesicherte Information gefunden.",
+      "sources": [
+        "https://www.sky.de/sport/fussball/bundesliga/rechte",
+        "https://www.watson.ch/sport/fussball/118866628-bundesliga-im-tv-sky-und-dazn-sichern-sich-mit-neuem-deal-die-rechte",
+        "https://www.watson.ch/sport/medien/566431657-schweizer-fussballfans-vor-dem-tv-verliert-blue-die-champions-league",
+        "https://www.schweizer-illustrierte.ch/news/saison-202526-hier-laufen-die-bundesliga-ubertragungen-848247"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "TR",
+      "confidence": "mittel",
+      "subscription": [
+        "S Sport Plus"
+      ],
+      "free_tv": [],
+      "note": "Laut Berichten vom April 2025 hat die Saran Media Group die Rechte an der Bundesliga und der 2. Bundesliga ab 2025/26 für vier Spielzeiten erworben, also auch für 2026/27. Übertragen wird über die Bezahlplattform S Sport Plus. Der frühere Vertrag mit beIN Sports lief nur bis 2025. Eine spätere Bestätigung speziell für 2026/27 habe ich nicht gefunden. Zu Free-TV-Livespielen gibt es keine Information.",
+      "sources": [
+        "https://www.futbolekonomi.com/index.php/haberler-makaleler/ekonomi/103-manet/6376-bundesliga-ve-bundesliga-2-yayn-haklar-4-yl-daha-saran-media-groupta.html",
+        "https://bandirmamanset.com/haber/bundesliga_evine_geri_donuyor-56921.html",
+        "https://www.aa.com.tr/tr/futbol/almanya-ligi-maclari-2025e-kadar-bein-sports-turkiyede-yayimlanacak/2306606"
+      ]
+    },
+    {
+      "league": "Bundesliga",
+      "country": "GB",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky Sports",
+        "Prime Video"
+      ],
+      "free_tv": [
+        "BBC iPlayer",
+        "That's Football (YouTube)",
+        "The Overlap (YouTube)"
+      ],
+      "free_tv_scope": "some",
+      "note": "Die Bundesliga hat ab 2025/26 mehrjährige Verträge für Großbritannien und Irland geschlossen. Sky Sports zeigt exklusiv das Topspiel am Samstagabend (17:30 Uhr britischer Zeit). Die BBC streamt alle Freitagsspiele kostenlos auf BBC iPlayer und BBC Sport digital. Prime Video bietet Spiele per Pay-per-View an. Die YouTube-Kanäle That's Football und The Overlap haben ebenfalls Rechte an Live-Spielen. Wie lange die Verträge genau laufen, wurde nicht genannt. Dass 2026/27 abgedeckt ist, leite ich aus der Angabe »mehrjährig« ab. Die BBC-Spiele laufen nur als Stream, nicht im linearen Fernsehen.",
+      "sources": [
+        "https://www.sportcal.com/media/bundesliga-renews-sky-adds-bbc-prime-video-youtube-to-expand-uk-reach/",
+        "https://www.sportcal.com/analyst-comment/bundesliga-adopts-multi-layered-media-rights-strategy-in-uk/",
+        "https://www.sportspro.com/news/broadcast-ott/media-rights/bundesliga-uk-tv-rights-bbc-sky-sports-amazon-mark-goldbridge-august-2025/",
+        "https://www.broadcastnow.co.uk/broadcasting/sky-prime-video-bbc-and-youtube-channels-pick-up-bundesliga-rights/5208023.article"
+      ]
+    },
+    {
+      "league": "2. Bundesliga",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [
+        "RTL",
+        "SAT.1"
+      ],
+      "free_tv_scope": "some",
+      "note": "Die DFL hat die Medienrechte für die Saisons 2025/26 bis 2028/29 vergeben, also auch für 2026/27. Sky zeigt im Pay-TV alle Spiele der 2. Bundesliga live, sowohl als Einzelspiele als auch in der Konferenz. Im Free-TV zeigt RTL das Topspiel am Samstag um 20:30 Uhr. Eine Quelle (teltarif) nennt dafür abweichend Sonntagabend um 20:30 Uhr. Ebenfalls im Free-TV hat Sat.1 ein Live-Paket mit dem Eröffnungsspiel der Saison, dem Supercup und den Relegationsspielen. Ein genauer Spielplan für 2026/27 wurde nicht geprüft.",
+      "sources": [
+        "https://www.dfl.de/en/news/dfl-increases-national-media-revenue-to-eur-1-121-billion-per-season-from-2025-26/",
+        "https://amp.bundesliga.com/de/bundesliga/news/dfl-medienrechte-vergabe-tv-partner-clubs-saison-25-26-28-29-29352",
+        "https://www.sky.de/sport/fussball/bundesliga/rechte",
+        "https://sport.sky.de/fussball/artikel/alles-zu-den-tv-rechten-der-bundesliga-und-2-bundesliga-so-seht-ihr-die-bundesliga-ab-sommer-2025-auf-sky/13267402/34349",
+        "https://www.kicker.de/fussball-uebertragungsrechte-ab-2025-26-wer-zeigt-was-1076525/artikel",
+        "https://meedia.de/news/beitrag/18312-dfl-nimmt-mit-den-bundesligarechten-zwei-prozent-mehr-ein.html",
+        "https://www.turi2.de/aktuell/dfl-erloest-durch-bundesliga-medienrechte-2-mehr-geld/",
+        "https://www.teltarif.de/fussball-bundesliga-uebertragungsrechte/news/97279.html?page=all"
+      ]
+    },
+    {
+      "league": "2. Bundesliga",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [],
+      "note": "Laut Sky Austria zeigt Sky Sport in den vier Saisons ab 2025/26 alle 306 Spiele der 2. Bundesliga live, also auch 2026/27. Der Rechtezeitraum läuft bis 2028/29. Gestreamt wird über Sky X. Für einen Free-TV-Sender in Österreich habe ich keine gesicherte Quelle gefunden.",
+      "sources": [
+        "https://www.skysportaustria.at/saisonstart-fuer-die-oesterreichischen-legionaere-der-2-deutschen-bundesliga-alle-spiele-live-bei-sky/",
+        "https://www.skysportaustria.at/noch-mehr-deutsche-bundesliga-bis-2029-bei-sky-in-oesterreich/",
+        "https://www.sky.at/sport/fussball/bundesliga/rechte"
+      ]
+    },
+    {
+      "league": "2. Bundesliga",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [],
+      "note": "Laut Swisscom und Quickline enthält das Sky-Sport-Paket alle Spiele der 2. Bundesliga. Diese Angaben beziehen sich aber auf das aktuelle Angebot. Eine ausdrückliche Bestätigung, dass der Vertrag auch die Saison 2026/27 abdeckt, habe ich nicht gefunden. Eine Statistik-Seite führt außerdem OneFootball als Pay-per-View-Angebot. Das ist jedoch keine offizielle Quelle und nicht für 2026/27 bestätigt, deshalb habe ich OneFootball nicht aufgenommen. Ein Free-TV-Sender ist nicht belegt.",
+      "sources": [
+        "https://www.swisscom.ch/en/residential/tv-subscription/additional-packages/sky-sport.html",
+        "https://www.quickline.ch/tv/live-sport",
+        "https://www.fussball-im-tv.ch/wettbewerbe/bundesliga-2"
+      ]
+    },
+    {
+      "league": "2. Bundesliga",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "S Sport Plus"
+      ],
+      "free_tv": [],
+      "note": "Die Saran Media Group hat ab der Saison 2025/26 einen Vierjahresvertrag für die Bundesliga und die 2. Bundesliga. Damit ist 2026/27 abgedeckt. Die Spiele laufen auf der Streaming-Plattform S Sport Plus. Der frühere Rechteinhaber beIN Sports Türkiye hatte die Rechte nur bis 2025. Ein Free-TV-Sender ist nicht belegt.",
+      "sources": [
+        "https://ajansspor.com/haber/saran-groupdan-futbolseverlere-bundesliga-mujdesi-696347",
+        "https://www.futbolekonomi.com/index.php/haberler-makaleler/ekonomi/103-manet/6376-bundesliga-ve-bundesliga-2-yayn-haklar-4-yl-daha-saran-media-groupta.html",
+        "https://hangikanalda.tr/bundesliga/",
+        "https://www.aa.com.tr/tr/futbol/almanya-ligi-maclari-2025e-kadar-bein-sports-turkiyede-yayimlanacak/2306606"
+      ]
+    },
+    {
+      "league": "2. Bundesliga",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Die gefundenen Quellen betreffen nur die Bundesliga, nicht die 2. Bundesliga. Für die Bundesliga gibt es ab 2025/26 mehrjährige Verträge mit Sky Sports, BBC, Prime Video (Pay-per-View) und den YouTube-Kanälen The Overlap und That's Football. Einen britischen Rechteinhaber speziell für die 2. Bundesliga in der Saison 2026/27 habe ich nicht gefunden. Weitere Suchen waren nicht möglich, weil das Suchlimit erreicht war.",
+      "sources": [
+        "https://www.dfl.de/en/news/bundesliga-international-unveils-multi-layered-strategy-in-uk-ireland/",
+        "https://www.sportspro.com/news/broadcast-ott/media-rights/bundesliga-uk-tv-rights-bbc-sky-sports-amazon-mark-goldbridge-august-2025/",
+        "https://en.wikipedia.org/wiki/Bundesliga"
+      ]
+    },
+    {
+      "league": "3. Liga",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "MagentaSport"
+      ],
+      "free_tv": [
+        "ARD",
+        "Dritte Programme"
+      ],
+      "free_tv_scope": "some",
+      "note": "2026/27 ist die letzte Saison des laufenden Rechtevertrags (2023/24 bis 2026/27). MagentaSport zeigt alle 380 Spiele live, als Einzelspiele und in der Konferenz; 312 davon laufen exklusiv dort. Die ARD hat von MagentaSport eine Sublizenz. Laut kicker und anderen Quellen zeigen die ARD und ihre Dritten Programme 68 Spiele live im frei empfangbaren Fernsehen, bis zu zwei pro Spieltag. Welche Dritten Programme konkret welche Spiele zeigen, wurde nicht einzeln geprüft. Ab 2027/28 bis 2030/31 hat die Telekom die Rechte erneut erhalten (laut DFB).",
+      "sources": [
+        "https://www.kicker.de/dfb-schreibt-die-medienrechte-fuer-die-3-liga-neu-aus-1208483/artikel",
+        "https://www.dfb.de/news/detail/ard-und-3-programme-zeigen-weiterhin-spiele-der-3-liga-live-252475?no_cache=1&cHash=e026de3d283c0286c3bd3d96f3d425b5",
+        "https://www.quotenmeter.de/n/137488/magentatv-sichert-sich-die-3-liga-exklusiv",
+        "https://www.telekom.com/de/medien/medieninformationen/detail/bald-noch-mehr-exklusive-3-liga-spiele-magentasport-magentatv-1040852",
+        "https://www.dwdl.de/nachrichten/93423/einigung_mit_der_telekom_ard_uebertraegt_3_liga_auch_kuenftig_live/",
+        "https://www.ran.de/fussball/dritte-liga/news/ard-erwirbt-live-rechte-an-der-3-liga-bis-2027-176726",
+        "https://anstosszeiten.de/3-liga/tv/",
+        "https://www.kicker.de/3-liga-tv-uebertragungen-und-anstosszeiten-1132354/artikel",
+        "https://www.dfb.de/news/medienrechte-der-3-liga-fuer-die-spielzeiten-2027/2028-bis-2030/2031-vergeben"
+      ]
+    },
+    {
+      "league": "3. Liga",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für Österreich wurde kein Sender für 2026/27 gefunden. Die Rechte von MagentaSport und der ARD gelten für den deutschen Markt. Laut einer Pressemitteilung von OneFootball und DFB aus dem Jahr 2024 sollten Spiele der 3. Liga über DFB Play bzw. OneFootball weltweit abrufbar sein, mit Ausnahmen durch Geoblocking. Ob das für Österreich in der Saison 2026/27 gilt, war nicht zu bestätigen. Diese Angabe wurde daher nicht als Sender übernommen.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2024/08/08/onefootball-to-distribute-dfb-play-to-international-audiences/",
+        "https://assets.ctfassets.net/furi30ndpl6w/5lZ5PkX5uSB6JyByzWVUjm/5c273534eb8e63e062a93d4b62ac8cb8/OneFootball_x_DFB_Press_Release.pdf"
+      ]
+    },
+    {
+      "league": "3. Liga",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Schweiz wurde kein Sender für 2026/27 gefunden. Die Rechte von MagentaSport und der ARD gelten für den deutschen Markt. DFB Play bzw. OneFootball sollte laut einer Pressemitteilung von 2024 international verfügbar sein, mit Ausnahmen durch Geoblocking. Ob das für die Schweiz in der Saison 2026/27 gilt, war nicht zu bestätigen.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2024/08/08/onefootball-to-distribute-dfb-play-to-international-audiences/",
+        "https://assets.ctfassets.net/furi30ndpl6w/5lZ5PkX5uSB6JyByzWVUjm/5c273534eb8e63e062a93d4b62ac8cb8/OneFootball_x_DFB_Press_Release.pdf"
+      ]
+    },
+    {
+      "league": "3. Liga",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Türkei wurde kein Sender für 2026/27 gefunden. Eine Verfügbarkeit über DFB Play bzw. OneFootball wäre nach der Pressemitteilung von 2024 möglich, war für 2026/27 aber nicht zu bestätigen.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2024/08/08/onefootball-to-distribute-dfb-play-to-international-audiences/"
+      ]
+    },
+    {
+      "league": "3. Liga",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für das Vereinigte Königreich wurde kein Sender für 2026/27 gefunden. OneFootball und DFB Play vertreiben die 3. Liga seit 2024 nicht exklusiv und international, mit Geoblocking-Ausnahmen. Eine konkrete Bestätigung für das Vereinigte Königreich in der Saison 2026/27 wurde nicht gefunden.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2024/08/08/onefootball-to-distribute-dfb-play-to-international-audiences/",
+        "https://www.advanced-television.com/2024/08/08/onefootball-dfb-launch-dfb-play-service/"
+      ]
+    },
+    {
+      "league": "DFB-Pokal",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [
+        "ARD",
+        "RTL"
+      ],
+      "free_tv_scope": "some",
+      "note": "Laut DFB hat Sky die Pay-TV- und Clip-Rechte an allen Spielen des DFB-Pokals der Männer für 2026/27 bis 2029/30 erhalten. Sky zeigt damit als einziger Pay-Anbieter alle Partien live. Die ARD hat eines der beiden Free-TV-Pakete mit 7 bzw. 8 Spielen pro Saison bekommen. Das zweite Free-TV-Paket war bei der ersten Vergabe noch offen. Dass es an RTL ging, stützt sich nur auf Sekundärquellen: bvb-spielplan.de, das sich auf DWDL beruft, und Wikipedia. Eine Pressemitteilung von DFB oder RTL dazu habe ich nicht selbst geprüft. Für 2026/27 nennt bvb-spielplan.de 8 Spiele bei der ARD, darunter das Finale, und 7 bei RTL. ARD und ZDF haben die TV-Highlightrechte. Dieselbe Quelle nennt auch das ZDF als Free-TV-Partner. Live-Spiele des ZDF in der Saison 2026/27 sind damit aber nicht belegt. Zusätzlich hat laut bvb-spielplan.de die EU-Kommission im April 2026 die Übernahme von Sky Deutschland durch RTL genehmigt. Die Zuteilung der RTL-Spiele und des Finales würde ich daher nur mit mittlerer Sicherheit angeben.",
+      "sources": [
+        "https://www.dfb.de/news/medienrechte-fuer-die-spielzeiten-2026/2027-bis-2029/2030-vergeben/",
+        "https://www.quotenmeter.de/n/161129/dfb-pokal-rechte-vergeben-rtl-sichert-sich-highlights-zweites-free-tv-paket-offen",
+        "https://www.horizont.net/medien/nachrichten/nur-ein-free-tv-paket-vergeben-zdf-geht-bei-rechtevergabe-fuer-den-dfb-pokal-leer-aus-227716",
+        "https://www.flw24.de//aktuelles/meldungen/aktuelles-aus-den-verbaenden/details/datum/2025/05/dfb-pokal-medienrechte-fuer-die-spielzeiten-2026-2027-bis-2029-2030-vergeben",
+        "https://bvb-spielplan.de/dfb-pokal-uebertragungsrechte-2026-2030/",
+        "https://en.wikipedia.org/wiki/DFB-Pokal"
+      ]
+    },
+    {
+      "league": "DFB-Pokal",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für Österreich in der Saison 2026/27 habe ich keine gesicherte Information zu den Rechteinhabern gefunden. Die Websuche war durch ein Limit eingeschränkt, deshalb konnten keine weiteren Quellen geprüft werden. Die vom DFB vergebenen Rechte an Sky Deutschland, ARD und RTL sind nationale Rechte für Deutschland. Dass sie auch für Österreich gelten, ist nicht belegt.",
+      "sources": [
+        "https://www.dfb.de/news/medienrechte-fuer-die-spielzeiten-2026/2027-bis-2029/2030-vergeben/"
+      ]
+    },
+    {
+      "league": "DFB-Pokal",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Schweiz in der Saison 2026/27 habe ich keine gesicherte Information zu den Rechteinhabern gefunden. Die Websuche war durch ein Limit eingeschränkt. Die DFB-Vergabe für 2026/27 bis 2029/30 betrifft nur die nationalen Rechte für Deutschland.",
+      "sources": [
+        "https://www.dfb.de/news/medienrechte-fuer-die-spielzeiten-2026/2027-bis-2029/2030-vergeben/"
+      ]
+    },
+    {
+      "league": "DFB-Pokal",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Türkei in der Saison 2026/27 habe ich keine gesicherte Information zu den Rechteinhabern gefunden. Die Websuche war durch ein Limit eingeschränkt. Zur Vergabe der internationalen Rechte lag keine verlässliche Quelle vor.",
+      "sources": []
+    },
+    {
+      "league": "DFB-Pokal",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für das Vereinigte Königreich in der Saison 2026/27 habe ich keine gesicherte Information zu den Rechteinhabern gefunden. Die Websuche war durch ein Limit eingeschränkt. Zur Vergabe der internationalen Rechte lag keine verlässliche Quelle vor.",
+      "sources": []
+    },
+    {
+      "league": "Champions League",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN",
+        "Prime Video"
+      ],
+      "free_tv": [
+        "ZDF"
+      ],
+      "free_tv_scope": "final",
+      "note": "Die Saison 2026/27 ist die letzte Saison des laufenden Rechtezyklus 2024–2027. DAZN zeigt die meisten Spiele. Amazon Prime Video zeigt das Topspiel am Dienstag. Das ZDF überträgt nur das Finale live und kostenlos im Free-TV und im Stream. Ab 2027/28 ändert sich das: Dann übernehmen vor allem Paramount+ und Amazon die Rechte.",
+      "sources": [
+        "https://www.kicker.de/us-sender-schlagen-zu-tv-rechte-in-der-champions-league-ab-2027-neu-vergeben-1167729/artikel",
+        "https://www.dslweb.de/champions-league-rechte.php",
+        "https://www.spox.com/fussball/news/champions-league-nicht-mehr-live-dazn-und-amazon-prime-video-zu-dieser-saison-uebernimmt-paramount-die-uebertragung-der-cl/bltf00590f416c3189c",
+        "https://www.laola1.at/de/red/fussball/champions-league/news/us-streaming-giganten-sichern-sich-cl-rechte-ab-2027/"
+      ]
+    },
+    {
+      "league": "Champions League",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky",
+        "CANAL+"
+      ],
+      "free_tv": [],
+      "note": "Laut kicker.at bleibt bis Ende 2026/27 alles wie bisher. Sky zeigt den Großteil der Spiele. Der Rest der Europacup-Spiele wird auf Canal+ und ServusTV aufgeteilt. Laut abseits.at zeigt Canal+ ein Champions-League-Spiel am Mittwoch. Laut diemedien.at hat ServusTV bis 2026/27 bei der Champions League nur Highlights der Dienstagsspiele; seine Live-Spiele gehören zur Europa League und Conference League. Ein frei empfangbarer Sender mit Champions-League-Livespielen ist deshalb nicht gesichert. Die neuen Rechte gelten erst ab 2027/28.",
+      "sources": [
+        "https://www.kicker.at/dazn-canal-sky-co-das-aendert-sich-zur-europacup-saison-2027-28-1215071/artikel",
+        "https://abseits.at/in-depth/fusball-business/fussball-im-abo-dschungel-fans-brauchen-ab-2027-wohl-drei-anbieter/",
+        "https://www.diemedien.at/articles/sportrechte-von-orf-servus-tv-sky-wer-zeigt-ski-alpin-und-nordisch-fussball-formel-1-und-co",
+        "https://www.tt.com/artikel/30933029/tv-rechte-fuer-europacup-neu-vergeben-diese-sender-zeigen-kuenftig-die-champions-league"
+      ]
+    },
+    {
+      "league": "Champions League",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "blue Sport"
+      ],
+      "free_tv": [],
+      "note": "Blue Sport (Swisscom) hat die Rechte für den Zeitraum 2024/25 bis 2026/27 und zeigt alle Spiele live im Pay-TV. Einen frei empfangbaren Sender für die Saison 2026/27 habe ich in den Quellen nicht gefunden. Laut Swisscom hat blue Sport die Champions-League-Rechte auch für die Zeit danach erneut gesichert.",
+      "sources": [
+        "https://www.blueplus.ch/de/sport/champions-league",
+        "https://www.kleinreport.ch/news/uefa-champions-league-weiter-bei-blue-sport-100837/",
+        "https://www.4-4-2.com/wettbewerbe/champions-league/blue-sport-tv-rechte-champions-league-bis-2027/",
+        "https://www.swisscom.ch/en/about/news/2026/04/30-bluesport.html"
+      ]
+    },
+    {
+      "league": "Champions League",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "tabii"
+      ],
+      "free_tv": [
+        "TRT 1",
+        "TRT Spor"
+      ],
+      "free_tv_scope": "some",
+      "note": "Die staatliche Rundfunkanstalt TRT hat die Rechte für die Saisons 2024/25, 2025/26 und 2026/27. Das hat auch die türkische Kommunikationsdirektion (İletişim Başkanlığı) bestätigt. Übertragen wird auf TRT-Sendern und über die Digitalplattform tabii. Laut Sözcü laufen die Spiele türkischer Teams kostenlos. Welche Spiele genau frei und welche nur über tabii laufen, ist nicht im Detail belegt.",
+      "sources": [
+        "https://www.iletisim.gov.tr/turkce/haberler/detay/trt-sampiyonlar-ligi-yayin-haklari-icin-100-milyon-euro-teklif-vermis-bunun-yarisi-zarar-yazar-iddiasina-iliskin-aciklama",
+        "https://www.aa.com.tr/tr/gundem/trtnin-sampiyonlar-ligi-yayin-haklari-icin-100-milyon-avro-teklif-verdigi-iddiasi-yalanlandi/3119125",
+        "https://www.sozcu.com.tr/trt-sampiyonlar-ligi-avrupa-ligi-ve-uefa-konferans-ligi-maclarini-ucretsiz-mi-yayinlayacak-p18141",
+        "https://tr.wikipedia.org/wiki/UEFA_%C5%9Eampiyonlar_Ligi'ni_yay%C4%B1nlayan_televizyon_kanallar%C4%B1_listesi"
+      ]
+    },
+    {
+      "league": "Champions League",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "TNT Sports",
+        "HBO Max",
+        "Prime Video"
+      ],
+      "free_tv": [],
+      "note": "Im Rechtezyklus 2024–2027 zeigt TNT Sports den Großteil der Spiele, im Stream über HBO Max. Amazon Prime Video zeigt exklusiv das Topspiel am Dienstag, also 17 Spiele pro Saison. Einen frei empfangbaren Sender mit Livespielen habe ich nicht gefunden. Ab 2027/28 übernimmt Paramount+ die Rechte von TNT Sports.",
+      "sources": [
+        "https://www.livesoccertv.com/competitions/international/uefa-champions-league/watch/great-britain/",
+        "https://uk.sports.yahoo.com/news/watch-champions-league-2027-major-122454689.html",
+        "https://en.wikipedia.org/wiki/Sports_broadcasting_contracts_in_the_United_Kingdom",
+        "https://www.sportbible.com/football/football-news/champions-league/champions-league-tv-rights-uefa-tnt-sports-bbc-439614-20240429"
+      ]
+    },
+    {
+      "league": "Europa League",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "RTL+",
+        "Sky"
+      ],
+      "free_tv": [
+        "RTL",
+        "NITRO"
+      ],
+      "free_tv_scope": "some",
+      "note": "RTL Deutschland hält die Rechte an der Europa League für den Zyklus 2024/25 bis 2026/27. Alle Spiele und die Konferenz laufen beim kostenpflichtigen Streamingdienst RTL+. Pro Spieltag zeigen RTL oder NITRO mindestens ein ausgewähltes Spiel im Free-TV. Laut Sky Sport teilen sich Sky und RTL in der Saison 2026/27 die Übertragungsrechte. Wie viele Spiele Sky zeigt und wie der Vertrag genau aussieht, konnte ich nicht aus einer zweiten Quelle bestätigen.",
+      "sources": [
+        "https://www.dwdl.de/nachrichten/92065/free_und_paytv_rtl_verlngert_europaleaguerechte/",
+        "https://www.sportcal.com/media/rtl-retains-uefa-europa-league-conference-league-rights-in-germany-for-2024-27/",
+        "https://www.test.de/Fussball-live-im-TV-Diese-Sender-zeigen-Fussball-5767801-0/",
+        "https://www.fussballdaten.de/news/europa-league-uebertragung-2026-27-alle-spiele-live-tv-stream/",
+        "https://www.tv-angebote.de/europa-league-rtl-plus/",
+        "https://sport.sky.de/fussball/artikel/europa-league-uebertragung-live-im-tv-und-stream/12530967/34172"
+      ]
+    },
+    {
+      "league": "Europa League",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "CANAL+"
+      ],
+      "free_tv": [
+        "ServusTV"
+      ],
+      "free_tv_scope": "some",
+      "note": "ServusTV und der Stream ServusTV On zeigen ein Topspiel pro Spieltag kostenlos. Laut Quellen aus der Saison 2025/26 läuft dieses Spiel auch gratis bei Joyn. Die übrigen Spiele laufen im Pay-TV bei CANAL+, zum Beispiel Salzburg gegen AC Milan laut heute.at. Für 2025/26 nennen Quellen außerdem Sky und Sky X. Eine offizielle Rechteliste speziell für Österreich in der Saison 2026/27 konnte ich nicht direkt prüfen. Die Angaben zu 2026/27 stammen daher vor allem aus aktuellen Medienberichten.",
+      "sources": [
+        "https://www.heute.at/s/hier-siehst-du-salzburg-und-sturm-in-der-europa-league-120266919",
+        "https://videoschiri.at/europa-league-live-streaming/",
+        "https://www.fussballtv.at/europa-league-heute-live-tv/",
+        "https://www.servustv.com/de/content/artikel/PNZPWU7E6G0PGIA/uefa-europa-league-2025-26-sturm-graz-vs-brann-bergen-im-kostenlosen-livestream-und-tv",
+        "https://www.livesoccertv.com/competitions/international/uefa-europa-league/watch/austria/"
+      ]
+    },
+    {
+      "league": "Europa League",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "blue Sport"
+      ],
+      "free_tv": [
+        "SRF",
+        "RTS",
+        "RSI"
+      ],
+      "free_tv_scope": "some",
+      "note": "blue Sport hält alle Rechte und zeigt das komplette Angebot einschließlich Konferenz. Die SRG-Sender SRF, RTS und RSI zeigen über eine Sublizenz je ein Spiel pro Spieltag kostenlos. Das gilt bis einschließlich Saison 2026/27. Laut Berichten schränken die Lizenzbedingungen ein, welche Spiele die SRG auswählen kann, etwa Spiele mit Schweizer Clubs. Die UEFA nennt für die Schweiz die Partner blue und SRG.",
+      "sources": [
+        "https://www.uefa.com/uefaeuropaleague/news/028d-1ae6d62165d6-69b17b354deb-1000--where-to-watch-the-europa-league-tv-broadcast-partners-li/",
+        "https://zattoo.com/ch/tv-tipps/sport/europa-league-spiele-im-livestream",
+        "https://www.20min.ch/story/srf-zeigt-nicht-yb-und-basel-sondern-aston-villa-gegen-bologna-103421502"
+      ]
+    },
+    {
+      "league": "Europa League",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "tabii"
+      ],
+      "free_tv": [
+        "TRT"
+      ],
+      "free_tv_scope": "some",
+      "note": "TRT hält die Rechte für die Saisons 2024/25 bis 2026/27. Gestreamt wird über die TRT-Plattform tabii. Die UEFA nennt TRT als Partner in der Türkei. Ab 2027/28 gehen die Rechte an Exxen, für die Saison 2026/27 ist das also noch nicht relevant. Welche TRT-Kanäle die einzelnen Spiele zeigen, etwa TRT 1 oder TRT Spor, konnte ich nicht gesichert prüfen.",
+      "sources": [
+        "https://www.uefa.com/uefaeuropaleague/news/028d-1ae6d62165d6-69b17b354deb-1000--where-to-watch-the-europa-league-tv-broadcast-partners-li/",
+        "https://www.sporekrani.com/home/league/uefa-avrupa-ligi",
+        "https://www.hurriyet.com.tr/sporarena/sampiyonlar-ligi-ve-avrupa-kupalarinin-yayin-haklari-exxenin-oldu-43375425",
+        "https://www.ekonomim.com/spor/sampiyonlar-ligi-ve-avrupa-kupalarinin-yayin-haklarini-alan-kurum-belli-oldu-haberi-930827",
+        "https://www.livesoccertv.com/competitions/international/uefa-europa-league/watch/austria/"
+      ]
+    },
+    {
+      "league": "Europa League",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "TNT Sports",
+        "HBO Max"
+      ],
+      "free_tv": [],
+      "note": "TNT Sports hat im Zyklus 2024/25 bis 2026/27 die exklusiven Live-Rechte im Vereinigten Königreich und zeigt alle Spiele bis zum Finale. Gestreamt wird über HBO Max, das laut Live Soccer TV seit dem 26.03.2026 der Streamingdienst für TNT Sports ist. Die UEFA nennt TNT Sports als einzigen Partner im Vereinigten Königreich für 2026/27. Live-Übertragungen im Free-TV sind nicht bekannt.",
+      "sources": [
+        "https://www.uefa.com/uefaeuropaleague/news/028d-1ae6d62165d6-69b17b354deb-1000--where-to-watch-the-europa-league-tv-broadcast-partners-li/",
+        "https://en.wikipedia.org/wiki/Sports_broadcasting_contracts_in_the_United_Kingdom",
+        "https://www.livesoccertv.com/competitions/international/uefa-europa-league/watch/great-britain/",
+        "https://wheresiton.com/football-on-tv/europa-league"
+      ]
+    },
+    {
+      "league": "Conference League",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "RTL+"
+      ],
+      "free_tv": [
+        "RTL",
+        "NITRO"
+      ],
+      "free_tv_scope": "some",
+      "note": "RTL Deutschland hat die vollständigen Rechte für den Vertragszeitraum 2024–27, also auch für die Saison 2026/27. RTL+ überträgt alle Spiele live, auch als Konferenz. RTL und NITRO zeigen ausgewählte Spiele im Free-TV. Laut Fussballdaten hat Sky in Deutschland keine Live-Rechte an der Conference League. Die Angaben zu DAZN, Sky und WOW auf Live Soccer TV widersprechen den Primärmeldungen und wurden deshalb nicht übernommen.",
+      "sources": [
+        "https://www.kicker.de/europa-league-und-conference-league-bis-2027-bei-rtl-940960/artikel",
+        "https://www.sportcal.com/media/rtl-retains-uefa-europa-league-conference-league-rights-in-germany-for-2024-27/",
+        "https://www.weltfussball.de/news/ne5231882/",
+        "https://the-spot-mediafilm.com/tv/rtl-deutschland-verlaengert-europa-league-rechte-bis-2027-9893747bffe4214e287d5c4a594f14ad",
+        "https://www.fussballdaten.de/news/conference-league-uebertragung-2026-27-wo-laufen-spiele-live-tv-stream/",
+        "https://www.netzwelt.de/rtl-plus/conference-league.html"
+      ]
+    },
+    {
+      "league": "Conference League",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Information gefunden. Das Suchlimit wurde erreicht, bevor gezielt nach Österreich gesucht werden konnte. Eine Sender-Übersicht auf fussballgucken.info nennt für einen Spieltag am 17.12.2026 Sky Sport Austria 1. Aus diesem Eintrag geht nicht klar hervor, für welches Land er gilt, und er ist nicht durch einen Rechteinhaber oder Sender bestätigt.",
+      "sources": [
+        "https://fussballgucken.info/wettbewerb/uefa-conference-league"
+      ]
+    },
+    {
+      "league": "Conference League",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Information von einem Rechteinhaber oder Sender gefunden. Das Suchlimit wurde erreicht. Nur die Sender-Übersicht auf fussballgucken.info nennt für Conference-League-Spiele blue Sport (Swisscom), auch im Livestream und in der blue TV App. Das ist lediglich ein unbestätigter Hinweis.",
+      "sources": [
+        "https://fussballgucken.info/wettbewerb/uefa-conference-league"
+      ]
+    },
+    {
+      "league": "Conference League",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Information gefunden. Das Suchlimit wurde erreicht, bevor gezielt nach der Türkei gesucht werden konnte. Keine Angaben erfunden.",
+      "sources": []
+    },
+    {
+      "league": "Conference League",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Information gefunden. Das Suchlimit wurde erreicht, bevor eine Quelle für das Vereinigte Königreich (Vertragszeitraum 2024–27) geprüft werden konnte. Keine Angaben erfunden.",
+      "sources": []
+    },
+    {
+      "league": "Premier League",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [],
+      "note": "Sky Deutschland hat die Premier-League-Rechte für Deutschland. Die Verlängerung vom Februar 2024 galt bis einschließlich 2027/28 und umfasste die exklusiven Rechte auf allen Verbreitungswegen. Laut kicker und Quotenmeter hat Sky den Vertrag 2026 noch einmal bis mindestens 2030/31 verlängert. Demnach zeigt Sky alle 380 Spiele, davon 250 live. In den gefundenen Quellen gibt es keinen Hinweis auf Live-Spiele im Free-TV. Der Name des Streamingdienstes (Sky/WOW) wurde nicht gesondert geprüft.",
+      "sources": [
+        "https://www.presseportal.de/pm/33221/5710372",
+        "https://sport.sky.de/fussball/artikel/sky-deutschland-und-die-premier-league-verlaengern-ihre-langfristige-partnerschaft-bis-2028/13066767/33896",
+        "https://www.skygroup.sky/de-de/article/sky-deutschland-und-die-premier-league-verl-ngern-ihre-langfristige-partnerschaft-bis-2028-alle-spiele-nur-bei-sky-sport",
+        "https://www.kicker.de/premier-league-bleibt-ueber-2028-hinaus-bei-sky-1221239/artikel",
+        "https://www.quotenmeter.de/n/171880/sky-deutschland-verlaengert-premier-league",
+        "https://www.digitalfernsehen.de/news/medien-news/maerkte/premier-league-sky-tv-rechte-coup-vs-dazn-2024-2025-2028-1109651/",
+        "https://www.premierleague.com/en/news/3703577"
+      ]
+    },
+    {
+      "league": "Premier League",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [],
+      "note": "Sky hat die Rechte für Österreich. Der Vertrag lief zunächst bis einschließlich 2027/28 und umfasste laut derStandard 250 Live-Spiele pro Saison. Laut heute.at wurde er bis 2031 verlängert, exklusiv und mit allen Spielen live. In den gefundenen Quellen gibt es keinen Hinweis auf Live-Spiele im Free-TV.",
+      "sources": [
+        "https://www.skysportaustria.at/sky-bleibt-bis-2028-das-zuhause-der-premier-league-in-oesterreich/",
+        "https://www.derstandard.de/consent/tcf/story/3000000206672/sky-zeigt-in-oesterreich-weiter-die-spiele-der-premiere-league",
+        "https://www.heute.at/s/tv-hammer-sky-schnappt-sich-fussball-rechte-120197851",
+        "https://www.dwdl.de/nachrichten/96747/sky_verlngert_premier_league_auch_in_deutschland/",
+        "https://www.livesoccertv.com/de/competitions/england/premier-league/watch/austria/"
+      ]
+    },
+    {
+      "league": "Premier League",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "Sky",
+        "CANAL+ (frz.)",
+        "Sky Italia (ital.)"
+      ],
+      "free_tv": [],
+      "note": "Laut der offiziellen Premier-League-Liste für 2025–2028 teilen sich CANAL+ (Französisch), Sky Deutschland (Deutsch) und Sky Italia (Italienisch) die Rechte in der Schweiz. Die Rechte von Sky Deutschland gelten dort nicht exklusiv. Laut Quotenmeter umfasst die Sky-Verlängerung bis 2031 auch die Schweiz. blue Sport zeigt den Sender CANAL+ Premier League im Rahmen einer Partnerschaft mit Canal+. Dass Sky Deutschland in der Schweiz über Sky Schweiz ausgestrahlt wird, steht so nicht in den Quellen, sondern ist eine Annahme. Für 2026/27 gibt es keine eigene neue Bestätigung für die Schweiz. Ein Free-TV-Sender ist nicht bekannt.",
+      "sources": [
+        "https://www.premierleague.com/en/news/3703577",
+        "https://www.digitalfernsehen.de/news/medien-news/maerkte/premier-league-sky-tv-rechte-coup-vs-dazn-2024-2025-2028-1109651/",
+        "https://www.quotenmeter.de/n/171880/sky-deutschland-verlaengert-premier-league",
+        "https://www.blueplus.ch/de/sport",
+        "https://www.blueplus.ch/de/medienanfragen",
+        "https://www.watson.ch/sport/medien/566431657-schweizer-fussballfans-vor-dem-tv-verliert-blue-die-champions-league"
+      ]
+    },
+    {
+      "league": "Premier League",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "beIN Sports",
+        "TOD"
+      ],
+      "free_tv": [],
+      "note": "Die beIN Media Group (Digiturk) hat im Mai 2025 die Rechte für die Türkei bis zum Ende der Saison 2027/28 verlängert. Alle 380 Spiele pro Saison laufen live bei beIN Sports. Die Angabe zur Streamingplattform TOD stammt aus einer weniger etablierten Quelle (bolboloyun.com). Ein Free-TV-Sender ist nicht bekannt.",
+      "sources": [
+        "https://www.cnnturk.com/spor/futbol/premier-ligin-yayin-haklari-uzadi-yeni-anlasma-2285123",
+        "https://www.sabah.com.tr/spor/futbol/2025/05/15/premier-ligin-yayin-haklari-3-sezon-daha-uzatildi",
+        "https://www.premierleague.com/en/news/3703577",
+        "https://www.livesoccertv.com/competitions/england/premier-league/watch/turkey/",
+        "https://bolboloyun.com/premier-lig-serie-a-laliga-yayin-haklari-2026-rehberi/"
+      ]
+    },
+    {
+      "league": "Premier League",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky Sports",
+        "TNT Sports"
+      ],
+      "free_tv": [],
+      "note": "Der britische Rechtezyklus läuft von 2025/26 bis 2028/29 und ist rund 6,7 Mrd. £ wert. Sky Sports zeigt mindestens 215 Live-Spiele pro Saison. TNT Sports zeigt je nach Quelle 52 oder 53 Spiele. Amazon hat nicht mitgeboten. Live-Spiele im Free-TV gibt es nicht. Die BBC (Match of the Day) zeigt nur frei empfangbare Highlights und steht deshalb nicht unter free_tv.",
+      "sources": [
+        "https://www.premierleague.com/en/news/3703577",
+        "https://www.sportspro.com/news/premier-league-tv-rights-deal-sky-tnt-amazon-2025-2029/",
+        "https://www.sportspro.com/insights/features/premier-league-sky-sports-tv-rights-broadcast-preview-tnt/"
+      ]
+    },
+    {
+      "league": "FA Cup",
+      "country": "DE",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich konnte keine gesicherte Information finden. Die Websuche ist nach der ersten Anfrage wegen eines Nutzungslimits ausgefallen. Deshalb habe ich keine Quelle zu den deutschen Übertragungsrechten für 2026/27 gefunden und keinen Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "FA Cup",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich konnte keine gesicherte Information finden. Die Websuche ist wegen eines Nutzungslimits ausgefallen. Deshalb habe ich keine Quelle zu den österreichischen Übertragungsrechten für 2026/27 gefunden und keinen Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "FA Cup",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich konnte keine gesicherte Information finden. Die Websuche ist wegen eines Nutzungslimits ausgefallen. Deshalb habe ich keine Quelle zu den Schweizer Übertragungsrechten für 2026/27 gefunden und keinen Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "FA Cup",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich konnte keine gesicherte Information finden. Die Websuche ist wegen eines Nutzungslimits ausgefallen. Deshalb habe ich keine Quelle zu den türkischen Übertragungsrechten für 2026/27 gefunden und keinen Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "FA Cup",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "TNT Sports"
+      ],
+      "free_tv": [
+        "BBC"
+      ],
+      "free_tv_scope": "some",
+      "note": "Laut Insider Sport (März 2024) haben BBC und TNT Sports einen Vertrag über vier Jahre für die Spielzeiten 2025 bis 2029 geschlossen. Die Saison 2026/27 ist darin enthalten. TNT Sports ist ab 2025/26 der Hauptrechteinhaber und ein Bezahlsender. Die BBC ist frei empfangbar. ITV hat die Rechte nicht mehr. Laut Insider Sport werden alle Spiele live übertragen, die nicht während der Sperrzeit am Samstag um 15 Uhr angepfiffen werden. Ich konnte nur diese eine Quelle prüfen, weil die Websuche danach ausgefallen ist.",
+      "sources": [
+        "https://insidersport.com/2024/03/08/bbc-tnt-sports-broadcast-fa-cup/"
+      ]
+    },
+    {
+      "league": "La Liga",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "DAZN hat die LaLiga-Rechte für Deutschland, Österreich und die Schweiz bis einschließlich 2030/31 verlängert. Der neue Vertrag gilt ab 2026/27 und umfasst alle 380 Spiele pro Saison exklusiv. LaLiga ist in den DAZN-Paketen Unlimited und Super Sports enthalten. In den Quellen gibt es keinen Hinweis auf Live-Spiele im Free-TV.",
+      "sources": [
+        "https://www.dazn.com/de-DE/news/fussball/laliga-dazn-livestream-weitere-fuenf-jahre-spanischer-spitzenfussball/9wrsksqwv6po1u00zsnjeen7v",
+        "https://www.dazn.com/de-DE/news/sonstiges/was-laeuft-auf-dazn-rechte-programm-livestream-kosten/1aadg9gor6j431dnazylpied9p",
+        "https://www.kicker.de/la-liga-bis-2031-bei-dazn-1118355/artikel",
+        "https://www.sport1.de/news/internationaler-fussball/la-liga/2025/05/barca-und-real-weiter-bei-dazn-zu-sehen",
+        "https://www.sportspro.com/news/laliga-fancode-galaxy-racer-india-broadcast-deal-dazn-dach-extension-may-2025/"
+      ]
+    },
+    {
+      "league": "La Liga",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Der DACH-Vertrag von DAZN gilt bis 2030/31 und schließt Österreich ein. Laut fussballtv.at zeigt DAZN LaLiga 2026/27 in Österreich exklusiv. Im Free-TV (zum Beispiel ORF, ServusTV oder Puls 4) laufen keine Spiele.",
+      "sources": [
+        "https://www.dazn.com/de-AT/news/sonstiges/was-laeuft-auf-dazn-rechte-programm-livestream-kosten/1aadg9gor6j431dnazylpied9p",
+        "https://www.dazn.com/de-DE/news/fussball/laliga-dazn-livestream-weitere-fuenf-jahre-spanischer-spitzenfussball/9wrsksqwv6po1u00zsnjeen7v",
+        "https://www.fussballtv.at/la-liga-live-tv/",
+        "https://www.quotenmeter.de/n/161167/spanischer-fussball-bleibt-bei-dazn-beheimatet"
+      ]
+    },
+    {
+      "league": "La Liga",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Ab 2026/27 zeigt DAZN LaLiga in der Schweiz, mit Rechten bis einschließlich 2030/31. Bisher lief die Liga bei Blue Sport (früher Teleclub), das die Rechte verloren hat. In den Quellen gibt es keinen Hinweis auf Live-Spiele im Free-TV.",
+      "sources": [
+        "https://www.vybe.ch/laliga-weg-blue-tv-abo-lauft-weiter-kunden-mussen-doppelt-bezahlen-oder-verzichten/",
+        "https://www.blick.ch/sport/fussball/europaleague/aenderung-fuer-schweizer-fans-dazn-sichert-sich-tv-rechte-fuer-europa-und-conference-league-id21911741.html",
+        "https://community.swisscom.ch/en/d/859564-laliga-ab-saison-2026-nicht-mehr-bei-blue-sport",
+        "https://www.kicker.de/la-liga-bis-2031-bei-dazn-1118355/artikel",
+        "https://www.dazn.com/de-DE/news/sonstiges/was-laeuft-auf-dazn-rechte-programm-livestream-kosten/1aadg9gor6j431dnazylpied9p"
+      ]
+    },
+    {
+      "league": "La Liga",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "S Sport",
+        "S Sport Plus"
+      ],
+      "free_tv": [],
+      "note": "Die Rechte liegen bei der Saran Media Group (S Sport und S Sport Plus). Der laufende Fünfjahresvertrag reicht von 2022/23 bis 2026/27. Laut Gazete Pencere wurde er um fünf weitere Spielzeiten ab 2027/28 verlängert. Empfang gibt es im Pay-TV, unter anderem über D-Smart, Türksat KabloTV, Tivibu und TV+. Im Free-TV laufen keine Live-Spiele. Eine einzelne Quelle (bolboloyun.com) nennt Disney+ Premium Türkiye als weitere Möglichkeit. Das ließ sich nicht überprüfen, daher ist Disney+ hier nicht aufgeführt.",
+      "sources": [
+        "https://www.gazetepencere.com/spor/anlasma-sonuclandi-laliga-5-yil-daha-ayni-kanalda-724909h",
+        "https://cybernews.com/tr/online-izle/laliga-ucretsiz-nasil-izlenir-eksiksiz-rehber/",
+        "https://www.kartal24.com/133852-hangi-lig-hangi-kanalda",
+        "https://hangikanalda.tr/la-liga-maclari/",
+        "https://www.haberler.com/haberler/la-liga-maclari-hangi-kanalda-2025-2026-sezonu-18952240-haberi/",
+        "https://bolboloyun.com/premier-lig-serie-a-laliga-yayin-haklari-2026-rehberi/"
+      ]
+    },
+    {
+      "league": "La Liga",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "Premier Sports",
+        "Disney+"
+      ],
+      "free_tv": [],
+      "note": "Premier Sports und Disney+ mit ESPN teilen sich die Rechte. Laut Disney-Pressemitteilung vom 30.12.2026 gibt es eine neue Sublizenz mit Premier Sports. Damit sind ab Januar 2027 alle übrigen Spiele der Saison 2026/27 sowie alle Spiele 2027/28 auch über ESPN auf Disney+ zu sehen, ohne Aufpreis. Premier Sports ist zusätzlich über Prime Video Channels abrufbar. Wegen der Sperre für Übertragungen am Samstag um 15 Uhr werden manche Spiele nicht live gezeigt. Die Angaben gelten auch für Irland. In den Quellen gibt es keinen Hinweis auf Live-Spiele im Free-TV.",
+      "sources": [
+        "https://press.disney.co.uk/news/disney-plus-and-espn-expand-laliga-rights-bringing-all-matches-to-fans-in-the-uk-and-ireland",
+        "https://www.advanced-television.com/2026/12/30/disney-uk-to-stream-all-laliga-matches/",
+        "https://www.broadbandtvnews.com/2026/12/30/disney-and-premier-sports-agree-to-share-all-laliga-matches-in-uk-and-ireland/",
+        "https://www.fourfourtwo.com/competition/how-to-watch-la-liga-2026-27",
+        "https://www.livesoccertv.com/competitions/spain/primera-division/watch/great-britain/"
+      ]
+    },
+    {
+      "league": "Serie A",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "DAZN überträgt alle Serie-A-Spiele exklusiv. Laut DAZN-Pressemitteilung wurden die Rechte in der DACH-Region vorzeitig bis einschließlich 2028/29 verlängert. Coppa Italia und Supercoppa sind ebenfalls enthalten. Serie A soll in allen DAZN-Abos verfügbar sein, auch im Mobile Pass. Zu Free-TV-Übertragungen wurde keine Quelle gefunden.",
+      "sources": [
+        "https://dazngroup.com/press-room/dazn-verlaengert-serie-a-rechte-dach-bis-2029/",
+        "https://www.dwdl.de/nachrichten/107305/rechte_verlaengert_dazn_bleibt_bei_der_serie_a_am_ball/",
+        "https://www.broadbandtvnews.com/2026/07/28/dazn-secures-serie-a-rights-in-german-speaking-markets/",
+        "https://www.sportcal.com/news/dazn-extends-serie-a-rights-across-germany-austria-switzerland/"
+      ]
+    },
+    {
+      "league": "Serie A",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Die exklusiven DACH-Rechte liegen bei DAZN und gelten bis einschließlich 2028/29. Die Saison 2026/27 ist damit abgedeckt. Zu Free-TV-Übertragungen wurde keine Quelle gefunden.",
+      "sources": [
+        "https://dazngroup.com/press-room/dazn-verlaengert-serie-a-rechte-dach-bis-2029/",
+        "https://www.ligaportal.at/international/serie-a/92624-serie-a-bis-2029-bei-dazn-zu-sehen",
+        "https://www.insideworldfootball.com/2026/07/30/dazn-secures-serie-a-deals-in-dach-region"
+      ]
+    },
+    {
+      "league": "Serie A",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Die exklusiven DACH-Rechte liegen bei DAZN und gelten bis 2028/29. Blue Sport zeigt die Serie A nicht mehr. Über Sunrise TV ist die DAZN-App verfügbar. Laut watson.ch läuft die Serie A in der Schweiz nicht im Free-TV. Diese Angabe stammt allerdings aus einem älteren Artikel.",
+      "sources": [
+        "https://dazngroup.com/press-room/dazn-verlaengert-serie-a-rechte-dach-bis-2029/",
+        "https://www.dwdl.de/nachrichten/107305/rechte_verlaengert_dazn_bleibt_bei_der_serie_a_am_ball/",
+        "https://www.sunrise.ch/en/blog/2024/dazn-on-sunrise-tv",
+        "https://www.watson.ch/sport/bundesliga/524763949-fussball-im-schweizer-tv-champions-league-bundesliga-mehr-live-sehen"
+      ]
+    },
+    {
+      "league": "Serie A",
+      "country": "TR",
+      "confidence": "mittel",
+      "subscription": [
+        "S Sport",
+        "S Sport 2",
+        "S Sport Plus"
+      ],
+      "free_tv": [],
+      "note": "Mehrere türkische Medien nennen für 2026/27 die S-Sport-Familie als Rechteinhaber: S Sport, S Sport 2 und den Streamingdienst S Sport Plus. Die Kanäle sind unter anderem über TV+ (Türk Telekom) empfangbar. Eine Pressemitteilung von Lega Serie A oder S Sport wurde nicht gefunden. Zu Free-TV-Übertragungen wurde keine Quelle gefunden.",
+      "sources": [
+        "https://tvplus.com.tr/blog/kategori/spor/serie-a-hangi-kanalda-2026-27-sezonunda-italya-ligi-nereden-izlenir-tuerk-futbolcular-hangi-takimlarda",
+        "https://www.nobetcigazete.com/hangi-lig-hangi-kanalda-2026-2027-sezonunda-lig-ve-kupalarin-yayinci-listesi",
+        "https://www.kartal24.com/133852-hangi-lig-hangi-kanalda",
+        "https://televizyon.com.tr/rehber/sifresiz-mac-yayinlari"
+      ]
+    },
+    {
+      "league": "Serie A",
+      "country": "GB",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN",
+        "TNT Sports"
+      ],
+      "free_tv": [],
+      "note": "DAZN hat die Rechte für Großbritannien und Irland für 2026/27 verlängert und zeigt alle Spiele. TNT Sports hat einen Vertrag über drei Spielzeiten bis 2026/27 und zeigt ausgewählte Spiele, laut LiveSoccerTV zwei pro Spieltag, auch über die Discovery+-App. Nur LiveSoccerTV nennt zusätzlich die BBC mit einem Free-TV-Spiel pro Spieltag. Eine Bestätigung durch die BBC oder Lega Serie A wurde nicht gefunden, die Suche wurde wegen eines Suchlimits abgebrochen. Die BBC steht deshalb nicht in free_tv.",
+      "sources": [
+        "https://www.broadcastnow.co.uk/broadcasting/dazn-renews-uk-and-ireland-serie-a-rights/5219619.article",
+        "https://www.sportcal.com/news/dazn-extends-with-serie-a-in-uk-and-ireland-deals-with-livemode-tv/",
+        "https://www.sportcal.com/media/serie-a-extends-with-tnt-sports-in-uk-through-2026-27/",
+        "https://www.fourfourtwo.com/competition/watch-serie-a-2026-27",
+        "https://www.livesoccertv.com/competitions/italy/serie-a/watch/great-britain/"
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "DAZN überträgt die Ligue 1 in Deutschland exklusiv per Livestream, im Abo Unlimited, Super Sports oder Mobile Pass. Laut DAZN-Pressemitteilung wurden die Rechte in Deutschland, Österreich und der Schweiz bis 2027 verlängert. Damit ist die Saison 2026/27 abgedeckt. Ich habe keinen frei empfangbaren Sender mit Live-Spielen gefunden.",
+      "sources": [
+        "https://www.netzwelt.de/tv-show/215061-ligue-1-so-seht-1-franzoesische-liga-live-stream-tv.html",
+        "https://dazngroup.com/press-room/ligue-1-bis-2027/",
+        "https://www.quotenmeter.de/n/152317/dazn-verlaengert-auch-ligue-1",
+        "https://www.dazn.com/de-DE/news/sonstiges/was-laeuft-auf-dazn-rechte-programm-livestream-kosten/1aadg9gor6j431dnazylpied9p"
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut DAZN-Pressemitteilung bleibt die Ligue 1 in Deutschland und Österreich bis 2027 bei DAZN. Damit ist die Saison 2026/27 abgedeckt. Eine Quelle nur für Österreich und speziell zur Saison 2026/27 habe ich nicht gefunden. Ich habe keinen frei empfangbaren Sender gefunden.",
+      "sources": [
+        "https://dazngroup.com/press-room/ligue-1-bis-2027/",
+        "https://sportsbusiness.at/ligue-1-und-serie-a-dazn-erweitert-uebertragungsangebot-in-der-dach-region/",
+        "https://www.dazn.com/de-DE/news/sonstiges/was-laeuft-auf-dazn-rechte-programm-livestream-kosten/1aadg9gor6j431dnazylpied9p"
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "DAZN hat die Rechte an der kompletten Ligue 1 in der Schweiz erstmals exklusiv bis 2027 erworben. Die Spiele gibt es wahlweise auf Deutsch oder Französisch. Damit ist die Saison 2026/27 abgedeckt. Ich habe keinen frei empfangbaren Sender gefunden.",
+      "sources": [
+        "https://www.presseportal.ch/de/pm/100067209/100920523",
+        "https://dazngroup.com/press-room/ab-heute-buchbar-nur-auf-dazn-sehen-schweizer-fans-erstmals-alle-spiele-der-serie-a-und-ligue-1-live/",
+        "https://dazngroup.com/press-room/dazn-verlangert-mit-laliga-fur-die-saisons-2026-bis-2031-in-deutschland-osterreich-und-belgien-sowie-nun-auch-wieder-in-der-schweiz/"
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "country": "TR",
+      "confidence": "mittel",
+      "subscription": [
+        "beIN Sports"
+      ],
+      "free_tv": [],
+      "note": "Laut einem aktuellen türkischen Medienbericht läuft die Ligue 1 in der Türkei derzeit bei beIN SPORTS. Eine offizielle Bestätigung des Rechteinhabers speziell für 2026/27 habe ich nicht gefunden. Vorsicht: Der vielfach gemeldete beIN-Deal für 2027/28 bis 2031/32 betrifft die Rechte in Frankreich, nicht die Türkei. Ich habe keinen frei empfangbaren Sender gefunden.",
+      "sources": [
+        "https://www.internetspor.com/haber/super-lig-yayin-geliri-ligue-1-gecti-bein-300-milyon-euro-5-sezon",
+        "https://www.sporx.com/bein-sports-fransa-ligue-1-in-5-yil-boyunca-tek-yayincisi-SXHBQ1185903SXQ"
+      ]
+    },
+    {
+      "league": "Ligue 1",
+      "country": "GB",
+      "confidence": "mittel",
+      "subscription": [
+        "Ligue 1+"
+      ],
+      "free_tv": [],
+      "note": "Laut FourFourTwo und Cybernews läuft die Saison 2026/27 im Vereinigten Königreich über Ligue 1+, den eigenen Streamingdienst der Liga, der alle Spiele zeigt. Er kostet £12,99 pro Monat oder £99 pro Saison und ist auch über die Apple-TV-App erhältlich. Laut Cybernews ist der frühere TNT-Sports-Vertrag ausgelaufen. Laut Advanced Television hat die Vermarktungsgesellschaft der Liga (LFP Media) für 2026/27 neue Rechte unter anderem im Vereinigten Königreich vergeben. Um welche Partner es geht, konnte ich nicht prüfen. 2025 startete ein kostenloser Ligue-1-Kanal auf Samsung TV Plus mit Live-Spielen. Ob es diese Gratis-Livespiele 2026/27 noch gibt, ist nicht belegt, deshalb steht der Kanal nicht in free_tv.",
+      "sources": [
+        "https://www.fourfourtwo.com/competition/watch-ligue-1-2026-27",
+        "https://cybernews.com/stream-online/how-to-watch-ligue-1-2026-27-season-from-anywhere/",
+        "https://www.live-footballontv.com/live-french-football-on-tv.html",
+        "https://www.advanced-television.com/2026/09/02/france-lfp-media-sells-ligue-1-new-rights-in-uk-asia-america/",
+        "https://www.broadbandtvnews.com/2025/07/11/broadcasters-confirmed-for-ligue-1-football-coverage/"
+      ]
+    },
+    {
+      "league": "Süper Lig (Türkei)",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "beIN Sports (Digiturk Euro)"
+      ],
+      "free_tv": [],
+      "note": "Laut einem aktuellen Überblicksartikel von SPOX (ca. Ende November 2026) läuft die Süper Lig in Deutschland nicht live im Free-TV. Die Spiele sind über den Streamingdienst Digiturk Euro zu sehen, der das Programm von beIN Sports zeigt. Ein deutschsprachiger Rechteinhaber ist nicht bekannt. Die internationalen Rechte liegen beim TFF-Rechtepartner beIN Media/Digiturk. Eine offizielle Bestätigung von Digiturk speziell für den deutschen Markt in der Saison 2026/27 habe ich nicht gefunden.",
+      "sources": [
+        "https://www.spox.com/fussball/news/sueper-lig-alle-informationen-zur-uebertragung-auf-einen-blick-wer-zeigt-uebertraegt-die-spiele-live-im-tv-und-livestream/bltf066f287ed747461",
+        "https://www.giga.de/entertainment/fussball-heute-sueper-lig-im-live-stream-und-tv-wer-uebertraegt-die-tuerkische-liga-4-spieltag--01K0Y4TCSFMH4XH4SZGN9EK7DQ",
+        "https://www.inegolonline.com/haber/super-lig-ve-1-lig-yayin-haklari-342-milyon-dolara-bein-de-367115"
+      ]
+    },
+    {
+      "league": "Süper Lig (Türkei)",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Saison 2026/27 habe ich keine gesicherte Quelle gefunden. Die einzige Quelle (videoschiri.at) betrifft die Saison 2024/25 und nennt dort Digiturk (beIN Sports Türkiye) als Streaming-Anbieter. Es ist wahrscheinlich, dass das 2026/27 weiterhin über Digiturk/beIN läuft. Das ist aber nicht belegt. Ein frei empfangbarer Sender ist nicht bekannt.",
+      "sources": [
+        "https://videoschiri.at/sueper-lig-tuerkei-live/"
+      ]
+    },
+    {
+      "league": "Süper Lig (Türkei)",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Schweiz habe ich keine gesicherte Quelle zur Saison 2026/27 gefunden. Seit der Vergabe im März 2024 hält beIN Media/Digiturk die Rechte für den laufenden Zyklus bis 2026/27. Laut Branchenberichten umfasst das Rechtepaket auch die internationale Vermarktung. Dass die Liga in der Schweiz über Digiturk/beIN verfügbar ist, ist daher möglich, aber nicht belegt.",
+      "sources": [
+        "https://www.advanced-television.com/2026/12/01/bein-sports-extends-super-lig-rights/"
+      ]
+    },
+    {
+      "league": "Süper Lig (Türkei)",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "beIN Sports"
+      ],
+      "free_tv": [],
+      "note": "Der laufende Rechtezyklus endet mit der Saison 2026/27. Den Zuschlag erhielt beIN Media Group bei der Ausschreibung am 2. März 2024 mit dem Gesamtpaket E (182 Mio. USD pro Saison). Bei der TFF-Ausschreibung am 30. November 2026 gewann beIN/Digiturk auch den folgenden Fünfjahreszyklus ab 2027/28 (342 Mio. USD pro Saison). Live-Übertragungen der Süper Lig im Free-TV sind nicht belegt.",
+      "sources": [
+        "https://www.inegolonline.com/haber/super-lig-ve-1-lig-yayin-haklari-342-milyon-dolara-bein-de-367115",
+        "https://www.hurriyet.com.tr/sporarena/canli-super-lig-ve-tff-1-lig-yayin-haklari-ihalesi-sonuclandi-bein-media-kazanan-taraf-oldu-43395976",
+        "https://www.gzt.com/spor/super-lig-yayin-ihalesi-kimler-girdi-2026-2027-super-lig-yayin-hakki-kimde-tff-super-lig-yayin-ihalesini-kim-aldi-4284428",
+        "https://www.insideworldfootball.com/2026/12/01/buyers-market-for-turkish-tv-rights-leaves-super-lig-clubs-disappointed/"
+      ]
+    },
+    {
+      "league": "Süper Lig (Türkei)",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Saison 2026/27 habe ich keinen gesicherten Rechteinhaber im Vereinigten Königreich gefunden. Für 2025/26 gab es auf Prime Video ein Angebot von beIN SPORTS zur Süper Lig. Ob das 2026/27 weiterläuft, ist nicht belegt. Ein frei empfangbarer Sender ist nicht bekannt.",
+      "sources": [
+        "https://www.primevideo.com/detail/Super-Lig-202526/0JWTCHINC7VKJB000DD17MNKXA"
+      ]
+    },
+    {
+      "league": "Eredivisie",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "Sportdigital"
+      ],
+      "free_tv": [],
+      "note": "Laut der Netzwelt-Übersicht „Sportrechte 2026/27“ vom 16.12.2025 läuft die Eredivisie bei Sportdigital. Sportdigital gibt es als eigenes Streaming-Abo und als Sender bei MagentaTV. Ich konnte keine offizielle Bestätigung von der Eredivisie oder von Sportdigital finden, die ausdrücklich für die Saison 2026/27 gilt. Einen frei empfangbaren Sender mit Live-Spielen habe ich nicht gefunden. Die Websuche brach wegen eines technischen Limits ab, deshalb konnte ich keine weiteren Quellen prüfen.",
+      "sources": [
+        "https://www.netzwelt.de/livestream/sportrechte.html"
+      ]
+    },
+    {
+      "league": "Eredivisie",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle zu den Live-Rechten für 2026/27 in Österreich gefunden. Die Websuche brach wegen eines technischen Limits ab, bevor ich weitere Quellen prüfen konnte. Möglich ist, dass Sportdigital auch in Österreich sendet, aber das habe ich nicht überprüft. Deshalb nenne ich hier keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Eredivisie",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle zu den Live-Rechten für 2026/27 in der Schweiz gefunden. Die Websuche brach wegen eines technischen Limits ab, bevor ich weitere Quellen prüfen konnte. Deshalb nenne ich hier keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Eredivisie",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle zu den Live-Rechten für 2026/27 in der Türkei gefunden. Die Websuche brach wegen eines technischen Limits ab, bevor ich Quellen prüfen konnte. Deshalb nenne ich hier keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Eredivisie",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle zu den Live-Rechten für 2026/27 im Vereinigten Königreich gefunden. Frühere Rechteinhaber sagen nichts über 2026/27 aus. Die Websuche brach wegen eines technischen Limits ab, bevor ich Quellen prüfen konnte. Deshalb nenne ich hier keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Österreichische Bundesliga",
+      "country": "DE",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine verlässliche Quelle gefunden, die einen deutschen TV- oder Streaming-Partner für 2026/27 nennt. Die Liga hat ihre internationalen Rechte ab 2026/27 ausgeschrieben, aber nirgends war ein Partner für Deutschland bestätigt. Ein Vergleichsportal nennt für das Ausland allgemein OneFootball. Das ist keine offizielle Angabe, deshalb habe ich es nicht übernommen. Die Suche wurde vorzeitig durch ein Limit beendet, gezielte Suchen zu Deutschland waren nicht mehr möglich.",
+      "sources": [
+        "https://media.sportbusiness.com/news/austrian-bundesliga-media-rights-hit-the-market/",
+        "https://wheresports.com/league/austrian-bundesliga/"
+      ]
+    },
+    {
+      "league": "Österreichische Bundesliga",
+      "country": "AT",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky"
+      ],
+      "free_tv": [
+        "ORF 1"
+      ],
+      "free_tv_scope": "some",
+      "note": "Der neue Rechtezyklus läuft von 2026/27 bis 2029/30. Sky Österreich zeigt alle 195 Spiele live im Pay-TV auf Sky Sport Austria und hat außerdem die Pay-Highlight-Rechte. Der ORF überträgt pro Saison 4 Spiele live und frei empfangbar; sein Vertrag läuft bis 2030/31. Dazu kommen Highlights aller Spiele, unter anderem in einer Sendung sonntags um 18:30 Uhr auf ORF 1. Die Pläne der Liga, die Spiele selbst auf einer eigenen Plattform zu vermarkten, wurden aufgegeben.",
+      "sources": [
+        "https://www.oefbl.at/de/medienbereich/mediainfos/2025/verlaengerung-der-partnerschaft-zwischen-der-bundesliga-und-sky-oesterreich",
+        "https://sport.orf.at/stories/3145178/",
+        "https://der.orf.at/unternehmen/aktuell/bundesliga_rechte100.html",
+        "https://www.laola1.at/de/red/fussball/bundesliga/news/tv-rechte-vergeben--wo-die-admiral-bundesliga-kuenftig-laeuft/",
+        "https://sportsbusiness.at/bundesliga-vergibt-erste-medienrechte-ab-2026-27-orf-und-laola1-bleiben-partner/",
+        "https://www.kicker.at/rechte-vergeben-oesterreichische-bundesliga-laeuft-weiter-auf-sky-1143665/artikel",
+        "https://www.sportcal.com/media/sky-austria-renews-domestic-bundesliga-rights-through-2029-30/"
+      ]
+    },
+    {
+      "league": "Österreichische Bundesliga",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine verlässliche Quelle zu einem Schweizer Rechteinhaber für 2026/27 gefunden. Die Suche wurde vorzeitig durch ein Limit beendet.",
+      "sources": [
+        "https://media.sportbusiness.com/news/austrian-bundesliga-media-rights-hit-the-market/"
+      ]
+    },
+    {
+      "league": "Österreichische Bundesliga",
+      "country": "TR",
+      "confidence": "mittel",
+      "subscription": [
+        "Tivibu Spor"
+      ],
+      "free_tv": [],
+      "note": "Laut Türk Telekom und türkischen Medien hat Tivibu die Rechte an der österreichischen Bundesliga erworben. Ab dem 14. Spieltag (28. November) laufen pro Runde bis zu drei Spiele live auf Tivibu Spor; Tivibu ist ein Bezahlangebot. Dass es sich um die Saison 2026/27 handelt, schließe ich nur aus dem Alter der Artikel. Die Pressemitteilung nennt keine Saison und keine Vertragslaufzeit, deshalb die Einstufung 'mittel'.",
+      "sources": [
+        "https://medya.turktelekom.com.tr/avusturya-bundesliga-heyecani-sadece-tivibu-spor-da-yasaniyor/",
+        "https://www.aa.com.tr/tr/isdunyasi/bilisim/avusturya-bundesliga-heyecani-tivibu-sporda-yasaniyor/705891",
+        "https://www.havadis.at/haber/avusturya-bundesliga-yayinlari-artik-tivibu-sporda-h57113.html",
+        "https://www.gazetebirlik.com/tv/tivibu-spor-avusturya-bundesliga-yayin-haklarini-portfoyune-ekledi/1125179",
+        "https://www.milliirade.com/avusturya-bundesliga-28-kasimda-tivibuda-basliyor"
+      ]
+    },
+    {
+      "league": "Österreichische Bundesliga",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine verlässliche Quelle zu einem britischen Rechteinhaber für 2026/27 gefunden. Ein Vergleichsportal nennt für das Ausland allgemein OneFootball. Das ist weder offiziell noch ausdrücklich für das Vereinigte Königreich bestätigt und wurde daher nicht übernommen. Die Suche wurde vorzeitig durch ein Limit beendet.",
+      "sources": [
+        "https://media.sportbusiness.com/news/austrian-bundesliga-media-rights-hit-the-market/",
+        "https://wheresports.com/league/austrian-bundesliga/"
+      ]
+    },
+    {
+      "league": "Schweizer Super League",
+      "country": "DE",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keinen gesicherten Rechteinhaber für Deutschland in der Saison 2026/27 gefunden. Das Suchlimit wurde erreicht, bevor ich die internationalen Rechte prüfen konnte. Die einzige gefundene Quelle betrifft nur die nationalen Rechte in der Schweiz. Bitte nicht als Bestätigung lesen, dass es keine Übertragung gibt.",
+      "sources": []
+    },
+    {
+      "league": "Schweizer Super League",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keinen gesicherten Rechteinhaber für Österreich in der Saison 2026/27 gefunden. Das Suchlimit wurde erreicht, bevor ich die internationalen Rechte prüfen konnte. Die einzige gefundene Quelle betrifft nur die nationalen Rechte in der Schweiz. Bitte nicht als Bestätigung lesen, dass es keine Übertragung gibt.",
+      "sources": []
+    },
+    {
+      "league": "Schweizer Super League",
+      "country": "CH",
+      "confidence": "hoch",
+      "subscription": [
+        "blue Sport"
+      ],
+      "free_tv": [
+        "SRG"
+      ],
+      "free_tv_scope": "some",
+      "note": "Laut Swiss Football League (SFL) haben blue Sport (Swisscom/blue Entertainment AG) und die SRG die nationalen Medienrechte für fünf Saisons, von 2025/26 bis 2029/30. Die Saison 2026/27 ist damit abgedeckt. blue Sport zeigt alle Super-League-Spiele im Pay-TV. Die SRG überträgt in jeder Runde ein Spiel im Free-TV auf ihren Sendern in allen Sprachregionen. Die Quelle nennt die einzelnen Sender nicht, also z. B. nicht, welche Kanäle von SRF, RTS oder RSI. Beide Partner zeigen außerdem Highlights aller 228 Spiele. Die Quelle stammt vom Mai 2024, nicht aus der Saison selbst. Die Rechtevergabe für die gesamte Laufzeit ist aber vom Rechteinhaber bestätigt.",
+      "sources": [
+        "https://sfl.ch/de/articles/sfl-spiele-weiterhin-auf-den-plattformen-von-blue-sport-und-der-srg-2024-05-14"
+      ]
+    },
+    {
+      "league": "Schweizer Super League",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keinen gesicherten Rechteinhaber für die Türkei in der Saison 2026/27 gefunden. Das Suchlimit wurde erreicht, bevor ich die internationalen Rechte prüfen konnte. Die einzige gefundene Quelle betrifft nur die nationalen Rechte in der Schweiz. Bitte nicht als Bestätigung lesen, dass es keine Übertragung gibt.",
+      "sources": []
+    },
+    {
+      "league": "Schweizer Super League",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keinen gesicherten Rechteinhaber für das Vereinigte Königreich in der Saison 2026/27 gefunden. Das Suchlimit wurde erreicht, bevor ich die internationalen Rechte prüfen konnte. Die einzige gefundene Quelle betrifft nur die nationalen Rechte in der Schweiz. Bitte nicht als Bestätigung lesen, dass es keine Übertragung gibt.",
+      "sources": []
+    },
+    {
+      "league": "Primeira Liga",
+      "country": "DE",
+      "confidence": "hoch",
+      "subscription": [
+        "Sportdigital"
+      ],
+      "free_tv": [],
+      "note": "Sportdigital hat seine Rechte im August 2026 über Sportfive für 2026/27 und 2027/28 verlängert und hält sie laut eigener Pressemitteilung exklusiv. Die Rechte liegen seit 2013 bei Sportdigital. Einen Free-TV-Sender habe ich nicht gefunden.",
+      "sources": [
+        "https://start.sportdigital.de/files/pm/20260803_PM_LigaPortugal.pdf",
+        "https://www.quotenmeter.de/n/174167/sportdigital-verlaengert-rechte-an-der-liga-portugal",
+        "https://www.broadbandtvnews.com/2026/08/03/sportdigital-secures-liga-portugal-rights-until-2028/",
+        "https://www.digitalfernsehen.de/news/inhalte/streaming/exklusiv-rechte-coup-perfekt-sportdigital-verlaengert-fussballdeal-1185947/",
+        "https://www.sportcal.com/news/sportdigital-retains-portuguese-league-rights-through-2027-28/"
+      ]
+    },
+    {
+      "league": "Primeira Liga",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "Sportdigital"
+      ],
+      "free_tv": [],
+      "note": "DIGITAL FERNSEHEN schreibt, dass Sportdigital bis mindestens Sommer 2028 die Liga Portugal im deutschsprachigen Raum zeigt. Eine Quelle, die Österreich ausdrücklich nennt, habe ich nicht gefunden. Deshalb nur mittlere Sicherheit. Einen Free-TV-Sender habe ich nicht gefunden.",
+      "sources": [
+        "https://www.digitalfernsehen.de/news/inhalte/streaming/exklusiv-rechte-coup-perfekt-sportdigital-verlaengert-fussballdeal-1185947/",
+        "https://start.sportdigital.de/files/pm/20260803_PM_LigaPortugal.pdf"
+      ]
+    },
+    {
+      "league": "Primeira Liga",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "Sportdigital"
+      ],
+      "free_tv": [],
+      "note": "DIGITAL FERNSEHEN schreibt, dass Sportdigital bis mindestens Sommer 2028 die Liga Portugal im deutschsprachigen Raum zeigt. Eine Quelle, die die Schweiz ausdrücklich nennt, habe ich nicht gefunden. Deshalb nur mittlere Sicherheit. Einen Free-TV-Sender habe ich nicht gefunden.",
+      "sources": [
+        "https://www.digitalfernsehen.de/news/inhalte/streaming/exklusiv-rechte-coup-perfekt-sportdigital-verlaengert-fussballdeal-1185947/",
+        "https://start.sportdigital.de/files/pm/20260803_PM_LigaPortugal.pdf"
+      ]
+    },
+    {
+      "league": "Primeira Liga",
+      "country": "TR",
+      "confidence": "hoch",
+      "subscription": [
+        "beIN Sports"
+      ],
+      "free_tv": [],
+      "note": "beIN SPORTS hat sich die Rechte für 2026/27 und 2027/28 exklusiv gesichert. Gezeigt werden 3 Spiele pro Woche, 102 pro Saison, darunter alle Ligaspiele von Porto, Benfica und Sporting. Für Digiturk-Kunden ist das ohne Aufpreis im bestehenden Paket enthalten. Vorher lagen die Rechte bei S Sport. Einen Free-TV-Sender habe ich nicht gefunden.",
+      "sources": [
+        "https://turksporajansi.com/2026/07/30/portekiz-ligi-bein-sports-ta/",
+        "https://kurumsalgundem.com/haber/bein-sports-portekiz-liginin-yayin-haklarini-aldi-cfdgwe"
+      ]
+    },
+    {
+      "league": "Primeira Liga",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für 2026/27 habe ich keinen gesicherten Rechteinhaber gefunden. Der letzte belegte Vertrag lief mit FITE/FITE+ (UK und Irland) und endete mit der Saison 2025/26. Die internationalen Rechte für 2026/27 und 2027/28 vermarktet Sportfive, ein UK-Partner war in meinen Quellen aber nicht genannt.",
+      "sources": [
+        "https://www.sportcal.com/media/fite-nets-exclusive-liga-portugal-rights-until-2025-26/",
+        "https://www.advanced-television.com/2023/11/30/fite-scores-liga-portugal-rights/",
+        "https://sportfive.com/press-media/liga-portugal-betclic-with-sport-tv"
+      ]
+    },
+    {
+      "league": "Belgische Pro League",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "DAZN hat für Deutschland eine eigene Wettbewerbsseite zur Jupiler Pro League, die sich auf die Saison 26/27 bezieht und auf der Spiele live und auf Abruf angeboten werden. Laut LiveSoccerTV ist DAZN International für die Spielzeiten 2025/26 bis 2029/30 der wichtigste weltweite Rechteinhaber. Die Quellen widersprechen sich aber: videoschiri.com gibt an, dass kein deutscher Rechteinhaber offiziell bekannt ist. videoschiri.at nennt DAZN nur für ausgewählte Spiele in der Saison 2025/26. Eine offizielle Bekanntgabe eines Rechtevertrags für Deutschland in der Saison 2026/27 wurde nicht gefunden. Früher lagen die Rechte bei Sport1 und Sportdigital, aber dafür gibt es keinen Beleg für 2026/27. Die Suche wurde wegen eines Limits der Suchanfragen vorzeitig beendet. Ein frei empfangbarer Sender wurde nicht gefunden.",
+      "sources": [
+        "https://www.dazn.com/de-DE/competition/Competition:4zwgbb66rif2spcoeeol2motx",
+        "https://www.livesoccertv.com/channels/dazn-global/",
+        "https://videoschiri.at/wettbewerbe/jupiler-pro-league",
+        "https://videoschiri.com/wettbewerbe/jupiler-pro-league"
+      ]
+    },
+    {
+      "league": "Belgische Pro League",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Laut LiveSoccerTV ist das weltweite Angebot von DAZN International für die Pro League (2025–2030) in Österreich nicht verfügbar. Ein anderer Rechteinhaber für Österreich in der Saison 2026/27 wurde nicht gefunden. videoschiri.at nennt zwar DAZN für ausgewählte Spiele im deutschsprachigen Raum, bezieht sich dabei aber auf die Saison 2025/26 und nicht ausdrücklich auf Österreich. Die Suche wurde wegen eines Limits der Suchanfragen vorzeitig beendet.",
+      "sources": [
+        "https://www.livesoccertv.com/channels/dazn-global/",
+        "https://videoschiri.at/wettbewerbe/jupiler-pro-league"
+      ]
+    },
+    {
+      "league": "Belgische Pro League",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Laut LiveSoccerTV ist das weltweite Angebot von DAZN International für die Pro League (2025–2030) auch in der Schweiz nicht verfügbar. Ein Rechteinhaber für die Schweiz in der Saison 2026/27 wurde nicht gefunden. Die Suche wurde wegen eines Limits der Suchanfragen vorzeitig beendet.",
+      "sources": [
+        "https://www.livesoccertv.com/channels/dazn-global/"
+      ]
+    },
+    {
+      "league": "Belgische Pro League",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Türkei wurde kein Live-Rechteinhaber für die Saison 2026/27 gefunden. In früheren Spielzeiten liefen Spiele bei Tivibu Spor (Bericht von 2023) und davor bei NTV, S Sport Plus und Uçankuş TV. TRT Spor zeigte 2025 nur Zusammenfassungen. Aktuelle türkische Artikel nennen nur die Sender in Belgien (DAZN, Proximus Pickx). Die Suche wurde wegen eines Limits der Suchanfragen vorzeitig beendet.",
+      "sources": [
+        "https://www.sporekrani.com/haberler/79706/belcika-pro-league-haftada-3-macla-tivibu-sporda",
+        "https://www.sporekrani.com/home/match/432876/2025/05/15/belcika-pro-lig-mac-ozetleri-hangi-kanalda",
+        "https://www.haberler.com/haber/standard-liege-union-saint-gilloise-canli-izle-20564837-haberi/",
+        "https://www.gazetekritik.com/spor/belcika-pro-ligde-bugun-hangi-maclar-var-8-agustos-mac-programi-saatleri-ve-yayin-kanallari/413851"
+      ]
+    },
+    {
+      "league": "Belgische Pro League",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für das Vereinigte Königreich wurde kein Rechteinhaber für die Saison 2026/27 gefunden. Laut LiveSoccerTV ist DAZN International für 2025/26 bis 2029/30 der wichtigste weltweite Rechteinhaber der Pro League. Ob das Angebot im Vereinigten Königreich verfügbar ist, ließ sich nicht klären, weil die Liste der ausgeschlossenen Länder in der Quelle abgeschnitten war. Gesichert ist nur, dass DAZN die Liga in Belgien mindestens bis zum Ende der Saison 2026/27 überträgt. Die Suche wurde wegen eines Limits der Suchanfragen vorzeitig beendet.",
+      "sources": [
+        "https://www.livesoccertv.com/channels/dazn-global/",
+        "https://www.advanced-television.com/2026/04/22/dazn-to-keep-belgian-pro-league-coverage/",
+        "https://www.broadbandtvnews.com/2026/04/22/dazn-to-keep-belgian-pro-league-on-air-until-end-of-2026-27-season/"
+      ]
+    },
+    {
+      "league": "Scottish Premiership",
+      "country": "DE",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle gefunden. Die Websuche brach nach der ersten Abfrage ab, weil das Werkzeuglimit erreicht war. Deshalb konnte ich die Auslandsrechte der SPFL für Deutschland in der Saison 2026/27 nicht prüfen. Ich nenne hier bewusst keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Scottish Premiership",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle gefunden. Die Websuche brach nach der ersten Abfrage ab, weil das Werkzeuglimit erreicht war. Deshalb konnte ich die Auslandsrechte der SPFL für Österreich in der Saison 2026/27 nicht prüfen. Ich nenne hier bewusst keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Scottish Premiership",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle gefunden. Die Websuche brach nach der ersten Abfrage ab, weil das Werkzeuglimit erreicht war. Deshalb konnte ich die Auslandsrechte der SPFL für die Schweiz in der Saison 2026/27 nicht prüfen. Ich nenne hier bewusst keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Scottish Premiership",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Ich habe keine gesicherte Quelle gefunden. Die Websuche brach nach der ersten Abfrage ab, weil das Werkzeuglimit erreicht war. Deshalb konnte ich die Auslandsrechte der SPFL für die Türkei in der Saison 2026/27 nicht prüfen. Ich nenne hier bewusst keinen Sender.",
+      "sources": []
+    },
+    {
+      "league": "Scottish Premiership",
+      "country": "GB",
+      "confidence": "hoch",
+      "subscription": [
+        "Sky Sports",
+        "Premier Sports"
+      ],
+      "free_tv": [],
+      "note": "Sky Sports ist der Hauptrechteinhaber. Laut Inside World Football ist der aktuelle Sky-Vertrag rund 150 Mio. £ wert und läuft bis zum Ende der Saison 2028/29. Die Saison 2026/27 ist damit abgedeckt. Für die Rechte ab 2024/25 hat die SPFL ihren Vertrag mit Sky zu besseren Bedingungen verlängert. Zusätzlich hat sie ein kleineres Spielpaket an Premier Sports vergeben. Premier Sports zahlt dafür etwa 4 Mio. £. Ein neuer Sechsjahresvertrag mit Sky und Premier Sports soll erst ab 2029/30 gelten. Ich habe keinen Hinweis auf Live-Spiele im frei empfangbaren Fernsehen gefunden. Einen Zusammenfassungsvertrag mit der BBC habe ich nicht geprüft.",
+      "sources": [
+        "https://spflwatch.substack.com/p/scottish-premiership-tv-rights-tender",
+        "https://www.insideworldfootball.com/2026/12/18/scottish-premiership-clubs-set-approve-220m-sky-sports-premier-sports-tv-offer/",
+        "https://www.scottishnews.com/articles/scottish-football-set-for-record-ps220m-television-deal",
+        "https://sporticos.com/en-gb/news/spfl-clubs-weigh-up-proposed-ps220m-sky-sports-and-premier-sports-tv-deal-from-202930"
+      ]
+    },
+    {
+      "league": "MLS",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "Apple TV"
+      ],
+      "free_tv": [],
+      "note": "Seit der Saison 2026 gibt es keinen separaten MLS Season Pass mehr. Laut der Quelle sind alle MLS-Spiele im normalen Apple-TV-Abo enthalten. Dazu zählen Hauptrunde, Playoffs, MLS Cup, All-Star-Game und Leagues Cup. Die Quelle nennt aber keine einzelnen Länder. Dass dies für Deutschland gilt, wird hier nur aus Apples weltweitem Rechtemodell abgeleitet. Hinweis zur Saison: Die MLS spielt im Kalenderjahr. Eine Saison 2026/27 gibt es formal nicht. Laut Berichten ist 2027 eine Umstellung auf einen Herbst-Frühjahr-Kalender geplant. Das konnte hier wegen eines Suchlimits nicht mehr geprüft werden. Ein Free-TV-Sender ließ sich nicht belegen.",
+      "sources": [
+        "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
+      ]
+    },
+    {
+      "league": "MLS",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "Apple TV"
+      ],
+      "free_tv": [],
+      "note": "Laut der Quelle sind ab 2026 alle MLS-Spiele im Apple-TV-Abo enthalten. Die Quelle nennt keine einzelnen Länder. Dass dies für Österreich gilt, wird nur aus Apples weltweitem Rechtemodell abgeleitet. Eine länderspezifische Bestätigung oder ein Free-TV-Sender konnte wegen eines Suchlimits nicht recherchiert werden. Zur Saison: Die MLS spielt im Kalenderjahr. Eine Umstellung auf einen Herbst-Frühjahr-Kalender ab 2027 wurde berichtet, hier aber nicht geprüft.",
+      "sources": [
+        "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
+      ]
+    },
+    {
+      "league": "MLS",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "Apple TV"
+      ],
+      "free_tv": [],
+      "note": "Laut der Quelle sind ab 2026 alle MLS-Spiele im Apple-TV-Abo enthalten. Die Quelle nennt keine einzelnen Länder. Dass dies für die Schweiz gilt, wird nur aus Apples weltweitem Rechtemodell abgeleitet. Eine länderspezifische Bestätigung oder ein Free-TV-Sender konnte wegen eines Suchlimits nicht recherchiert werden. Zur Saison: Die MLS spielt im Kalenderjahr. Die Kalenderumstellung ab 2027 wurde hier nicht geprüft.",
+      "sources": [
+        "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
+      ]
+    },
+    {
+      "league": "MLS",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Für die Türkei gibt es keine gesicherte Information. Die Suche wurde durch ein Suchlimit abgebrochen. Wahrscheinlich sind die Spiele auch hier über Apple TV verfügbar, weil Apple die Rechte weltweit hält. Das ist aber nicht bestätigt. Ob ein türkischer Sender zusätzlich Rechte hat, ist ebenfalls unklar.",
+      "sources": [
+        "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
+      ]
+    },
+    {
+      "league": "MLS",
+      "country": "GB",
+      "confidence": "mittel",
+      "subscription": [
+        "Apple TV"
+      ],
+      "free_tv": [],
+      "note": "Laut der Quelle sind ab 2026 alle MLS-Spiele im Apple-TV-Abo enthalten. Die Quelle nennt keine einzelnen Länder. Dass dies für das Vereinigte Königreich gilt, wird nur aus Apples weltweitem Rechtemodell abgeleitet. Ob ein britischer Sender zusätzlich Rechte hat, ob es Free-TV gibt und wie der Kalender 2027 aussieht, konnte wegen eines Suchlimits nicht geprüft werden.",
+      "sources": [
+        "https://www.mnufc.com/news/major-league-soccer-moves-to-apple-tv-starting-2026"
+      ]
+    },
+    {
+      "league": "Saudi Pro League",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut Wego-Reiseblog hat DAZN für 2026/27 die exklusiven Live-Rechte in Deutschland, Österreich und der Schweiz. Eine Bestätigung durch DAZN oder die Liga habe ich nicht gefunden, weil die Websuche nach der ersten Abfrage wegen eines Limits abgebrochen wurde. DAZN zeigt außerdem weltweit kostenlose Highlights auf Englisch für 2025/26 und 2026/27. Das ist keine Live-Übertragung und kein Free-TV-Sender. L1VE hat ab Februar 2027 die weltweiten Rechte für Übertragungen in virtueller Realität (VR-Brille) von einem Spiel pro Spieltag. Das ist kein klassischer Sender oder Streamingdienst. Ein frei empfangbarer Sender mit Live-Spielen wurde nicht gefunden.",
+      "sources": [
+        "https://blog.wego.com/saudi-pro-league/",
+        "https://www.broadbandtvnews.com/2026/11/05/saudi-pro-league-awards-worldwide-immersive-rights-to-l1ve/",
+        "https://www.businesswire.com/news/home/20261103394387/en/L1VE-Secures-Exclusive-Worldwide-Immersive-Media-Rights-to-the-Saudi-Pro-League"
+      ]
+    },
+    {
+      "league": "Saudi Pro League",
+      "country": "AT",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut Wego-Reiseblog hat DAZN für 2026/27 die exklusiven Live-Rechte in Deutschland, Österreich und der Schweiz. Eine Bestätigung durch DAZN oder die Liga habe ich nicht gefunden, weil die Websuche wegen eines Limits abgebrochen wurde. DAZN zeigt außerdem weltweit kostenlose Highlights, aber keine Live-Spiele. L1VE hat ab Februar 2027 die weltweiten Rechte für VR-Übertragungen von einem Spiel pro Spieltag. Ein frei empfangbarer Sender mit Live-Spielen wurde nicht gefunden.",
+      "sources": [
+        "https://blog.wego.com/saudi-pro-league/",
+        "https://www.broadbandtvnews.com/2026/11/05/saudi-pro-league-awards-worldwide-immersive-rights-to-l1ve/"
+      ]
+    },
+    {
+      "league": "Saudi Pro League",
+      "country": "CH",
+      "confidence": "mittel",
+      "subscription": [
+        "DAZN"
+      ],
+      "free_tv": [],
+      "note": "Laut Wego-Reiseblog hat DAZN für 2026/27 die exklusiven Live-Rechte in Deutschland, Österreich und der Schweiz. Eine Bestätigung durch DAZN oder die Liga habe ich nicht gefunden, weil die Websuche wegen eines Limits abgebrochen wurde. DAZN zeigt außerdem weltweit kostenlose Highlights, aber keine Live-Spiele. L1VE hat ab Februar 2027 die weltweiten Rechte für VR-Übertragungen von einem Spiel pro Spieltag. Ein frei empfangbarer Sender mit Live-Spielen wurde nicht gefunden.",
+      "sources": [
+        "https://blog.wego.com/saudi-pro-league/",
+        "https://www.broadbandtvnews.com/2026/11/05/saudi-pro-league-awards-worldwide-immersive-rights-to-l1ve/"
+      ]
+    },
+    {
+      "league": "Saudi Pro League",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Information zum Live-Rechteinhaber in der Türkei für 2026/27 gefunden, weil die Websuche nach der ersten Abfrage wegen eines Limits abgebrochen wurde. Gesichert ist nur, was weltweit gilt: kostenlose englische Highlights bei DAZN (keine Live-Spiele) und VR-Übertragungen von einem Spiel pro Spieltag bei L1VE ab Februar 2027. Laut Sportcal vertreibt die Agentur IMG die internationalen Medienrechte der Liga.",
+      "sources": [
+        "https://www.broadbandtvnews.com/2026/11/05/saudi-pro-league-awards-worldwide-immersive-rights-to-l1ve/",
+        "https://www.sportcal.com/media/sportitalia-renews-saudi-pro-league-rights-for-another-two-years/"
+      ]
+    },
+    {
+      "league": "Saudi Pro League",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte, länderbezogene Information zum Live-Rechteinhaber im Vereinigten Königreich für 2026/27 gefunden. Die Websuche wurde nach der ersten Abfrage wegen eines Limits abgebrochen. Der Wego-Reiseblog nennt DAZN allgemein als exklusiven Live-Rechteinhaber für 2025/26 und 2026/27, gibt dafür aber keinen Markt an. Gesichert sind nur die weltweiten kostenlosen englischen Highlights bei DAZN (keine Live-Spiele) und VR-Übertragungen bei L1VE ab Februar 2027.",
+      "sources": [
+        "https://blog.wego.com/saudi-pro-league/",
+        "https://www.broadbandtvnews.com/2026/11/05/saudi-pro-league-awards-worldwide-immersive-rights-to-l1ve/"
+      ]
+    },
+    {
+      "league": "Nations League / WM-Qualifikation",
+      "country": "DE",
+      "confidence": "mittel",
+      "subscription": [
+        "RTL+"
+      ],
+      "free_tv": [
+        "RTL",
+        "ARD",
+        "ZDF"
+      ],
+      "free_tv_scope": "some",
+      "only_team": "Germany",
+      "note": "RTL hat von der UEFA Rechte bis 2028 gekauft. Dazu gehören die Hälfte aller DFB-A-Länderspiele in der Nations League und den European Qualifiers zur WM 2026 und EM 2028. Auch Testspiele und Endrunden der Nations League sind enthalten. Die Spiele laufen live bei RTL und im Streamingdienst RTL+. Laut Quotenmeter zeigen auch ARD und ZDF bis 2028 Länderspiele. Eine Quelle, die die genaue Aufteilung zwischen ARD und ZDF bestätigt, habe ich nicht gefunden. 2026/27 fallen die Nations League 2026/27 und die EM-2028-Qualifikation in diesen Vertrag. Ein Spielplan für die Saison 2026/27 und Sender für andere Nationalteams (zum Beispiel Streamingdienste) konnten nicht geprüft werden. Die Quellen sind mehrere Jahre alt und wurden nicht aktuell bestätigt.",
+      "sources": [
+        "https://www.kicker.de/rtl-sichert-sich-umfangreiche-rechte-fuer-laenderspiele-bis-2028-900648/artikel",
+        "https://www.bertelsmann.com/de/news-und-media/nachrichten/rtl-zeigt-spiele-der-fussball-nationalmannschaft-bis-2028.jsp?atn=2862170&abp=2862170%2C2862222%2C",
+        "https://www.dslweb.de/news/tv/rtl-zeigt-live-spiele-der-fussball-nationalmannschaft-bis-2028.php",
+        "https://www.quotenmeter.de/n/134054/rtl-sichert-sich-noch-mehr-laenderspiel-rechte",
+        "https://www.wuv.de/specials/backstage-total-video-2022/rtl-zeigt-die-laenderspiele-der-fussball-nationalmannschaft"
+      ]
+    },
+    {
+      "league": "Nations League / WM-Qualifikation",
+      "country": "AT",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Info. Das Suchlimit wurde erreicht, bevor ich Quellen zu den TV-Rechten des ÖFB 2026/27 finden konnte. Deshalb habe ich keine Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "Nations League / WM-Qualifikation",
+      "country": "CH",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Info. Das Suchlimit wurde erreicht, bevor ich Quellen zu den Schweizer Länderspielrechten 2026/27 (zum Beispiel SRG SSR) prüfen konnte. Deshalb habe ich keine Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "Nations League / WM-Qualifikation",
+      "country": "TR",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Info. Das Suchlimit wurde erreicht, bevor ich Quellen zu den türkischen Länderspielrechten 2026/27 prüfen konnte. Deshalb habe ich keine Sender eingetragen.",
+      "sources": []
+    },
+    {
+      "league": "Nations League / WM-Qualifikation",
+      "country": "GB",
+      "confidence": "niedrig",
+      "subscription": [],
+      "free_tv": [],
+      "note": "Keine gesicherte Info. Das Suchlimit wurde erreicht, bevor ich Quellen zu den Rechten für England, Schottland, Wales und Nordirland 2026/27 prüfen konnte. Die Rechte können je nach Landesverband unterschiedlich vergeben sein. Deshalb habe ich keine Sender eingetragen.",
+      "sources": []
+    }
+  ]
+}

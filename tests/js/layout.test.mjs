@@ -84,7 +84,20 @@ async function measure() {
   const before = { ...base, id: "live" };
   views[0].update({ match: { ...before, score: { home: 1, away: 1 } }, league, goal: { home: true } });
   const goal = pulse(node);
-  return { rows: empty, hinted, plain, danger, goal };
+
+  // The line with the TV channels, also one too long for a phone, and the chance that replaces it.
+  const live = { ...base, id: "live" };
+  const showTv = (change) => {
+    views[0].update({ match: live, league, ...change });
+    return boxes(views[0]);
+  };
+  const tv = {
+    short: showTv({ tv: "📺 Sky · DAZN" }),
+    long: showTv({ tv: "📺 Sky Sports · Prime Video · teils Free-TV: BBC iPlayer, That's Football (YouTube), The Overlap (YouTube)" }),
+    chance: showTv({ tv: "📺 Sky · DAZN", chance: "home" }),
+    upcoming: showTv({ tv: "📺 Sky · DAZN", match: { ...live, status: "scheduled", minute: null, halftime_score: null } }),
+  };
+  return { rows: empty, hinted, tv, plain, danger, goal };
 }
 
 const FRAME = `<!DOCTYPE html><html lang="de"><meta charset="utf-8">
@@ -171,6 +184,18 @@ for (const width of PHONES) {
     near(hinted.score.center, hinted.card.center, 2, "score above a hint");
   });
 }
+
+test("the channels are one line in the card, and neither kickoff, half time nor a big chance change its height", options, () => {
+  for (const width of widths) {
+    const { short, long, chance, upcoming } = results[width].tv;
+    assert.ok(short.hint.height > 0);
+    assert.ok(short.card.height <= 60, `card of ${short.card.height} px at ${width} px`);
+    for (const { card, hint, score } of [short, long, chance, upcoming]) {
+      assert.equal(card.height, short.card.height);
+      assert.ok(hint.top >= score.bottom && hint.left >= card.left && hint.right <= card.right);
+    }
+  }
+});
 
 test("on the desktop the time stays between league and home team, the hint line below the teams", options, () => {
   const { rows, hinted } = results[DESKTOP];

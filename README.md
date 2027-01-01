@@ -20,6 +20,7 @@ Ligen: **alle Spiele weltweit**, die API-Football liefert, ohne Ausschlüsse: Li
 - **Tor-Sound** per Web Audio API, ohne Audiodateien: „Ding“ (Standard) oder „Jubel“, Auswahl im kleinen Menü neben dem Lautsprecher. Der Ton ist standardmäßig an. Ein Klick auf den Lautsprecher (Wellen = an, X = stumm) schaltet um. Weil Browser Audio erst nach einer Nutzeraktion erlauben, entsperrt der erste beliebige Klick, Tap oder Tastendruck auf der Seite den Ton still; Tore davor bleiben einfach stumm. Ton und Toasts gibt es nur für Tore der gerade angezeigten (gefilterten) Ligen.
 - **Filter:** Tabs als Segment-Control „Alle Spiele | Live | Beendet | Bevorstehend“, Schnellsuche nach Teamnamen (Taste `/`). Im Menü „Ligen“: die Top-Ligen als Checkboxen, darunter der Schalter „Nur Top-Ligen“ (Standard: aus, also alle Spiele).
 - **Hell (Standard) und Dunkel**, Desktop-First und responsiv. Alle Einstellungen bleiben im `localStorage`.
+- **TV-Sender:** Unter jedem Spiel steht, wer die Liga im Land des Besuchers überträgt, z. B. „📺 Sky · DAZN · teils Free-TV: SAT.1, RTL“, auch in der Spielstatistik und auf der Spielseite. Es sind Übertragungsrechte pro Liga und Saison, keine Angaben pro Spiel (siehe [TV-Sender](#tv-sender)).
 - **Vereinswappen:** klein (18 px, am Handy 14 px) neben dem Teamnamen, per Hotlink direkt von der Logo-URL, die API-Football im Feld `team.logo` liefert. Lastgoals24 kopiert keine Wappen ins Repo und speichert oder proxt sie nicht. Lädt ein Wappen nicht (oder im Mock-Modus), erscheint das Kürzel im Kreis in Vereinsfarbe. Abschaltbar mit `SHOW_TEAM_LOGOS=false`.
 - **Liga-Logos:** 16 px in der Spielstatistik, per Hotlink von `league.logo` aus der API-Antwort, nach demselben Prinzip wie die Wappen (nichts kopiert oder gespeichert). Ohne Logo erscheint die Flagge. Abschaltbar mit `SHOW_LEAGUE_LOGOS=false`.
 - **Spielseiten für Google:** jedes Spiel hat eine eigene, dauerhafte Seite mit Ergebnis, Torschützen, Spielverlauf und auf Wunsch einem kurzen KI-Spielbericht (siehe [Spielseiten](#spielseiten-für-google)). In der Liste führt ein Klick auf einen Teamnamen dorthin, der Spielstand in der Mitte öffnet weiter die Spielstatistik.
@@ -159,7 +160,7 @@ Ablauf:
 
 | Methode | Pfad | Zweck |
 | --- | --- | --- |
-| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), laufende Großchance-Hinweise (`chances`), die letzten 200 Tore und roten Karten, `version` |
+| GET | `/api/matches` | kompletter Stand: Ligen, Spiele (mit Spielverlauf `timeline`), Reihenfolge (`layout`), laufende Großchance-Hinweise (`chances`), TV-Sender je Liga für das Land des Besuchers (`tv`), die letzten 200 Tore und roten Karten, `version` |
 | GET | `/api/matches/{id}/timeline` | Spielverlauf eines Spiels, fehlende Ereignisse werden vorher einmal nachgeladen |
 | GET | `/api/stream` | SSE: `hello` beim Verbinden, `changes` je Abfrage mit Änderungen und am Ende eines Großchance-Hinweises, `resync` bei Überlast, `ping` nach 20 s ohne Nachricht |
 | GET | `/api/health` | Status, Anzahl Spiele und Clients, letzter Fehler |
@@ -205,6 +206,17 @@ Jedes Spiel bekommt eine Seite wie `/spiel/dortmund-leipzig-2026-12-26` (`backen
 - **KI-Spielbericht:** drei bis fünf Sätze zu jedem beendeten Spiel mit Toren, sobald `ANTHROPIC_API_KEY` gesetzt ist, frühestens 10 Minuten nach der letzten Änderung am beendeten Spiel. Claude bekommt nur die Ereignisse des Spiels. Ein Bericht mit Spielständen oder Zahlen, die nicht in den Daten stehen, oder mit Wett-Begriffen wird verworfen (nach drei Versuchen bleibt das Spiel ohne). Falsche Aussagen ohne Zahlen erkennt diese Prüfung nicht. Kein Bericht entsteht, wenn die Tore in den Ereignissen nicht für beide Teams zum Endstand passen. Ändern sich die Daten nachträglich, wird er neu geschrieben. Modell und Tageslimit: `ANTHROPIC_MODEL_REPORT`, `REPORT_DAILY_LIMIT`.
 - **Mock-Modus:** die Seiten funktionieren, liegen aber nur im Arbeitsspeicher, stehen in keiner Sitemap und sind immer `noindex`. Spielberichte entstehen hier nie, auch nicht mit Anthropic-Schlüssel.
 - **Grenze:** Legt API-Football für ein verschobenes Spiel eine neue Spiel-ID an, statt die alte zu ändern, entsteht eine zweite Seite ohne Verbindung zur ersten.
+
+## TV-Sender
+
+`backend/data/tv_rights_2026_27.json` enthält die recherchierten Übertragungsrechte der Saison 2026/27: 22 Wettbewerbe in Deutschland, Österreich, der Schweiz, der Türkei und dem Vereinigten Königreich, mit Notiz und Quellen. `backend/tv_rights.py` macht daraus beim Start eine Zeile pro Liga und Land. Abfragen bei API-Football kostet das nicht.
+
+- **Zuordnung:** `LEAGUE_IDS` verbindet die Liganamen der Datei mit den Liga-IDs von API-Football.
+- **Sicherheit:** Gezeigt werden nur Einträge mit `confidence` „hoch“ oder „mittel“. Bei „niedrig“ steht beim Spiel kein Sender.
+- **Free-TV:** Zeigt ein freier Sender nur einen Teil der Spiele, steht dort „teils Free-TV“ (`free_tv_scope`: `all`, `some` oder `final`). `only_team` beschränkt einen Eintrag auf Spiele einer Mannschaft (Nations League und Qualifikation: nur Deutschland).
+- **Land des Besuchers:** Header `CF-IPCountry` von Cloudflare, sonst die Region aus `Accept-Language` (z. B. `de-AT`), sonst Deutschland. Das Land wird nicht gespeichert. In Cloudflare muss dafür „IP Geolocation“ eingeschaltet sein.
+- **Neue Saison:** Nach `valid_until` (30.06.2027) zeigt die Seite keine Sender mehr. Für die nächste Saison eine neue Datei anlegen, `CURRENT_TABLE` umstellen und die Saison im Hinweis „TV-Angaben ohne Gewähr“ (`frontend/index.html`, `backend/pages/templates/base.html`) anpassen.
+- **Kein Sender** steht bei verschobenen und abgesagten Spielen.
 
 ## Besucherzählung
 
@@ -256,6 +268,8 @@ lastgoals24/
 │   ├── models.py          # Datenmodelle (Match, MatchEvent, ChangeBatch, Layout)
 │   ├── diff_engine.py     # reine Funktion: alter vs. neuer Stand -> Ereignisse
 │   ├── teaser.py          # reine Funktion: neue Tore zurückhalten, vorher „Großchance“
+│   ├── tv_rights.py       # TV-Sender je Liga und Land, Land des Besuchers
+│   ├── data/              # Übertragungsrechte der Saison (JSON)
 │   ├── ordering.py        # reine Funktion: Sortierung, Abschnitte, Liga-Blöcke
 │   ├── static_files.py    # Frontend ausliefern, JS/CSS mit Versions-Query (?v=<hash>)
 │   ├── stats.py           # Besucherzählung (neu/wiederkehrend), Tageszahlen in SQLite
@@ -300,7 +314,7 @@ lastgoals24/
 │   ├── fonts/             # Inter, selbst gehostet (OFL)
 │   ├── css/style.css      # Layout
 │   ├── css/match.css      # Layout der Spielseiten
-│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js, match.js (Spielseite)
+│   └── js/                # app.js (Seite), sync.js (Verbindung), state.js, rows.js (Spielzeile), dom.js, codes.js, names.js (kurze Teamnamen), format.js, sound.js, icons.js, tv.js (TV-Sender), match.js (Spielseite)
 ├── tests/                 # pytest (+ tests/js für node --test)
 ├── Dockerfile
 ├── .env.example
