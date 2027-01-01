@@ -1,9 +1,10 @@
 """Which TV channels and streaming services carry a match, by league and country.
 
 The source is a researched table of broadcast rights for one season
-(`backend/data/tv_rights_<season>.json`), not data per match: a line names who has rights
-to the league in the visitor's country, and not every channel shows every match. Entries
-with low confidence ("niedrig") stay in the file, but are never shown.
+(`backend/data/tv_rights_<season>.json`), not data per match. Where the rights are split by
+kickoff slot (Bundesliga: Sunday on DAZN), the slot decides. Otherwise a line names everyone
+with rights to the league in the visitor's country, and not every channel shows every match.
+Entries with low confidence ("niedrig") stay in the file, but are never shown.
 
 All lines are made once at the start, so a request only looks them up and needs no call
 to the data provider.
@@ -16,9 +17,10 @@ from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.models import Match, MatchStatus
 
@@ -71,23 +73,59 @@ _UNKNOWN_COUNTRIES = ("", "XX", "T1")
 _NOT_PLAYED = (MatchStatus.POSTPONED, MatchStatus.CANCELLED)
 
 
-class TvEntry(BaseModel):
-    """The rights to one league in one country."""
+Weekday = Literal["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_WEEKDAYS: tuple[Weekday, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+class TvChannels(BaseModel):
+    """Who shows something, in a league or in one of its slots."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    league: str
-    country: Literal["DE", "AT", "CH", "TR", "GB"]
-    confidence: Literal["hoch", "mittel", "niedrig"]
     subscription: tuple[str, ...]
     """Channels and streaming services that cost money."""
     free_tv: tuple[str, ...]
     free_tv_scope: Literal["all", "some", "final"] = "all"
-    """How much of the league the free channels show."""
+    """How many of these matches the free channels show."""
+
+
+class Slot(BaseModel):
+    """A kickoff slot, in the local time of `timezone`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    weekday: Weekday
+    time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    """Kickoff "HH:MM", None for the whole day."""
+    timezone: Literal["Europe/Berlin", "Europe/London"] = "Europe/Berlin"
+
+
+class TvSlot(Slot, TvChannels):
+    """The channels of one slot; none at all if nothing may be shown live then."""
+
+
+class TvEntry(TvChannels):
+    """The rights to one league in one country."""
+
+    league: str
+    country: Literal["DE", "AT", "CH", "TR", "GB"]
+    confidence: Literal["hoch", "mittel", "niedrig"]
+    slots: tuple[TvSlot, ...] = ()
+    """Slots with fixed channels. Every other kickoff gets the channels of the league."""
     only_team: str | None = None
     """The rights only cover matches of this team (its name at API-Football)."""
     note: str
     sources: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def _slots_do_not_overlap(self) -> Self:
+        for index, slot in enumerate(self.slots):
+            for other in self.slots[:index]:
+                if slot.weekday == other.weekday and (
+                    slot.time == other.time or slot.time is None or other.time is None
+                ):
+                    raise ValueError(f"{self.league}: two rules for {slot.weekday}")
+        return self
 
 
 class TvTable(BaseModel):
@@ -102,6 +140,12 @@ class TvTable(BaseModel):
     entries: tuple[TvEntry, ...]
 
 
+class TvSlotLine(Slot):
+    """The channels of a slot, ready to show."""
+
+    text: str
+
+
 class TvLine(BaseModel):
     """The channels of a league, ready to show."""
 
@@ -110,6 +154,8 @@ class TvLine(BaseModel):
     text: str
     only_team: str | None = None
     """Show the line only for matches of this team."""
+    slots: tuple[TvSlotLine, ...] = ()
+    """A match in one of these slots shows the text of the slot instead."""
 
 
 class TvGuide(BaseModel):
@@ -147,7 +193,8 @@ class TvRights:
             return ""
         if line.only_team and line.only_team not in (match.home.name, match.away.name):
             return ""
-        return line.text
+        slot = _slot(line, match) if match.kickoff_known else None
+        return slot.text if slot else line.text
 
 
 def prepare(table: TvTable) -> TvRights:
@@ -162,8 +209,16 @@ def prepare(table: TvTable) -> TvRights:
         text = _text(entry)
         if entry.confidence == "niedrig" or not text:
             continue
+        slots = tuple(
+            TvSlotLine(
+                weekday=slot.weekday, time=slot.time, timezone=slot.timezone, text=_text(slot)
+            )
+            for slot in entry.slots
+        )
         for league_id in ids:
-            leagues[entry.country][league_id] = TvLine(text=text, only_team=entry.only_team)
+            leagues[entry.country][league_id] = TvLine(
+                text=text, only_team=entry.only_team, slots=slots
+            )
     return TvRights(
         season=table.season,
         valid_from=table.valid_from,
@@ -185,7 +240,19 @@ def current_tv_rights() -> TvRights:
     return prepare(TvTable.model_validate_json(CURRENT_TABLE.read_text(encoding="utf-8")))
 
 
-def _text(entry: TvEntry) -> str:
+def _slot(line: TvLine, match: Match) -> TvSlotLine | None:
+    """The slot the match kicks off in, if its channels are fixed."""
+    for slot in line.slots:
+        kickoff = match.kickoff.astimezone(ZoneInfo(slot.timezone))
+        if slot.weekday == _WEEKDAYS[kickoff.weekday()] and slot.time in (
+            None,
+            f"{kickoff:%H:%M}",
+        ):
+            return slot
+    return None
+
+
+def _text(entry: TvChannels) -> str:
     """E.g. "Sky · DAZN · teils Free-TV: SAT.1, RTL"."""
     parts = list(entry.subscription)
     if entry.free_tv:

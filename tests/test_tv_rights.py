@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from backend.leagues import TOP_LEAGUES
 from backend.models import MatchStatus, Team
@@ -119,6 +120,71 @@ def test_national_team_rights_only_count_for_that_team() -> None:
     italy, malta, germany = (Team(name=name) for name in ("Italy", "Malta", "Germany"))
     assert current.line("DE", DAY, 5, make_match(home=italy, away=malta)) == ""
     assert "RTL" in current.line("DE", DAY, 5, make_match(home=italy, away=germany))
+
+
+LEAGUE_LINE = "Sky · DAZN · teils Free-TV: SAT.1, RTL"
+
+
+@pytest.mark.parametrize(
+    ("country", "league_id", "kickoff", "text"),
+    [
+        # Bundesliga: Friday 20:30, Saturday 15:30 and 18:30, all of Sunday (times in UTC).
+        ("DE", 78, "2026-12-18 19:30", "Sky · teils Free-TV: SAT.1, RTL"),
+        ("DE", 78, "2026-12-19 14:30", "Sky · Konferenz: DAZN · teils Free-TV: RTL"),
+        ("DE", 78, "2026-08-29 13:30", "Sky · Konferenz: DAZN · teils Free-TV: RTL"),  # summer
+        ("DE", 78, "2026-12-19 17:30", "Sky · teils Free-TV: RTL"),
+        ("DE", 78, "2026-12-20 14:30", "DAZN"),
+        ("DE", 78, "2026-12-20 18:30", "DAZN"),
+        # No fixed slot: a midweek round, an unusual time.
+        ("DE", 78, "2026-12-15 19:30", LEAGUE_LINE),
+        ("DE", 78, "2026-12-19 19:30", LEAGUE_LINE),
+        ("AT", 78, "2026-12-19 17:30", "Sky"),
+        ("CH", 78, "2026-12-20 16:30", "DAZN"),
+        # The United Kingdom has its own slots, in its own time.
+        ("GB", 78, "2026-12-18 19:30", "Free-TV: BBC iPlayer"),
+        ("GB", 78, "2026-12-19 17:30", "Sky Sports"),
+        ("TR", 78, "2026-12-20 14:30", "S Sport Plus"),
+        ("DE", 79, "2026-12-19 19:30", "Sky · Free-TV: RTL"),
+        ("DE", 79, "2026-12-20 12:30", "Sky · teils Free-TV: RTL, SAT.1"),
+        ("DE", 2, "2027-02-16 20:00", "DAZN · Prime Video"),
+        ("DE", 2, "2027-02-17 20:00", "DAZN"),
+        ("DE", 2, "2027-06-05 19:00", "DAZN · Prime Video · Finale im Free-TV: ZDF"),
+        ("AT", 2, "2027-02-16 20:00", "Sky"),
+        ("AT", 2, "2027-02-17 20:00", "Sky · CANAL+"),
+        ("GB", 2, "2027-02-16 20:00", "TNT Sports · HBO Max · Prime Video"),
+        ("GB", 2, "2027-02-17 20:00", "TNT Sports · HBO Max"),
+        # Saturday 15:00 in the United Kingdom: nothing may be shown live.
+        ("GB", 45, "2027-01-09 15:00", ""),
+        ("GB", 45, "2027-01-09 17:30", "TNT Sports · teils Free-TV: BBC"),
+        # The research names no slots of the Premier League.
+        ("GB", 39, "2027-01-02 15:00", "Sky Sports · TNT Sports"),
+    ],
+)
+def test_kickoff_slot(country: str, league_id: int, kickoff: str, text: str) -> None:
+    at = datetime.fromisoformat(kickoff).replace(tzinfo=UTC)
+    match = make_match(kickoff=at)
+    assert current_tv_rights().line(country, at.date(), league_id, match) == text
+
+
+def test_placeholder_kickoff_is_no_slot() -> None:
+    at = datetime(2026, 12, 19, 14, 30, tzinfo=UTC)
+    match = make_match(kickoff=at, kickoff_known=False)
+    assert current_tv_rights().line("DE", at.date(), 78, match) == LEAGUE_LINE
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        [{"weekday": "Sun"}, {"weekday": "Sun", "time": "15:30"}],
+        [{"weekday": "Sat", "time": "15:30"}, {"weekday": "Sat", "time": "15:30"}],
+        [{"weekday": "Sat", "time": "3:30"}],
+        [{"weekday": "Samstag"}],
+    ],
+)
+def test_ambiguous_or_invalid_slots_are_an_error(slots: list[dict[str, str]]) -> None:
+    channels = {"subscription": ["Sky"], "free_tv": []}
+    with pytest.raises(ValidationError):
+        rights(slots=[slot | channels for slot in slots])
 
 
 def test_european_championship_qualifiers_name_no_channels() -> None:

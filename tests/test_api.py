@@ -476,5 +476,15 @@ async def test_matches_name_the_channels_of_the_visitors_country(app: FastAPI) -
         default = (await http.get("/api/matches")).json()["tv"]
     assert (austria["country"], default["country"]) == ("AT", "DE")
     assert "in Österreich" in austria["note"]
-    assert austria["leagues"]["218"] == {"text": "Sky · teils Free-TV: ORF 1", "only_team": None}
+    assert austria["leagues"]["218"] == {
+        "text": "Sky · teils Free-TV: ORF 1",
+        "only_team": None,
+        "slots": [],
+    }
+    assert austria["leagues"]["78"]["slots"][-1] == {
+        "weekday": "Sun",
+        "time": None,
+        "timezone": "Europe/Berlin",
+        "text": "DAZN",
+    }
     assert "218" not in default["leagues"]  # not reliably known for Germany

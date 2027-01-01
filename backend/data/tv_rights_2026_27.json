@@ -16,6 +16,50 @@
         "RTL"
       ],
       "free_tv_scope": "some",
+      "slots": [
+        {
+          "weekday": "Fri",
+          "time": "20:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": [
+            "SAT.1",
+            "RTL"
+          ],
+          "free_tv_scope": "some"
+        },
+        {
+          "weekday": "Sat",
+          "time": "15:30",
+          "subscription": [
+            "Sky",
+            "Konferenz: DAZN"
+          ],
+          "free_tv": [
+            "RTL"
+          ],
+          "free_tv_scope": "some"
+        },
+        {
+          "weekday": "Sat",
+          "time": "18:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": [
+            "RTL"
+          ],
+          "free_tv_scope": "some"
+        },
+        {
+          "weekday": "Sun",
+          "subscription": [
+            "DAZN"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Die DFL hat die nationalen Medienrechte für die Saisons 2025/26 bis 2028/29 vergeben, die Saison 2026/27 ist also abgedeckt. Sky zeigt das Freitagsspiel um 20:30 Uhr, alle Samstags-Einzelspiele um 15:30 Uhr und das Topspiel am Samstag um 18:30 Uhr. DAZN zeigt die Samstagskonferenz um 15:30 Uhr und die Sonntagsspiele. SAT.1 zeigt neun Spiele live im Free-TV: die Saisoneröffnung, die Freitagsspiele vor und nach der Winterpause, den Supercup und die Relegation. Laut Fussballdaten darf RTL in der Saison 2026/27 bis zu zehn Bundesliga-Spiele live im Free-TV zeigen. Laut anstosszeiten.de sind das zusätzlich frei empfangbare Übertragungen von Sky. Die ARD (Sportschau) und Sport1 zeigen nur Zusammenfassungen, keine Live-Spiele.",
       "sources": [
         "https://www.bundesliga.com/de/bundesliga/news/bundesliga-spiele-im-fernsehen-tv-sender-rtl-dazn-sky-prime-363",
@@ -35,6 +79,40 @@
         "DAZN"
       ],
       "free_tv": [],
+      "slots": [
+        {
+          "weekday": "Fri",
+          "time": "20:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sat",
+          "time": "15:30",
+          "subscription": [
+            "Sky",
+            "Konferenz: DAZN"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sat",
+          "time": "18:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sun",
+          "subscription": [
+            "DAZN"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Laut Sky hat Sky die Bundesliga-Rechte für 2025/26 bis 2028/29 auch für Österreich erworben. Dort zeigt Sky sieben der neun festen Anstoßzeiten, darunter den Freitagabend. Die Angabe zu DAZN (Samstagskonferenz und Sonntagsspiele) beruht auf einem Bericht von kicker.at über die DFL-Vergabe. Eine ausdrückliche Bestätigung von DAZN für Österreich habe ich nicht gefunden. Zu Free-TV-Livespielen der deutschen Bundesliga in Österreich gibt es keine gesicherte Information. Die Berichte über Sky Österreich und den ORF betreffen die österreichische Bundesliga, nicht die deutsche.",
       "sources": [
         "https://www.sky.at/sport/fussball/bundesliga/rechte",
@@ -51,6 +129,40 @@
         "DAZN"
       ],
       "free_tv": [],
+      "slots": [
+        {
+          "weekday": "Fri",
+          "time": "20:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sat",
+          "time": "15:30",
+          "subscription": [
+            "Sky",
+            "Konferenz: DAZN"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sat",
+          "time": "18:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Sun",
+          "subscription": [
+            "DAZN"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Laut Sky gelten dessen Rechte für 2025/26 bis 2028/29 auch für die Schweiz. Laut watson.ch braucht man in der Schweiz ab 2025/26 zwei Abos: Sky zeigt das Freitagsspiel und alle Samstags-Einzelspiele inklusive Topspiel, DAZN die Konferenz und die Sonntagsspiele. Zu Free-TV-Livespielen in der Schweiz habe ich keine gesicherte Information gefunden.",
       "sources": [
         "https://www.sky.de/sport/fussball/bundesliga/rechte",
@@ -88,6 +200,25 @@
         "The Overlap (YouTube)"
       ],
       "free_tv_scope": "some",
+      "slots": [
+        {
+          "weekday": "Fri",
+          "timezone": "Europe/London",
+          "subscription": [],
+          "free_tv": [
+            "BBC iPlayer"
+          ]
+        },
+        {
+          "weekday": "Sat",
+          "time": "17:30",
+          "timezone": "Europe/London",
+          "subscription": [
+            "Sky Sports"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Die Bundesliga hat ab 2025/26 mehrjährige Verträge für Großbritannien und Irland geschlossen. Sky Sports zeigt exklusiv das Topspiel am Samstagabend (17:30 Uhr britischer Zeit). Die BBC streamt alle Freitagsspiele kostenlos auf BBC iPlayer und BBC Sport digital. Prime Video bietet Spiele per Pay-per-View an. Die YouTube-Kanäle That's Football und The Overlap haben ebenfalls Rechte an Live-Spielen. Wie lange die Verträge genau laufen, wurde nicht genannt. Dass 2026/27 abgedeckt ist, leite ich aus der Angabe »mehrjährig« ab. Die BBC-Spiele laufen nur als Stream, nicht im linearen Fernsehen.",
       "sources": [
         "https://www.sportcal.com/media/bundesliga-renews-sky-adds-bbc-prime-video-youtube-to-expand-uk-reach/",
@@ -108,6 +239,18 @@
         "SAT.1"
       ],
       "free_tv_scope": "some",
+      "slots": [
+        {
+          "weekday": "Sat",
+          "time": "20:30",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": [
+            "RTL"
+          ]
+        }
+      ],
       "note": "Die DFL hat die Medienrechte für die Saisons 2025/26 bis 2028/29 vergeben, also auch für 2026/27. Sky zeigt im Pay-TV alle Spiele der 2. Bundesliga live, sowohl als Einzelspiele als auch in der Konferenz. Im Free-TV zeigt RTL das Topspiel am Samstag um 20:30 Uhr. Eine Quelle (teltarif) nennt dafür abweichend Sonntagabend um 20:30 Uhr. Ebenfalls im Free-TV hat Sat.1 ein Live-Paket mit dem Eröffnungsspiel der Saison, dem Supercup und den Relegationsspielen. Ein genauer Spielplan für 2026/27 wurde nicht geprüft.",
       "sources": [
         "https://www.dfl.de/en/news/dfl-increases-national-media-revenue-to-eur-1-121-billion-per-season-from-2025-26/",
@@ -325,6 +468,23 @@
         "ZDF"
       ],
       "free_tv_scope": "final",
+      "slots": [
+        {
+          "weekday": "Tue",
+          "subscription": [
+            "DAZN",
+            "Prime Video"
+          ],
+          "free_tv": []
+        },
+        {
+          "weekday": "Wed",
+          "subscription": [
+            "DAZN"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Die Saison 2026/27 ist die letzte Saison des laufenden Rechtezyklus 2024–2027. DAZN zeigt die meisten Spiele. Amazon Prime Video zeigt das Topspiel am Dienstag. Das ZDF überträgt nur das Finale live und kostenlos im Free-TV und im Stream. Ab 2027/28 ändert sich das: Dann übernehmen vor allem Paramount+ und Amazon die Rechte.",
       "sources": [
         "https://www.kicker.de/us-sender-schlagen-zu-tv-rechte-in-der-champions-league-ab-2027-neu-vergeben-1167729/artikel",
@@ -342,6 +502,15 @@
         "CANAL+"
       ],
       "free_tv": [],
+      "slots": [
+        {
+          "weekday": "Tue",
+          "subscription": [
+            "Sky"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Laut kicker.at bleibt bis Ende 2026/27 alles wie bisher. Sky zeigt den Großteil der Spiele. Der Rest der Europacup-Spiele wird auf Canal+ und ServusTV aufgeteilt. Laut abseits.at zeigt Canal+ ein Champions-League-Spiel am Mittwoch. Laut diemedien.at hat ServusTV bis 2026/27 bei der Champions League nur Highlights der Dienstagsspiele; seine Live-Spiele gehören zur Europa League und Conference League. Ein frei empfangbarer Sender mit Champions-League-Livespielen ist deshalb nicht gesichert. Die neuen Rechte gelten erst ab 2027/28.",
       "sources": [
         "https://www.kicker.at/dazn-canal-sky-co-das-aendert-sich-zur-europacup-saison-2027-28-1215071/artikel",
@@ -396,6 +565,17 @@
         "Prime Video"
       ],
       "free_tv": [],
+      "slots": [
+        {
+          "weekday": "Wed",
+          "timezone": "Europe/London",
+          "subscription": [
+            "TNT Sports",
+            "HBO Max"
+          ],
+          "free_tv": []
+        }
+      ],
       "note": "Im Rechtezyklus 2024–2027 zeigt TNT Sports den Großteil der Spiele, im Stream über HBO Max. Amazon Prime Video zeigt exklusiv das Topspiel am Dienstag, also 17 Spiele pro Saison. Einen frei empfangbaren Sender mit Livespielen habe ich nicht gefunden. Ab 2027/28 übernimmt Paramount+ die Rechte von TNT Sports.",
       "sources": [
         "https://www.livesoccertv.com/competitions/international/uefa-champions-league/watch/great-britain/",
@@ -703,6 +883,15 @@
         "BBC"
       ],
       "free_tv_scope": "some",
+      "slots": [
+        {
+          "weekday": "Sat",
+          "time": "15:00",
+          "timezone": "Europe/London",
+          "subscription": [],
+          "free_tv": []
+        }
+      ],
       "note": "Laut Insider Sport (März 2024) haben BBC und TNT Sports einen Vertrag über vier Jahre für die Spielzeiten 2025 bis 2029 geschlossen. Die Saison 2026/27 ist darin enthalten. TNT Sports ist ab 2025/26 der Hauptrechteinhaber und ein Bezahlsender. Die BBC ist frei empfangbar. ITV hat die Rechte nicht mehr. Laut Insider Sport werden alle Spiele live übertragen, die nicht während der Sperrzeit am Samstag um 15 Uhr angepfiffen werden. Ich konnte nur diese eine Quelle prüfen, weil die Websuche danach ausgefallen ist.",
       "sources": [
         "https://insidersport.com/2024/03/08/bbc-tnt-sports-broadcast-fa-cup/"
