@@ -26,9 +26,9 @@ const snapshot = (matches) => {
 const RUNNING = [match("live", "first_half"), match("soon", "scheduled"), match("done", "finished")];
 const QUIET = RUNNING.slice(1);
 
-async function open(matches, { search = "", dayMatches = null, ...options } = {}) {
+async function open(matches, { search = "", dayMatches = null, snapshotExtra = {}, ...options } = {}) {
   const page = await startApp((path) => {
-    if (path === "/api/matches") return snapshot(matches);
+    if (path === "/api/matches") return { ...snapshot(matches), ...snapshotExtra };
     const date = path.replace("/api/days/", "");
     if (path.endsWith("/timeline")) return [{ kind: "yellow_card", side: "home", minute: 20, player: "Gelb" }];
     return dayMatches ? dayMatches(date) : { day: date, leagues: [league("bl1", true), league("af9", false)], matches: [match(`${date}-a`, "finished"), match(`${date}-b`, "scheduled", "af9")], pages: [`${date}-a`] };
@@ -228,6 +228,20 @@ test("team names link only to match pages that exist, the detail loads the event
   assert.deepEqual(links(`${day(-1)}-b`), [null, null]);
   await page.click(page.$("ticker").querySelector(`[data-detail="${day(-1)}-a"]`));
   assert.match(page.$("md-body").textContent, /Gelb/);
+});
+
+test("the channels of a match on another day stand in its detail, not in the list", async () => {
+  const note = "TV-Rechte der Liga in Deutschland.";
+  const bl1 = { ...league("bl1", true), api_football_id: 78 };
+  const page = await open(RUNNING, {
+    search: `?date=${day(1)}`,
+    snapshotExtra: { leagues: [bl1], tv: { country: "DE", note, leagues: { 78: { text: "Sky · DAZN", only_team: null, slots: [] } } } },
+    dayMatches: (date) => ({ day: date, leagues: [bl1], matches: [match("next", "scheduled")], pages: [] }),
+  });
+  assert.deepEqual(page.rows(), ["next"]);
+  assert.ok(!page.$("ticker").textContent.includes("📺"));
+  await page.click(page.$("ticker").querySelector('[data-detail="next"]'));
+  assert.equal(page.$("md-body").querySelector(".md-tv").textContent, `📺 Sky · DAZN${note}`);
 });
 
 test("an open match detail keeps its events when the day is loaded again", async () => {
