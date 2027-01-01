@@ -81,6 +81,55 @@ test("Live can still be chosen when nothing runs and says so", async () => {
   assert.equal(page.$("ticker-empty").textContent, "Gerade läuft kein Spiel.");
 });
 
+test("a link to Live with nothing running shows all matches and says so in the address", async () => {
+  const page = await open(QUIET, { search: "?ref=a&live=1", hash: "#datenschutz" });
+  const shown = () => [page.$("day-name").textContent, page.tab(), page.rows(), page.location.search];
+  const all = ["Heute", "all", ["soon"], "?ref=a&tab=all"];
+  assert.deepEqual(shown(), all);
+  assert.equal(page.location.hash, "#datenschutz");
+  assert.equal(page.historyLength(), 1);
+
+  await page.followHash("#impressum");
+  assert.deepEqual(shown(), all);
+  assert.equal(page.location.hash, "#impressum");
+  await page.back();
+  await page.click(page.$("day-prev"));
+  assert.equal(page.$("day-name").textContent, "Gestern");
+  await page.back();
+  assert.deepEqual(shown(), all);
+});
+
+test("going back to Live when nothing runs shows all matches, a hash link does not leave a chosen Live", async () => {
+  const page = await open(QUIET);
+  await page.click(page.tabs.live);
+  await page.followHash("#impressum");
+  assert.deepEqual([page.tab(), page.location.search], ["live", "?live=1"]);
+  await page.back();
+  assert.equal(page.$("ticker-empty").textContent, "Gerade läuft kein Spiel.");
+  await page.click(page.$("day-prev"));
+  const entries = page.historyLength();
+  await page.back();
+  assert.deepEqual([page.tab(), page.rows(), page.location.search], ["all", ["soon"], "?tab=all"]);
+  assert.equal(page.historyLength(), entries - 1);
+});
+
+test("a link to Live stays Live while a match is running and follows the list when it ends", async () => {
+  const page = await open(RUNNING, { search: "?live=1" });
+  const shown = () => [page.$("day-name").textContent, page.tab(), page.rows(), page.location.search];
+  const live = ["Heute", "live", ["live"], "?live=1"];
+  assert.deepEqual(shown(), live);
+  await page.followHash("#impressum");
+  assert.deepEqual(shown(), live);
+  await page.back();
+  await page.click(page.$("day-next"));
+  await page.back();
+  assert.deepEqual(shown(), live);
+
+  const layout = { active: [{ league: "bl1", matches: ["soon"] }], finished: [{ league: "bl1", matches: ["live"] }], archived: [] };
+  page.send({ stream: "s", version: 2, matches: [match("live", "finished")], removed: [], events: [], layout });
+  assert.deepEqual(shown(), ["Heute", "all", ["soon", "live"], "?tab=all"]);
+});
+
 test("the arrows change the day, the address follows and the back button returns", async () => {
   const page = await open(RUNNING);
   await page.click(page.$("day-prev"));

@@ -6,7 +6,7 @@
 //
 // It is kept in the address, so that links and the back button work:
 //   /                          today, nothing chosen
-//   /?live=1                   the running matches
+//   /?live=1                   the running matches (becomes /?tab=all if none is running)
 //   /?tab=finished             a tab of today (all, finished, upcoming)
 //   /?date=2026-12-26          another day, also with `tab`
 

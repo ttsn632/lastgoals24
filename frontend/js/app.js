@@ -117,6 +117,10 @@ function updateTab() {
   }
   if (ui.autoTab !== "all") ui.autoTab = tabCounts(state, { leagues: ui.leagues }).live > 0 ? "live" : "all";
   ui.tab = ui.autoTab;
+  if (ui.tab === "all" && parseView(location.search, today()).tab === "live") {
+    ui.view = { day: null, tab: "all" };
+    history.replaceState(null, "", `${location.pathname}${viewSearch(ui.view, location.search)}${location.hash}`);
+  }
 }
 
 function shownMatches() {
@@ -634,6 +638,12 @@ function show(view) {
   loadDay();
 }
 
+/** Show the view in the address. A link to Live opens like today does: with all matches if none is running. */
+function showAddress() {
+  const view = parseView(location.search, today());
+  show({ ...view, tab: view.tab === "live" ? null : view.tab });
+}
+
 /** Show a day. The tab stays if that day can have such matches. */
 function chooseDay(day) {
   const now = today();
@@ -684,8 +694,7 @@ function initDays() {
   input.addEventListener("blur", () => renderDayBar());
 
   window.addEventListener("popstate", () => {
-    const view = parseView(location.search, today());
-    if (viewSearch(view) !== viewSearch(ui.view)) show(view); // not for #impressum and the like
+    if (viewSearch(parseView(location.search, today())) !== viewSearch(ui.view)) showAddress(); // not for #impressum and the like
   });
   const tick = () => {
     if (document.hidden) return;
@@ -694,8 +703,7 @@ function initDays() {
   };
   document.addEventListener("visibilitychange", tick);
   setInterval(tick, CLOCK_MS);
-  const view = parseView(location.search, today());
-  show({ ...view, tab: view.tab === "live" ? null : view.tab }); // opened with nothing running, all matches are shown
+  showAddress();
 }
 
 function initTabs() {

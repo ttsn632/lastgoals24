@@ -170,10 +170,10 @@ export const settle = () => new Promise((resolve) => setImmediate(resolve));
 /**
  * Install the fake browser and start app.js in it. `respond(path)` gives the JSON
  * body for a request (null: the server answers with an error); `phone` makes every
- * max-width media query match, `search` is the query of the address. Every call starts
+ * max-width media query match, `search` is the query of the address, `hash` its fragment. Every call starts
  * the page anew. Returns handles to drive the page.
  */
-export async function startApp(respond, { phone = false, search = "" } = {}) {
+export async function startApp(respond, { phone = false, search = "", hash = "" } = {}) {
   const byId = new Map();
   const $ = (id) => {
     if (!byId.has(id)) {
@@ -191,8 +191,10 @@ export async function startApp(respond, { phone = false, search = "" } = {}) {
     tab.append(count);
     return tab;
   });
-  const location = { hash: "", pathname: "/", search };
-  const visited = [search];
+  const location = { hash, pathname: "/", search };
+  const visited = [{ search, hash }];
+  const goTo = (url) => Object.assign(location, { search: url.search, hash: url.hash });
+  const resolve = (url) => new URL(url, `http://test${location.pathname}${location.search}${location.hash}`);
   const storage = new Map();
   const requests = [];
   const sources = [];
@@ -238,8 +240,12 @@ export async function startApp(respond, { phone = false, search = "" } = {}) {
     location,
     history: {
       pushState(_state, _title, url) {
-        location.search = url.slice(1);
-        visited.push(location.search);
+        goTo(resolve(url));
+        visited.push({ ...location });
+      },
+      replaceState(_state, _title, url) {
+        goTo(resolve(url));
+        visited[visited.length - 1] = { ...location };
       },
     },
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
@@ -286,10 +292,19 @@ export async function startApp(respond, { phone = false, search = "" } = {}) {
     /** The browser's back button. */
     async back() {
       visited.pop();
-      location.search = visited.at(-1);
+      goTo(visited.at(-1));
       window.fire("popstate");
       await settle();
     },
+    /** A click on a link like "#impressum". */
+    async followHash(hash) {
+      location.hash = hash;
+      visited.push({ ...location });
+      window.fire("popstate");
+      window.fire("hashchange");
+      await settle();
+    },
+    historyLength: () => visited.length,
     send: (batch) => sources.at(-1).listeners.changes({ data: JSON.stringify(batch) }),
   };
 }
