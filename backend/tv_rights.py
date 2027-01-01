@@ -101,7 +101,7 @@ class Slot(BaseModel):
 
 
 class TvSlot(Slot, TvChannels):
-    """The channels of one slot; none at all if nothing may be shown live then."""
+    """The channels of one slot."""
 
 
 class TvEntry(TvChannels):

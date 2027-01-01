@@ -153,8 +153,8 @@ LEAGUE_LINE = "Sky · DAZN · teils Free-TV: SAT.1, RTL"
         ("AT", 2, "2027-02-17 20:00", "Sky · CANAL+"),
         ("GB", 2, "2027-02-16 20:00", "TNT Sports · HBO Max · Prime Video"),
         ("GB", 2, "2027-02-17 20:00", "TNT Sports · HBO Max"),
-        # Saturday 15:00 in the United Kingdom: nothing may be shown live.
-        ("GB", 45, "2027-01-09 15:00", ""),
+        # The FA Cup has no slots: every kickoff shows the channels of the league.
+        ("GB", 45, "2027-01-09 15:00", "TNT Sports · teils Free-TV: BBC"),
         ("GB", 45, "2027-01-09 17:30", "TNT Sports · teils Free-TV: BBC"),
         # The research names no slots of the Premier League.
         ("GB", 39, "2027-01-02 15:00", "Sky Sports · TNT Sports"),

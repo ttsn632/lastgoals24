@@ -883,15 +883,6 @@
         "BBC"
       ],
       "free_tv_scope": "some",
-      "slots": [
-        {
-          "weekday": "Sat",
-          "time": "15:00",
-          "timezone": "Europe/London",
-          "subscription": [],
-          "free_tv": []
-        }
-      ],
       "note": "Laut Insider Sport (März 2024) haben BBC und TNT Sports einen Vertrag über vier Jahre für die Spielzeiten 2025 bis 2029 geschlossen. Die Saison 2026/27 ist darin enthalten. TNT Sports ist ab 2025/26 der Hauptrechteinhaber und ein Bezahlsender. Die BBC ist frei empfangbar. ITV hat die Rechte nicht mehr. Laut Insider Sport werden alle Spiele live übertragen, die nicht während der Sperrzeit am Samstag um 15 Uhr angepfiffen werden. Ich konnte nur diese eine Quelle prüfen, weil die Websuche danach ausgefallen ist.",
       "sources": [
         "https://insidersport.com/2024/03/08/bbc-tnt-sports-broadcast-fa-cup/"
