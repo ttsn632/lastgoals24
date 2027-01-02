@@ -146,6 +146,14 @@ SCORE_MARKETS = frozenset(
 _SCORERS = frozenset({RuleMarket.SCORER, RuleMarket.FIRST_SCORER, RuleMarket.LAST_SCORER})
 
 
+_MIRRORED = {"1": "2", "2": "1", "1X": "X2", "X2": "1X"}
+
+
+def mirrored_selection(selection: str | None) -> str | None:
+    """A selection with home and away team swapped; "X", "12", "over" and "yes" stay."""
+    return _MIRRORED.get(selection, selection) if selection else selection
+
+
 class BetRule(BaseModel):
     """A bet that can be settled. Only complete and sensible ones can be created."""
 
@@ -168,6 +176,21 @@ class BetRule(BaseModel):
         return self.market is RuleMarket.HALF_TIME_FULL_TIME or self.period in (
             Period.FIRST_HALF,
             Period.SECOND_HALF,
+        )
+
+    def mirrored(self) -> BetRule:
+        """The same bet with home and away team swapped."""
+        team: Literal["home", "away"] | None = self.team
+        if team is not None:
+            team = "away" if team == "home" else "home"
+        return self.model_copy(
+            update={
+                "team": team,
+                "selection": mirrored_selection(self.selection),
+                "half_time_selection": mirrored_selection(self.half_time_selection),
+                "home_goals": self.away_goals,
+                "away_goals": self.home_goals,
+            }
         )
 
     @model_validator(mode="after")
@@ -242,38 +265,84 @@ def checked_rule(reading: BetReading, text: str) -> BetRule | None:
     return rule if _is_backed_by(rule, text) else None
 
 
+_ONE = frozenset({"ein", "eine", "einen", "one"})
+"""Mostly articles, so they only count if the text has no other number."""
 _COUNTED = {
-    "ein": 1, "eine": 1, "einen": 1, "one": 1,
     "zwei": 2, "two": 2, "doppelpack": 2, "zweimal": 2,
     "drei": 3, "three": 3, "hattrick": 3, "dreierpack": 3, "dreimal": 3,
 }  # fmt: skip
+_HALF = r"(?:halbzeit|hälfte|half|hz|h)\b"
+_ORDINALS = re.compile(
+    rf"(?<![\d.,:])[12](?:\.\s*|st\s+|nd\s+)?{_HALF}"
+    rf"|\b{_HALF}\s*[12](?=\s*(?:$|[;)]|[,:](?!\d)))"
+    r"|(?<![\d.,:])1\.\s*(?:fc|fsv)\b",
+    re.IGNORECASE,
+)
+"""Numbers that count nothing: "1. Halbzeit", "HZ 2" at the end of a part, "1. FC"."""
+_MATCH_MINUTES = 90.0
+_NUMBER_TEXT = r"\d+(?:[.,]\d+)?"
+_SCORE = re.compile(r"(?<![\d.,])(\d+)(?:\s*:\s*|\s*zu\s*|[-–]|\s[-–]\s)(\d+)(?![.,]?\d)", re.I)
+_SIGNED = re.compile(rf"(?<!\d)([+\-−–])\s?({_NUMBER_TEXT})")
+_TWO_LINES = re.compile(rf"({_NUMBER_TEXT})\s*[/\-–]\s*[+\-−–]?\s?({_NUMBER_TEXT})")
+"""A quarter line as the two lines next to it: "-0.5/-1.0" or "0,5-1"."""
+_STRICT = frozenset({"uber", "over", "unter", "under", "als"})
+"""With these words the printed number is the line itself, as in "über 2", "mehr als 2"."""
 
 
 def _is_backed_by(rule: BetRule, text: str) -> bool:
     """True if the player and every number of the rule are in the text."""
-    words = name_words(text)
-    if rule.player is not None and not set(name_words(rule.player)) <= set(words):
+    words = set(name_words(text))
+    if rule.player is not None and not set(name_words(rule.player)) <= words:
         return False
-    numbers = {float(n.replace(",", ".")) for n in re.findall(r"\d+(?:[.,]\d+)?", text)}
+    text = _ORDINALS.sub(" ", text)
+    numbers = {_to_number(number) for number in re.findall(_NUMBER_TEXT, text)}
+    numbers -= {_MATCH_MINUTES}
     numbers |= {float(_COUNTED[word]) for word in words if word in _COUNTED}
+    scores = {(int(home), int(away)) for home, away in _SCORE.findall(text)}
     if rule.market is RuleMarket.CORRECT_SCORE:
-        return {rule.home_goals, rule.away_goals} <= numbers
+        return scores == {(rule.home_goals, rule.away_goals)}
     if rule.market is RuleMarket.HANDICAP:
-        return max(rule.home_goals or 0, rule.away_goals or 0) in numbers
+        if scores:
+            return scores == {(rule.home_goals, rule.away_goals)}
+        lead = (rule.home_goals or 0) - (rule.away_goals or 0)
+        lead = -lead if rule.selection == "2" else lead
+        return abs(lead) in numbers and _fits_signs(text, lead)
     if rule.threshold is None:
         return True
     wanted = abs(rule.threshold)
-    if wanted in numbers:
+    is_quarter = wanted % 0.5 == 0.25
+    lines = (rule.threshold - 0.25, rule.threshold + 0.25) if is_quarter else ()
+    if rule.market is RuleMarket.ASIAN_HANDICAP and not _fits_signs(text, rule.threshold, *lines):
+        return False
+    if not is_quarter and any(
+        abs(_to_number(one) - _to_number(other)) == 0.5 for one, other in _TWO_LINES.findall(text)
+    ):
+        return False
+    if wanted in numbers or (is_quarter and {abs(line) for line in lines} <= numbers):
         return True
-    if wanted % 0.5 == 0.25:  # "0.5/1.0" and "0,5-1" mean 0.75
-        return {wanted - 0.25, wanted + 0.25} <= numbers
-    # "Torschütze", "bekommt eine Karte", "trifft nicht", "beide über 0,5" name no number.
-    implied = (rule.operator, rule.threshold) in {
-        ("at_least", 1), ("over", 0.5), ("under", 0.5), ("at_most", 0), ("exactly", 0),
-    }  # fmt: skip
-    if implied:
-        return True
+    if not numbers:
+        # "Torschütze", "bekommt eine Karte", "trifft nicht" name no number.
+        if (rule.operator, rule.threshold) in {
+            ("at_least", 1), ("over", 0.5), ("under", 0.5), ("at_most", 0), ("exactly", 0),
+        }:  # fmt: skip
+            return True
+        numbers = {1.0} if words & _ONE else set()
+        if wanted in numbers:
+            return True
     # "2 oder mehr" may have been read as over 1.5, "2+" likewise.
-    return (rule.operator == "over" and wanted + 0.5 in numbers) or (
-        rule.operator == "under" and wanted - 0.5 in numbers
+    return not words & _STRICT and (
+        (rule.operator == "over" and wanted + 0.5 in numbers)
+        or (rule.operator == "under" and wanted - 0.5 in numbers)
     )
+
+
+def _to_number(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def _fits_signs(text: str, *handicaps: float) -> bool:
+    """False if the text prints one of the handicaps only with the opposite sign."""
+    printed = {
+        _to_number(number) * (1 if sign == "+" else -1) for sign, number in _SIGNED.findall(text)
+    }
+    return not any(-number in printed and number not in printed for number in handicaps)

@@ -277,13 +277,14 @@ async def test_a_photo_keeps_the_whole_text_of_a_bet(site: Site) -> None:
         assert saved.status_code == 201
 
 
-async def test_open_bets_from_before_the_rules_are_read_once(
+async def test_old_bets_are_read_only_if_claude_has_seen_them(
     make_site: Callable[..., Site], tmp_path: Path
 ) -> None:
     site = make_site()
     async with site.user() as http:
-        tips = [other(GULER), other("z" * 80), tip("A", "B")]
-        await http.post("/api/app/slips", json=slip(*tips))
+        for origin in ("photo", "manual", "account"):
+            tips = [other(f"Ecken {origin}"), other("z" * 80), tip("A", "B")]
+            await http.post("/api/app/slips", json=slip(*tips, origin=origin))
         session = http.headers["Authorization"]
     old = sqlite3.connect(tmp_path / "app.sqlite")
     old.executescript(
@@ -292,14 +293,22 @@ async def test_open_bets_from_before_the_rules_are_read_once(
     )
     old.close()
 
+    def sent() -> list[str]:
+        contents = [request["messages"][0]["content"] for request in site.claude.requests]
+        return sorted(json.loads(content)["bet"] for content in contents)
+
     site = make_site()
-    site.claude.says(TWO_GOALS)
+    for _ in range(3):
+        site.claude.says(reading())
     await read(site)
     await read(site)
-    assert len(site.claude.requests) == 1  # not the text that may have been cut off
+    assert sent() == ["Ecken account", "Ecken photo"]
     async with site.visitor() as http:
         http.headers["Authorization"] = session
-        assert len((await http.get("/api/app/slips")).json()) == 1
+        assert len((await http.get("/api/app/slips")).json()) == 3
+        await http.post("/api/app/slips", json=slip(other("Ecken neu"), origin="manual"))
+        await read(site)
+    assert sent() == ["Ecken account", "Ecken neu", "Ecken photo"]
 
 
 async def test_deleting_a_slip_forgets_the_facts(site: Site) -> None:
@@ -312,7 +321,7 @@ async def test_deleting_a_slip_forgets_the_facts(site: Site) -> None:
         await site.accounts.fixtures.load_facts()
         site.clock.advance(minutes=10)
         await site.accounts.fixtures.load_facts()
-        assert site.accounts.fixtures.facts(["m1"])["m1"] == (facts(), False)
+        assert site.accounts.fixtures.facts(["m1"])["m1"][0] == facts()
         await http.delete(f"/api/app/slips/{view['id']}")
         assert site.accounts.fixtures.facts(["m1"]) == {}
 
@@ -329,3 +338,128 @@ async def test_an_old_match_is_asked_for_at_once(site: Site) -> None:
         await read(site)
         await site.accounts.fixtures.load_facts()
         assert (await one_tip(http))["status"] == "won"
+
+
+async def test_only_missing_data_of_an_open_bet_is_asked_for_again(site: Site) -> None:
+    await site.poll(real(status=DONE))
+    fixtures = site.accounts.fixtures
+    asked = site.provider.facts_requests
+    site.provider.facts = [(real(status=DONE), facts(corners=None))]
+    async with site.user() as http:
+        await http.post("/api/app/slips", json=slip(other(GULER)))
+        site.claude.says(TWO_GOALS)
+        await read(site)
+        await fixtures.load_facts()
+        site.clock.advance(minutes=10)
+        await fixtures.load_facts()
+        assert (await one_tip(http))["status"] == "won"
+        for _ in range(3):
+            site.clock.advance(hours=13)
+            await fixtures.load_facts()
+        assert len(asked) == 1  # the corners are missing, but nobody bet on them
+
+        # A later slip needs them and may use the tries that are left.
+        await http.post("/api/app/slips", json=slip(other("Ecken über 9,5")))
+        site.claude.says(CORNERS)
+        await read(site)
+        [view, _] = (await http.get("/api/app/slips")).json()
+        assert view["tips"][0]["note"] == "wartet auf die Spieldaten"
+        await fixtures.load_facts()
+        assert len(asked) == 2
+        # Once the user has settled it, nobody needs them any more.
+        address = f"/api/app/tips/{view['tips'][0]['id']}"
+        await http.patch(address, json={"result": "won"})
+        site.clock.advance(hours=13)
+        await fixtures.load_facts()
+        assert len(asked) == 2
+        await http.patch(address, json={"result": "auto"})
+        for _ in range(3):
+            await fixtures.load_facts()
+            site.clock.advance(hours=13)
+        assert len(asked) == 3
+        [view, _] = (await http.get("/api/app/slips")).json()
+        assert view["tips"][0]["note"] == "keine Statistik, trag das Ergebnis selbst ein"
+
+
+async def test_a_bet_more_data_cannot_settle_is_left_to_the_user_at_once(site: Site) -> None:
+    await site.poll(real(status=DONE))
+    site.provider.facts = [(real(status=DONE), facts(corners=None))]
+    async with site.user() as http:
+        await http.post("/api/app/slips", json=slip(other("Torschütze Ronaldo")))
+        ronaldo = {"player": "Ronaldo", "operator": "at_least", "threshold": 1}
+        site.claude.says(reading("scorer", **ronaldo))
+        await read(site)
+        await site.accounts.fixtures.load_facts()
+        site.clock.advance(minutes=10)
+        await site.accounts.fixtures.load_facts()
+        note = "Spieler nicht eindeutig gefunden, trag das Ergebnis selbst ein"
+        assert (await one_tip(http))["note"] == note
+        site.clock.advance(hours=2)
+        await site.accounts.fixtures.load_facts()
+    assert len(site.provider.facts_requests) == 1
+
+
+async def test_a_failed_request_is_repeated_for_any_open_bet(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await site.poll(real(status=DONE))
+    site.provider.facts = [(real(status=DONE), facts())]
+    fixtures = site.accounts.fixtures
+
+    async def fail(match_ids: list[str]) -> Any:
+        raise ProviderError("down")
+
+    async with site.user() as http:
+        await http.post("/api/app/slips", json=slip(other(GULER)))
+        site.claude.says(TWO_GOALS)
+        await read(site)
+        await fixtures.load_facts()
+        site.clock.advance(minutes=10)
+        with monkeypatch.context() as patch:
+            patch.setattr(site.provider, "fetch_facts", fail)
+            await fixtures.load_facts()
+        assert (await one_tip(http))["note"] == "wartet auf die Spieldaten"
+        site.clock.advance(hours=1)
+        await fixtures.load_facts()
+        assert (await one_tip(http))["status"] == "won"
+
+
+@pytest.mark.parametrize(
+    ("home", "away", "status", "note"),
+    [
+        ("Sevilla", "Real Madrid", "won", "8 Ecken"),
+        ("Foo", "Bar", "open", "Heim- und Auswärtsteam nicht eindeutig, "),
+    ],
+)
+async def test_a_bet_follows_its_team_to_a_match_chosen_by_hand(
+    site: Site, home: str, away: str, status: str, note: str
+) -> None:
+    """The fixture is Real Madrid - Sevilla, the bet is on the second printed team."""
+    await site.poll(real(status=DONE))
+    site.provider.facts = [(real(status=DONE), facts())]
+    corners = reading("corners", team="away", operator="over", threshold=4.5)
+    async with site.user() as http:
+        body = slip(other(f"Ecken {away} über 4,5", home, away))
+        view = (await http.post("/api/app/slips", json=body)).json()
+        assert view["tips"][0]["fixture"] is None
+        site.claude.says(corners)
+        await read(site)
+        chosen = {"fixture_id": "m1", "kickoff": KICKOFF.isoformat()}
+        await http.patch(f"/api/app/tips/{view['tips'][0]['id']}", json=chosen)
+        await site.accounts.fixtures.load_facts()
+        site.clock.advance(minutes=10)
+        await site.accounts.fixtures.load_facts()
+        found = await one_tip(http)
+        assert found["status"] == status
+        assert found["note"].startswith(note)
+    assert len(site.provider.facts_requests) == (status == "won")
+
+
+async def test_a_simple_bet_follows_its_team_too(site: Site) -> None:
+    await site.poll(real(status=DONE))
+    async with site.user() as http:
+        view = (await http.post("/api/app/slips", json=slip(tip("Sevilla", "Real Madrid")))).json()
+        chosen = {"fixture_id": "m1", "kickoff": KICKOFF.isoformat()}
+        await http.patch(f"/api/app/tips/{view['tips'][0]['id']}", json=chosen)
+        found = await one_tip(http)
+        assert (found["home"], found["label"], found["status"]) == ("Real Madrid", "2", "lost")

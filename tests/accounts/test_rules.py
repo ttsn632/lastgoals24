@@ -18,6 +18,8 @@ def reading(market: str, **fields: Any) -> BetReading:
 
 
 NUMBER = {"operator": "over", "threshold": 9.5}
+KANE = {"player": "Kane", "operator": "at_least", "threshold": 1}
+HT_10 = {"home_goals": 1, "away_goals": 0, "period": "first_half"}
 
 
 @pytest.mark.parametrize(
@@ -43,6 +45,16 @@ NUMBER = {"operator": "over", "threshold": 9.5}
         ("Karten über 9.5", "cards", NUMBER | {"card": "any"}),
         ("1. HZ Tipp X", "result", {"selection": "X", "period": "first_half"}),
         ("Bayern ohne Gegentor", "goals", {"team": "away", "operator": "at_most", "threshold": 0}),
+        # Numbers that count nothing do not stand in the way of an implied one.
+        ("Torschütze 2. Halbzeit: Kane", "scorer", KANE | {"period": "second_half"}),
+        ("Torschütze Kane, HZ 2", "scorer", KANE | {"period": "second_half"}),
+        ("Torschütze Kane (90 Minuten)", "scorer", KANE),
+        ("Torschütze (1. FC Köln): Kane", "scorer", KANE),
+        ("Kane erzielt ein Tor", "scorer", KANE),
+        ("Ergebnis 2 - 1", "correct_score", {"home_goals": 2, "away_goals": 1}),
+        ("1. HZ Ergebnis 1:0", "correct_score", HT_10),
+        ("Handicap -1 Tipp 2", "handicap", {"home_goals": 1, "away_goals": 0, "selection": "2"}),
+        ("AHC 0,5/1 Bayern", "asian_handicap", {"team": "home", "threshold": 0.75}),
     ],
 )
 def test_complete_rules_are_used(text: str, market: str, fields: dict[str, Any]) -> None:
@@ -73,6 +85,19 @@ def test_complete_rules_are_used(text: str, market: str, fields: dict[str, Any])
         ("Ecken über 8,5", "corners", NUMBER),
         ("Ergebnis 2:1", "correct_score", {"home_goals": 3, "away_goals": 1}),
         ("Handicap 0:2", "handicap", {"home_goals": 0, "away_goals": 1, "selection": "1"}),
+        # The text says another number:
+        ("Kane 2 oder mehr Tore", "scorer", KANE),
+        ("Erzielt Kane einen Doppelpack", "scorer", KANE),
+        ("Kane 2+ Tore 1. Halbzeit", "scorer", KANE | {"period": "first_half"}),
+        ("Ecken über 10,5", "corners", {"operator": "over", "threshold": 0.5}),
+        ("Über 2 Tore", "goals", {"operator": "over", "threshold": 1.5}),
+        ("Über 2,5/3 Tore", "goals", {"operator": "over", "threshold": 2.5}),
+        ("Ergebnis 1:2", "correct_score", {"home_goals": 2, "away_goals": 1}),
+        ("Ergebnis 2:1, 2:0", "correct_score", {"home_goals": 2, "away_goals": 1}),
+        ("Handicap 0:1", "handicap", {"home_goals": 1, "away_goals": 0, "selection": "1"}),
+        ("Handicap -1 Tipp 1", "handicap", {"home_goals": 1, "away_goals": 0, "selection": "1"}),
+        ("AHC Bayern -1,5", "asian_handicap", {"team": "home", "threshold": 1.5}),
+        ("AHC Bayern -0.5/1.0", "asian_handicap", {"team": "home", "threshold": 0.75}),
     ],
 )
 def test_everything_else_stays_with_the_user(
@@ -135,3 +160,13 @@ def test_players_are_found_only_if_certain(
     ]
     player = find_player(printed, players, side)
     assert (player.names[0] if player else None) == found
+
+
+def test_an_initial_has_to_fit_only_one_player() -> None:
+    """Only who scored or was booked also has the short spelling of the events."""
+    lucas = PlayerFacts(key="1", side=Side.HOME, names=("Lucas Silva", "L. Silva"))
+    luis = PlayerFacts(key="2", side=Side.HOME, names=("Luis Silva",))
+    bruno = PlayerFacts(key="3", side=Side.HOME, names=("Bruno Silva",))
+    assert find_player("L. Silva", [lucas, luis]) is None
+    assert find_player("L. Silva", [lucas, bruno]) == lucas
+    assert find_player("Luis Silva", [lucas, luis]) == luis

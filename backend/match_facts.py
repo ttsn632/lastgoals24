@@ -60,18 +60,6 @@ class MatchFacts(Frozen):
     shots_on_target: Score | None = None
     players: tuple[PlayerFacts, ...] = ()
 
-    @property
-    def complete(self) -> bool:
-        """False if asking the provider again later may bring more."""
-        return bool(
-            self.players
-            and self.goals is not None
-            and self.cards is not None
-            and self.corners
-            and self.shots
-            and self.shots_on_target
-        )
-
 
 def card_range(cards: list[CardFact], kind: str) -> tuple[int, int]:
     """Least and most cards of a kind that one player's cards may count as.

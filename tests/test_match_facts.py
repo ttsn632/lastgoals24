@@ -42,7 +42,7 @@ async def test_one_request_brings_everything() -> None:
     requests: list[httpx.Request] = []
     [(match, facts)] = await load(requests=requests)
     assert [str(request.url) for request in requests] == ["https://api/fixtures?ids=3003"]
-    assert (match.id, facts.score, facts.complete) == ("af-3003", Score(home=3, away=0), True)
+    assert (match.id, facts.score) == ("af-3003", Score(home=3, away=0))
     assert facts.goals is not None and facts.cards is not None
     # Without the goal VAR took back. The own goal is listed for the team that got it.
     assert [(g.minute, g.player, g.own_goal) for g in facts.goals] == [
@@ -81,9 +81,9 @@ def _without(key: str) -> Callable[[dict[str, Any]], None]:
 async def test_a_competition_without_coverage_has_no_statistics() -> None:
     [(_, facts)] = await load(_without("statistics"))
     assert (facts.corners, facts.shots, facts.cards) == (None, None, None)
-    assert facts.goals is not None and not facts.complete
+    assert facts.goals is not None
     [(_, facts)] = await load(_without("players"))
-    assert facts.players == () and not facts.complete
+    assert facts.players == ()
     [(_, facts)] = await load(_without("events"))
     assert facts.goals is None
     assert facts.cards is None  # the statistics know of one

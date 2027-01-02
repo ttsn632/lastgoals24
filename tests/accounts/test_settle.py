@@ -8,7 +8,7 @@ import pytest
 
 from backend.accounts.evaluate import TipStatus
 from backend.accounts.rules import BetRule
-from backend.accounts.settle import evaluate_rule, needs_facts
+from backend.accounts.settle import evaluate_rule, lacks_facts, rule_for_match
 from backend.match_facts import (
     CardFact,
     GoalFact,
@@ -17,7 +17,7 @@ from backend.match_facts import (
     checked_cards,
     checked_goals,
 )
-from backend.models import Match, MatchStatus, Score, Side
+from backend.models import Match, MatchStatus, Score, Side, Team
 from tests.conftest import make_match
 
 LIVE, DONE = MatchStatus.SECOND_HALF, MatchStatus.FINISHED
@@ -144,7 +144,7 @@ def test_a_missing_or_wrong_half_time_score_is_left_to_the_user(half: str | None
     finished = match("1:0", half, DONE)
     result = evaluate_rule(bet, finished, None)
     assert result.status == "open" and "selbst ein" in result.note
-    assert needs_facts(bet, finished) is (half is None)
+    assert lacks_facts(bet, finished, None) is (half is None)
 
 
 def test_what_does_not_depend_on_the_rule() -> None:
@@ -329,3 +329,61 @@ def test_goals_have_to_fit_the_scores() -> None:
     assert checked_goals([(HOME, first), (HOME, late)], two, two, one) is None
     unknown = GoalFact(minute=0, player="a")
     assert checked_goals([(HOME, unknown)], one, one, None) is None
+
+
+NO_CORNERS = FACTS.model_copy(update={"corners": None})
+
+
+@pytest.mark.parametrize(
+    ("bet", "facts", "lacking"),
+    [
+        (scorer("Arda Guler"), None, True),
+        (scorer("Arda Guler"), NO_CORNERS, False),
+        (rule("corners", **OVER_9), NO_CORNERS, True),
+        (rule("cards", card="any", **OVER_9), NO_CORNERS, False),
+        (rule("cards", card="any", **OVER_9), FACTS.model_copy(update={"cards": None}), True),
+        (scorer("Arda Guler"), FACTS.model_copy(update={"goals": None}), True),
+        (scorer("Arda Guler"), FACTS.model_copy(update={"players": ()}), True),
+        # Open, but no further data would change that:
+        (scorer("Ronaldo"), NO_CORNERS, False),
+        (scorer("Ben Bench"), NO_CORNERS, False),
+        (rule("shots_on_target", selection="1"), NO_CORNERS, False),
+        (goals("over", 2.5), None, False),
+    ],
+)
+def test_only_a_tip_without_its_data_waits(
+    bet: BetRule, facts: MatchFacts | None, lacking: bool
+) -> None:
+    finished = match("3:1", "2:0", DONE)
+    assert lacks_facts(bet, finished, facts) is lacking
+    note = evaluate_rule(bet, finished, facts, facts_expected=True).note
+    assert (note == "wartet auf die Spieldaten") is lacking
+
+
+@pytest.mark.parametrize(
+    ("bet", "expected"),
+    [
+        (rule("corners", team="away", operator="over", threshold=4.5), "won"),
+        (rule("corners", selection="1"), "lost"),
+        (goals("over", 2.5, team="away"), "won"),
+        (asian("away", -1.5), "won"),
+        (handicap(0, 1, "2"), "won"),
+        (handicap(1, 0, "2"), "won"),
+        (handicap(2, 0, "2"), "lost"),
+        (rule("correct_score", home_goals=1, away_goals=3), "won"),
+        (rule("result", selection="1"), "lost"),
+        (rule("double_chance", selection="X2"), "won"),
+        (rule("half_time_full_time", half_time_selection="2", selection="2"), "won"),
+        (scorer("Arda Guler", team="away"), "won"),
+        (rule("cards", card="any", team="away", operator="under", threshold=0.5), "lost"),
+        (goals("over", 3.5), "won"),
+    ],
+)
+def test_a_slip_may_print_the_teams_the_other_way_round(bet: BetRule, expected: str) -> None:
+    """The slip says Sevilla - Real Madrid, the match is Real Madrid - Sevilla."""
+    teams = {"home": Team(name="Real Madrid"), "away": Team(name="Sevilla")}
+    finished = match("3:1", "2:0", DONE, **teams)
+    turned = rule_for_match(bet, "FC Sevilla", "Real Madrid", finished)
+    assert turned is not None
+    assert evaluate_rule(turned, finished, FACTS).status == expected
+    assert rule_for_match(bet, "Real Madrid", "FC Sevilla", finished) == bet

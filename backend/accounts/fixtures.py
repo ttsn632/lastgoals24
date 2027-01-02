@@ -17,10 +17,10 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from backend.accounts.auth import RateLimiter
-from backend.accounts.database import Database
+from backend.accounts.database import Database, Row
 from backend.accounts.matching import find_fixture, search_fixtures
 from backend.accounts.rules import BetRule
-from backend.accounts.settle import needs_facts
+from backend.accounts.settle import lacks_facts, rule_for_match
 from backend.match_facts import MatchFacts
 from backend.models import Match, MatchStatus, Phase
 from backend.providers.base import MatchProvider, ProviderError
@@ -55,8 +55,8 @@ GIVE_UP = timedelta(days=21)
 FACTS_DELAY = timedelta(minutes=10)
 """After the final whistle, because events and statistics are often corrected right then."""
 FACTS_RETRIES = (timedelta(hours=1), timedelta(hours=12))
-"""Facts are loaded once per match. Only if something is missing, they are asked for again
-after these pauses, and then never again."""
+"""Facts are loaded once per match. They are asked for again after these pauses only while an
+open tip needs data that is still missing, and never more often."""
 FACTS_REQUESTS_PER_HOUR = 10
 """For the whole site, each for up to `RESULTS_PER_SYNC` matches. They count towards the
 `REQUESTS_PER_HOUR` for results as well, so they do not raise the daily maximum."""
@@ -219,7 +219,7 @@ class Fixtures:
 
     def facts(self, fixture_ids: Iterable[str]) -> dict[str, tuple[MatchFacts | None, bool]]:
         """What is stored about finished matches, by id: (facts or None, whether the provider
-        will be asked again). Matches nobody asked about yet are left out."""
+        may be asked again). Matches nobody asked about yet are left out."""
         return self._database.match_facts(fixture_ids)
 
     async def follow(self, matches: Iterable[Match]) -> None:
@@ -258,14 +258,18 @@ class Fixtures:
         """Load events and statistics of finished matches that open tips with a rule need."""
         now = self._clock()
         due: list[tuple[str, int]] = []
-        for row in self._database.fixtures_with_rules():
+        rows = self._database.fixtures_with_rules()
+        stored = self.facts(row["match"].id for row in rows if row["tries"])
+        for row in rows:
             match: Match = row["match"]
             if match.status is not MatchStatus.FINISHED or not match.score_counts:
                 continue
+            facts, _ = stored.get(match.id, (None, False))
+            if not any(_tip_lacks_facts(tip, match, facts) for tip in row["tips"]):
+                if row["tries"] and now - match.kickoff > timedelta(days=DAYS_BACK):
+                    self._database.plan_facts(match.id, row["tries"], None)
+                continue
             if row["tries"] is None:
-                rules = (BetRule.model_validate_json(rule) for rule in row["rules"])
-                if not any(needs_facts(rule, match) for rule in rules):
-                    continue
                 recent = now - match.kickoff < RECENT
                 row["next_try"] = now + FACTS_DELAY if recent else now
                 self._database.plan_facts(match.id, 0, row["next_try"])
@@ -287,8 +291,8 @@ class Fixtures:
             logger.warning("Loading facts of %d matches failed: %s", len(due), error)
             return
         self._database.save_fixtures([match for match, _ in loaded], now)
-        for match, facts in loaded:
-            self._database.save_facts(match.id, facts)
+        for match, found in loaded:
+            self._database.save_facts(match.id, found)
 
     async def run_forever(self) -> None:
         while True:
@@ -306,6 +310,12 @@ def _is_due(match: Match, checked_at: datetime | None, now: datetime) -> bool:
         return False
     pause = RECHECK_SOON if age < RECENT else RECHECK_LATER
     return checked_at is None or now - checked_at >= pause
+
+
+def _tip_lacks_facts(tip: Row, match: Match, facts: MatchFacts | None) -> bool:
+    rule = BetRule.model_validate_json(tip["rule"])
+    fitting = rule_for_match(rule, tip["home"], tip["away"], match)
+    return fitting is not None and lacks_facts(fitting, match, facts)
 
 
 def _slim(match: Match) -> Match:

@@ -40,15 +40,19 @@ CREATE TABLE match_facts (
     facts TEXT
 );
 """
-"""What was loaded about a finished match for bets with a rule. `next_try` is null when the
-provider will not be asked again."""
+"""What was loaded about a finished match for bets with a rule. From `next_try` on the provider
+may be asked again if an open tip needs it; null means never."""
 MAX_OLD_TEXT = 80
 """Longer bet texts were cut off before version 5, so those of this length may be incomplete."""
 TIP_RULES = f"""
 ALTER TABLE tips ADD COLUMN rule TEXT;
 ALTER TABLE tips ADD COLUMN rule_tried INTEGER NOT NULL DEFAULT 0;
-UPDATE tips SET rule_tried = 1 WHERE length(text) >= {MAX_OLD_TEXT};
+UPDATE tips SET rule_tried = 1 WHERE length(text) >= {MAX_OLD_TEXT}
+    OR slip_id NOT IN (SELECT id FROM slips WHERE origin IN ('photo', 'account'));
 {MATCH_FACTS}"""
+"""Of the bets from before version 5, only those Claude had already seen are read: the ones
+from a photo or an account import. Users typed in the others under the promise that nothing
+is sent."""
 SCHEMA = f"""
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -497,11 +501,11 @@ class Database:
     # --- Facts of finished matches ------------------------------------------------
 
     def fixtures_with_rules(self) -> list[Row]:
-        """Finished matches the provider may have to be asked about: `match`, the `rules` of
-        their open tips, `tries` (None if nothing is planned yet) and `next_try`."""
+        """Finished matches the provider may have to be asked about: `match`, their open
+        `tips` (`rule`, `home`, `away`), `tries` (None if nothing is planned yet) and `next_try`."""
         found: dict[str, Row] = {}
         for row in self._all(
-            "SELECT DISTINCT fixtures.id, state, rule, tries, next_try FROM fixtures"
+            "SELECT DISTINCT fixtures.id, state, rule, home, away, tries, next_try FROM fixtures"
             " JOIN tips ON tips.fixture_id = fixtures.id"
             " LEFT JOIN match_facts ON match_facts.fixture_id = fixtures.id"
             " WHERE final = 1 AND rule IS NOT NULL AND result IS NULL"
@@ -512,11 +516,11 @@ class Database:
                 due = row["next_try"]
                 entry = found[row["id"]] = {
                     "match": _load_match(row["state"]),
-                    "rules": [],
+                    "tips": [],
                     "tries": row["tries"],
                     "next_try": datetime.fromisoformat(due) if due else None,
                 }
-            entry["rules"].append(row["rule"])
+            entry["tips"].append({name: row[name] for name in ("rule", "home", "away")})
         return list(found.values())
 
     def plan_facts(self, fixture_id: str, tries: int, next_try: datetime | None) -> None:
@@ -528,15 +532,14 @@ class Database:
         )
 
     def save_facts(self, fixture_id: str, facts: MatchFacts) -> None:
-        """Store facts of a match `plan_facts` knows; complete ones are not asked for again."""
+        """Store facts of a match `plan_facts` knows."""
         self._db.execute(
-            "UPDATE match_facts SET facts = ?, next_try = CASE WHEN ? THEN NULL ELSE next_try END"
-            " WHERE fixture_id = ?",
-            (facts.model_dump_json(), facts.complete, fixture_id),
+            "UPDATE match_facts SET facts = ? WHERE fixture_id = ?",
+            (facts.model_dump_json(), fixture_id),
         )
 
     def match_facts(self, fixture_ids: Iterable[str]) -> dict[str, tuple[MatchFacts | None, bool]]:
-        """(facts or None, whether the provider will be asked again) by match id."""
+        """(facts or None, whether the provider may be asked again) by match id."""
         ids = list(dict.fromkeys(fixture_ids))
         found: dict[str, tuple[MatchFacts | None, bool]] = {}
         for start in range(0, len(ids), 500):

@@ -17,7 +17,7 @@ from backend.accounts.evaluate import (
     is_regular_time_over,
     result_without_score,
 )
-from backend.accounts.matching import find_player
+from backend.accounts.matching import find_player, same_sides
 from backend.accounts.rules import MAX_GOALS, SCORE_MARKETS, BetRule, Period, RuleMarket
 from backend.match_facts import CardFact, GoalFact, MatchFacts, PlayerFacts, card_range
 from backend.models import Match, MatchStatus, Phase, Score, Side
@@ -44,9 +44,39 @@ class _Undecided(Exception):
     """The data does not settle the bet. The message says why, for the user."""
 
 
-def needs_facts(rule: BetRule, match: Match) -> bool:
-    """True if a finished match has to be asked for more than its stored state says."""
-    return rule.market not in SCORE_MARKETS or (rule.needs_halves and match.halftime_score is None)
+class _Missing(_Undecided):
+    """Data the bet needs is not there. The provider may still deliver it."""
+
+
+def rule_for_match(rule: BetRule, home: str, away: str, match: Match) -> BetRule | None:
+    """The rule as seen from the home and away team of the assigned match.
+
+    A slip may print the teams the other way round. None if the bet depends on the side and
+    it is unclear which printed team is which.
+
+    Args:
+        home, away: The teams as printed, which is the order the rule was read in.
+    """
+    mirrored = rule.mirrored()
+    if mirrored == rule:
+        return rule
+    same = same_sides(home, away, match.home.name, match.away.name)
+    if same is None:
+        return None
+    return rule if same else mirrored
+
+
+def lacks_facts(rule: BetRule, match: Match, facts: MatchFacts | None) -> bool:
+    """True if settling the rule on a finished match needs data that is not known yet."""
+    if rule.market in SCORE_MARKETS:
+        return rule.needs_halves and match.halftime_score is None
+    if facts is None:
+        return True
+    try:
+        _settle(rule, match, facts)
+    except _Undecided as undecided:
+        return isinstance(undecided, _Missing)
+    return False
 
 
 def evaluate_rule(
@@ -56,6 +86,7 @@ def evaluate_rule(
     manual: TipStatus | None = None,
     *,
     facts_expected: bool = False,
+    sides_clear: bool = True,
 ) -> TipResult:
     """Status of a tip with a rule.
 
@@ -64,6 +95,7 @@ def evaluate_rule(
         facts: What is known about it after the final whistle.
         manual: Result the user set; it always wins.
         facts_expected: True while facts, or better ones, may still be loaded.
+        sides_clear: False if `rule_for_match` found no answer.
     """
     if (
         manual is None
@@ -77,19 +109,20 @@ def evaluate_rule(
     if early is not None:
         return early
     assert match is not None  # guaranteed by result_without_score
+    if not sides_clear:
+        return _by_hand("Heim- und Auswärtsteam nicht eindeutig")
     if rule.market in SCORE_MARKETS:
         return _evaluate_score(rule, match, facts_expected)
     if match.phase is not Phase.FINISHED:
         return TipResult(TipStatus.OPEN, AFTER_THE_MATCH)
-    reason = "keine Spieldaten"
-    if facts is not None:
-        try:
-            if facts.score != match.score:  # corrected after the facts were loaded
-                raise _Undecided("Ergebnis wurde geändert")
-            return TipResult(*_settle(rule, facts))
-        except _Undecided as undecided:
-            reason = str(undecided)
-    return TipResult(TipStatus.OPEN, WAITING) if facts_expected else _by_hand(reason)
+    if facts_expected and lacks_facts(rule, match, facts):
+        return TipResult(TipStatus.OPEN, WAITING)
+    if facts is None:
+        return _by_hand("keine Spieldaten")
+    try:
+        return TipResult(*_settle(rule, match, facts))
+    except _Undecided as undecided:
+        return _by_hand(str(undecided))
 
 
 def _by_hand(reason: str) -> TipResult:
@@ -265,12 +298,14 @@ def _score_note(rule: BetRule, halftime: Score) -> str:
 # --- Scorers, cards and statistics ----------------------------------------------------
 
 
-def _settle(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
+def _settle(rule: BetRule, match: Match, facts: MatchFacts) -> tuple[TipStatus, str]:
     """Outcome after the final whistle, with what it is based on.
 
     Raises:
         _Undecided: if the facts do not clearly decide it.
     """
+    if facts.score != match.score:  # corrected after the facts were loaded
+        raise _Missing("Ergebnis wurde geändert")
     return _SETTLERS[rule.market](rule, facts)
 
 
@@ -278,7 +313,7 @@ def _player(rule: BetRule, facts: MatchFacts) -> PlayerFacts:
     """The player of the bet, if it is certain who that is and that he played."""
     assert rule.player is not None  # guaranteed by BetRule
     if not facts.players:
-        raise _Undecided("keine Spielerdaten")
+        raise _Missing("keine Spielerdaten")
     side = Side(rule.team) if rule.team else None
     player = find_player(rule.player, facts.players, side)
     if player is None:
@@ -306,7 +341,7 @@ def _check_took_part(rule: BetRule, facts: MatchFacts, player: PlayerFacts) -> N
 def _goals(rule: BetRule, facts: MatchFacts) -> list[GoalFact]:
     """Goals of the period, without own goals: those count for no scorer."""
     if facts.goals is None:
-        raise _Undecided("Torschützen nicht vollständig")
+        raise _Missing("Torschützen nicht vollständig")
     first, last = {
         Period.REGULAR: (0, 90),
         Period.FIRST_HALF: (0, 45),
@@ -324,8 +359,10 @@ def _settle_scorer(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
         _check_took_part(rule, facts, player)
     outcomes = {_number_outcome(rule, n) for n in range(scored, scored + unknown + 1)}
     outcome = outcomes.pop()
-    if outcomes or outcome is None:
-        raise _Undecided("Torschützen nicht vollständig" if outcomes else "genau auf der Linie")
+    if outcomes:
+        raise _Missing("Torschützen nicht vollständig")
+    if outcome is None:
+        raise _Undecided("genau auf der Linie")
     return outcome, f"{player.names[0]}: {goals_text(scored)}"
 
 
@@ -335,7 +372,7 @@ def _settle_first_or_last(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, 
     if goals:
         goal = goals[0 if first else -1]
         if goal.player is None:
-            raise _Undecided("Torschützen nicht vollständig")
+            raise _Missing("Torschützen nicht vollständig")
         if goal.player == player.key:
             return WON, ""
     if first and not player.started:
@@ -360,7 +397,7 @@ def _card_total(cards: Iterable[CardFact], kind: str, played: set[str]) -> tuple
 
 def _cards(rule: BetRule, facts: MatchFacts) -> list[CardFact]:
     if facts.cards is None:
-        raise _Undecided("Karten nicht vollständig")
+        raise _Missing("Karten nicht vollständig")
     if rule.period is Period.WITH_EXTRA_TIME:
         return list(facts.cards)
     return [card for card in facts.cards if card.minute <= 90]
@@ -376,7 +413,7 @@ def _settle_cards(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
 
 
 def _settle_player_cards(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
-    cards, player = _cards(rule, facts), _player(rule, facts)
+    player, cards = _player(rule, facts), _cards(rule, facts)
     own = [card for card in cards if card.player == player.key]
     if not own:
         _check_took_part(rule, facts, player)
@@ -391,7 +428,7 @@ def _statistic(
         _check_extra_time(rule, facts)
         count = count_of(facts)
         if count is None:
-            raise _Undecided("keine Statistik")
+            raise _Missing("keine Statistik")
         if rule.selection is not None:
             return _most_outcome(rule, count), f"{many} {count.home}:{count.away}"
         value = _of_team(rule, count)
@@ -408,7 +445,7 @@ def _player_statistic(
         player = _player(rule, facts)
         count = count_of(player)
         if count is None:
-            raise _Undecided("keine Statistik zum Spieler")
+            raise _Missing("keine Statistik zum Spieler")
         text = f"{player.names[0]}: {_count_text(count, one, many)}"
         return _range_outcome(rule, count, count), text
 

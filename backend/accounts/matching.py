@@ -22,6 +22,8 @@ MIN_SIMILAR = 0.8
 """Similarity both teams need for an automatic assignment."""
 MIN_LEAD = 0.05
 """How much better than the second best fixture the assigned one must be."""
+MIN_SIDE_LEAD = 0.1
+"""How much better one order of the two teams must fit a fixture than the other."""
 
 ALIASES = {
     "spurs": "tottenham",
@@ -132,6 +134,20 @@ def find_fixture(
     return ranked[0][1]
 
 
+@lru_cache(maxsize=8192)
+def same_sides(home: str, away: str, fixture_home: str, fixture_away: str) -> bool | None:
+    """Whether two printed teams are the home and away team of a fixture in this order.
+
+    False if they are the other way round, None if the names do not clearly say.
+    """
+    straight = (team_similarity(home, fixture_home), team_similarity(away, fixture_away))
+    swapped = (team_similarity(home, fixture_away), team_similarity(away, fixture_home))
+    lead = (sum(straight) - sum(swapped)) / 2
+    if abs(lead) < MIN_SIDE_LEAD or max(straight if lead > 0 else swapped) < MIN_SIMILAR:
+        return None
+    return lead > 0
+
+
 def search_fixtures(query: str, fixtures: Iterable[Match], limit: int = 20) -> list[Match]:
     """Fixtures for the manual choice: every word of `query` starts a word of a team name."""
     wanted = _words(query)
@@ -161,7 +177,7 @@ def find_player(
         return None
     squad = [player for player in players if side is None or player.side is side]
     spellings = [[name_words(spelling) for spelling in player.names] for player in squad]
-    if len(wanted) > 1:
+    if len(wanted) > 1 and all(len(word) > 1 for word in wanted):
         same = [
             player
             for player, names in zip(squad, spellings, strict=True)

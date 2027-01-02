@@ -37,8 +37,15 @@ from backend.accounts.evaluate import (
     possible_payout,
 )
 from backend.accounts.fixtures import Fixtures, FixturesUnavailable
-from backend.accounts.rules import BetRule
-from backend.accounts.settle import AFTER_THE_MATCH, SECOND_HALF_ONLY, WAITING, evaluate_rule
+from backend.accounts.matching import same_sides
+from backend.accounts.rules import BetRule, mirrored_selection
+from backend.accounts.settle import (
+    AFTER_THE_MATCH,
+    SECOND_HALF_ONLY,
+    WAITING,
+    evaluate_rule,
+    rule_for_match,
+)
 from backend.match_facts import MatchFacts
 from backend.models import Match, MatchStatus, Phase, Score
 
@@ -414,11 +421,22 @@ def _slip_view(row: Row, states: dict[str, Match], facts: dict[str, _Facts]) -> 
 
 
 def _tip_view(row: Row, match: Match | None, facts: _Facts) -> TipView:
-    bet = Bet(Market(row["market"]), row["selection"], row["line"])
+    selection = row["selection"]
+    if match and same_sides(row["home"], row["away"], match.home.name, match.away.name) is False:
+        selection = mirrored_selection(selection)
+    bet = Bet(Market(row["market"]), selection, row["line"])
     manual = TipStatus(row["result"]) if row["result"] else None
     if row["rule"]:
         rule = BetRule.model_validate_json(row["rule"])
-        result = evaluate_rule(rule, match, facts[0], manual, facts_expected=facts[1])
+        fitting = rule_for_match(rule, row["home"], row["away"], match) if match else rule
+        result = evaluate_rule(
+            fitting or rule,
+            match,
+            facts[0],
+            manual,
+            facts_expected=facts[1],
+            sides_clear=fitting is not None,
+        )
     else:
         result = evaluate_tip(bet, match, manual)
     return TipView(
