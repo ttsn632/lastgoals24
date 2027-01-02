@@ -103,6 +103,10 @@ def test_half_time_full_time() -> None:
     bet = rule("half_time_full_time", half_time_selection="X", selection="1")
     first = MatchStatus.FIRST_HALF
     assert evaluate_rule(bet, match("0:0", "0:0", first), None).status == "shaky"
+    # 1:1 at the break and 2:1 at the end would still win it.
+    assert evaluate_rule(bet, match("1:0", "1:0", first), None).status == "shaky"
+    turned = rule("half_time_full_time", half_time_selection="2", selection="1")
+    assert evaluate_rule(turned, match("3:0", "3:0", first), None).status == "shaky"
     assert evaluate_rule(bet, match("0:0", "0:0"), None).status == "shaky"
     assert evaluate_rule(bet, match("1:0", "0:0"), None).status == "good"
     assert evaluate_rule(bet, match("1:0", "1:0"), None).status == "lost"  # the half is over

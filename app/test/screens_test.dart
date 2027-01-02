@@ -1120,7 +1120,10 @@ void main() {
       ) async {
         final server = await open(tester, DraftTip(home: home, away: away));
         await pick(tester, 'Spiel suchen', 'm1');
-        expect((shown(tester, 'Heim'), shown(tester, 'Auswärts')), ('Heim m1', 'Gast m1'));
+        expect(
+          (shown(tester, 'Heim'), shown(tester, 'Auswärts')),
+          ('Heim m1', 'Gast m1'),
+        );
         expect(await saved(tester, server), ('Heim m1', 'Gast m1', 'm1'));
       });
     }

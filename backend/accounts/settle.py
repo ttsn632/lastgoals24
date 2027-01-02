@@ -269,10 +269,11 @@ def _is_certain(
     rule: BetRule, halftime: Score, final: Score, half_over: bool, outcome: TipStatus
 ) -> bool:
     """True if no number of further goals changes the outcome."""
+    if rule.market is RuleMarket.HALF_TIME_FULL_TIME and not half_over:
+        return False  # either team can still lead, or nobody, at the break and at the end
     for home, away in product(range(MAX_GOALS + 2), repeat=2):
         later = Score(home=final.home + home, away=final.away + away)
-        breaks = [halftime] if half_over else [halftime, later]
-        if any(_score_outcome(rule, at_break, later) is not outcome for at_break in breaks):
+        if _score_outcome(rule, halftime if half_over else later, later) is not outcome:
             return False
     return True
 
