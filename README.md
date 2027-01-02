@@ -117,7 +117,7 @@ Ohne `SMTP_HOST` steht der Anmelde-Link im Server-Log. Im Mock-Modus beginnen di
 | --- | --- | --- |
 | Sieger, Doppelte Chance, Unentschieden keine Wette, genaues Ergebnis, beide treffen, Tore gesamt oder eines Teams, Handicap (0:1), Asiatisches Handicap | 90 Minuten, 1. oder 2. Halbzeit, inkl. Verlängerung | Spielstand |
 | Halbzeit/Endstand | 90 Minuten | Spielstand |
-| Torschütze (jederzeit, 2+, 3+), erster und letzter Torschütze | wie oben | Ereignisse, Spielerdaten |
+| Torschütze (jederzeit, 2+, 3+), erster und letzter Torschütze | 90 Minuten, 1. oder 2. Halbzeit, inkl. Verlängerung | Ereignisse, Spielerdaten |
 | Karten gesamt, eines Teams oder eines Spielers | 90 Minuten, inkl. Verlängerung | Ereignisse, Statistik, Spielerdaten |
 | Ecken, Schüsse, Schüsse aufs Tor: gesamt, eines Teams, „wer hat mehr“, Schüsse auch je Spieler | 90 Minuten, inkl. Verlängerung | Statistik, Spielerdaten |
 
@@ -126,8 +126,9 @@ Im Zweifel entscheidet der Nutzer. Die App nennt dann den Grund. Das gilt, wenn
 - Daten fehlen oder sich widersprechen: Die Tore in den Ereignissen müssen zu Halbzeit- und Endstand passen, die Karten zur Statistik. Viele kleine Ligen haben keine Statistik.
 - der Spielername nicht genau einen Spieler trifft. Akzente, Reihenfolge und Initialen dürfen abweichen („Arda Guler“, „A. Güler“), Schreibfehler werden nicht geraten.
 - unklar ist, welches gedruckte Team im zugeordneten Spiel Heim- und welches Auswärtsteam ist, und die Wette davon abhängt. Stehen die Teams auf dem Schein eindeutig andersherum, dreht der Server die Wette um.
-- der Spieler nicht gespielt hat oder beim ersten Torschützen erst eingewechselt wurde. Die Anbieter stornieren dann unterschiedlich.
+- der Spieler nicht oder womöglich nur außerhalb des gewetteten Zeitraums gespielt hat oder beim ersten Torschützen erst eingewechselt wurde. Die Anbieter stornieren dann unterschiedlich.
 - die Zahl genau auf einer ganzen Linie liegt („über 2“ bei zwei Toren) oder eine Viertellinie halb gewinnt. Nur beim Asiatischen Handicap mit ganzer Linie ist der Tipp dann storniert.
+- bei „wer hat mehr“ Gleichstand herrscht und nicht X getippt ist. Je nach Anbieter ist die Wette dann verloren oder storniert.
 - ein Platzverweis den Ausschlag gibt: Rot und Gelb-Rot zählen je nach Anbieter als eine oder zwei Karten.
 - das Spiel in die Verlängerung ging und die Wette auf Ecken oder Schüsse nur 90 Minuten meint: Die Statistik trennt das nicht.
 
