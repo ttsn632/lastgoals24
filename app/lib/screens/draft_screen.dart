@@ -554,8 +554,9 @@ class _TipFieldsState extends State<_TipFields> {
           if (tip.market == 'other')
             _Field(
               key: const ValueKey('text'),
-              label: 'Beschreibung (wird nicht ausgewertet)',
+              label: 'Wette genau wie auf dem Schein',
               value: tip.text,
+              maxLength: 200,
               onChanged: (text) => tip.text = text,
             ),
           _Field(

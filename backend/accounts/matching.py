@@ -1,4 +1,5 @@
-"""Find the fixture a tip means, by team names and kickoff. Pure functions.
+"""Find the fixture a tip means, by team names and kickoff, and the player a bet is on.
+Pure functions.
 
 Slips shorten names ("MAN CITY", "SPURS", "B. MÜNCHEN"), the provider has its own
 spelling, and the worldwide list holds women's, youth and reserve teams of the same
@@ -14,7 +15,8 @@ from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from backend.models import Match
+from backend.match_facts import PlayerFacts
+from backend.models import Match, Side
 
 MIN_SIMILAR = 0.8
 """Similarity both teams need for an automatic assignment."""
@@ -140,6 +142,76 @@ def search_fixtures(query: str, fixtures: Iterable[Match], limit: int = 20) -> l
             found.append(match)
     found.sort(key=lambda match: (match.kickoff, match.home.name))
     return found[:limit]
+
+
+def find_player(
+    name: str, players: Iterable[PlayerFacts], side: Side | None = None
+) -> PlayerFacts | None:
+    """The player a bet names, or None when nobody or more than one fits.
+
+    Accents, word order and initials may differ ("Arda Guler", "A. Güler"), and a slip may
+    leave out first names. Spelling mistakes are never corrected: the wrong player would
+    settle the bet wrongly.
+
+    Args:
+        side: The player's team, if the slip says it.
+    """
+    wanted = name_words(name)
+    if not wanted:
+        return None
+    squad = [player for player in players if side is None or player.side is side]
+    spellings = [[name_words(spelling) for spelling in player.names] for player in squad]
+    if len(wanted) > 1:
+        same = [
+            player
+            for player, names in zip(squad, spellings, strict=True)
+            if any(sorted(words) == sorted(wanted) for words in names)
+        ]
+        if same:
+            return same[0] if len(same) == 1 else None
+    close = [
+        player
+        for player, names in zip(squad, spellings, strict=True)
+        if any(_may_be_same_person(wanted, words) for words in names)
+    ]
+    return close[0] if len(close) == 1 else None
+
+
+def _may_be_same_person(a: list[str], b: list[str]) -> bool:
+    """True if the shorter name is the longer one with words left out or as initials.
+
+    One word alone has to be the last name: "Silva" may be "Bernardo Silva", but
+    "Bernardo" is not enough.
+    """
+    short, long = sorted((a, b), key=len)
+    if not short or not any(len(word) > 1 for word in short):
+        return False
+    if len(short) == 1:
+        return bool(long) and short[0] == long[-1]
+    # With words left out, only the shorter name may have initials.
+    same_length = len(short) == len(long)
+
+    def fits(word: str, other: str) -> bool:
+        return (
+            word == other
+            or (len(word) == 1 and other.startswith(word))
+            or (same_length and len(other) == 1 and word.startswith(other))
+        )
+
+    rest = iter(long)
+    return (
+        fits(short[0], long[0])
+        and bool({word for word in short if len(word) > 1} & set(long))
+        and all(any(fits(word, other) for other in rest) for word in short)
+    )
+
+
+_LETTERS = str.maketrans({"ł": "l", "đ": "d", "ð": "d", "þ": "th", "æ": "ae", "œ": "oe"})
+
+
+def name_words(text: str) -> list[str]:
+    """`_words`, also for letters that are no accented ones, as in "Łukasz"."""
+    return _words(text.lower().translate(_LETTERS))
 
 
 def _words(text: str) -> list[str]:

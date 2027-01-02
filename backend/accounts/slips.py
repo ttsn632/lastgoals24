@@ -37,14 +37,19 @@ from backend.accounts.evaluate import (
     possible_payout,
 )
 from backend.accounts.fixtures import Fixtures, FixturesUnavailable
+from backend.accounts.rules import BetRule
+from backend.accounts.settle import AFTER_THE_MATCH, SECOND_HALF_ONLY, WAITING, evaluate_rule
+from backend.match_facts import MatchFacts
 from backend.models import Match, MatchStatus, Phase, Score
 
 MAX_TIPS = 20
 MAX_SLIPS = 1000
 MAX_TICKET = 40
 MAX_CENTS = 100_000_000
+MAX_BET_TEXT = 200
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
+BetText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_BET_TEXT)]
 TeamName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Cents = Annotated[int, Field(ge=0, le=MAX_CENTS)]
 
@@ -60,8 +65,9 @@ class TipInput(BaseModel):
     market: Market
     selection: str | None = None
     line: float | None = None
-    text: ShortText = ""
-    """The bet as printed; needed for `other`, which is not evaluated."""
+    text: BetText = ""
+    """The bet as printed; needed for `other`. Claude reads it after saving (see
+    `recognition.py`)."""
     odds: float | None = Field(default=None, ge=1, le=10_000)
     fixture_id: Annotated[str, Field(max_length=40)] | None = None
 
@@ -276,7 +282,13 @@ class SlipBook:
         states = self._fixtures.states(
             tip["fixture_id"] for row in rows for tip in row["tips"] if tip["fixture_id"]
         )
-        views = [_slip_view(row, states) for row in rows]
+        facts = self._fixtures.facts(
+            tip["fixture_id"]
+            for row in rows
+            for tip in row["tips"]
+            if tip["fixture_id"] and tip["rule"]
+        )
+        views = [_slip_view(row, states, facts) for row in rows]
         if status == "all":
             return views
         if status == "open":
@@ -375,8 +387,15 @@ def _default_name(tips: Sequence[Row]) -> str:
     return f"Kombi · {len(tips)} Tipps"
 
 
-def _slip_view(row: Row, states: dict[str, Match]) -> SlipView:
-    tips = [_tip_view(tip, states.get(tip["fixture_id"])) for tip in row["tips"]]
+_Facts = tuple[MatchFacts | None, bool]
+
+
+def _slip_view(row: Row, states: dict[str, Match], facts: dict[str, _Facts]) -> SlipView:
+    tips = [
+        # Nothing stored means that nobody has asked the provider yet.
+        _tip_view(tip, states.get(tip["fixture_id"]), facts.get(tip["fixture_id"], (None, True)))
+        for tip in row["tips"]
+    ]
     return SlipView(
         id=row["id"],
         name=row["name"],
@@ -394,10 +413,14 @@ def _slip_view(row: Row, states: dict[str, Match]) -> SlipView:
     )
 
 
-def _tip_view(row: Row, match: Match | None) -> TipView:
+def _tip_view(row: Row, match: Match | None, facts: _Facts) -> TipView:
     bet = Bet(Market(row["market"]), row["selection"], row["line"])
     manual = TipStatus(row["result"]) if row["result"] else None
-    result = evaluate_tip(bet, match, manual)
+    if row["rule"]:
+        rule = BetRule.model_validate_json(row["rule"])
+        result = evaluate_rule(rule, match, facts[0], manual, facts_expected=facts[1])
+    else:
+        result = evaluate_tip(bet, match, manual)
     return TipView(
         id=row["id"],
         home=match.home.name if match else row["home"],
@@ -419,6 +442,7 @@ _SUMMARY = (
     (TipStatus.GOOD, "läuft gut", "laufen gut"),
     (TipStatus.SHAKY, "wackelt", "wackeln"),
     ("not_started", "noch nicht angefangen", "noch nicht angefangen"),
+    ("later", "wird nach Abpfiff ausgewertet", "werden nach Abpfiff ausgewertet"),
     ("not_evaluated", "ohne Auswertung", "ohne Auswertung"),
     ("unassigned", "nicht zugeordnet", "nicht zugeordnet"),
     ("manual", "selbst eingetragen", "selbst eingetragen"),
@@ -444,4 +468,7 @@ def _summary_group(tip: TipView) -> str:
         return tip.status
     if tip.fixture is None:
         return "unassigned"
-    return "not_started" if tip.fixture.status.phase is Phase.UPCOMING else "not_evaluated"
+    if tip.fixture.status.phase is Phase.UPCOMING:
+        return "not_started"
+    later = (AFTER_THE_MATCH, WAITING, SECOND_HALF_ONLY)
+    return "later" if tip.note in later else "not_evaluated"

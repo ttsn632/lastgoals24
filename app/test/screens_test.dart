@@ -1091,7 +1091,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    const description = 'Beschreibung (wird nicht ausgewertet)';
+    const description = 'Wette genau wie auf dem Schein';
 
     testWidgets('to another tip', (tester) async {
       final draft = DraftSlip();

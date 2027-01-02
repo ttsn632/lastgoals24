@@ -21,6 +21,7 @@ from backend.accounts import routes
 from backend.accounts.routes import Accounts
 from backend.config import Settings
 from backend.main import create_app
+from backend.match_facts import MatchFacts
 from backend.models import Match
 from backend.providers import MatchProvider
 from tests.conftest import NOW
@@ -36,6 +37,8 @@ class ScriptedProvider(MatchProvider):
         self.days: dict[date, list[Match]] = {}
         self.results: list[Match] = []
         self.requests: list[Any] = []
+        self.facts: list[tuple[Match, MatchFacts]] = []
+        self.facts_requests: list[list[str]] = []
 
     async def fetch_matches(self) -> list[Match]:
         return self.today
@@ -47,6 +50,10 @@ class ScriptedProvider(MatchProvider):
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
         self.requests.append(match_ids)
         return [match for match in self.results if match.id in match_ids]
+
+    async def fetch_facts(self, match_ids: list[str]) -> list[tuple[Match, MatchFacts]]:
+        self.facts_requests.append(match_ids)
+        return [(match, facts) for match, facts in self.facts if match.id in match_ids]
 
 
 @dataclass

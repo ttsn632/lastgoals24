@@ -128,6 +128,10 @@ class Settings(BaseSettings):
     Empty = all of them are switched off."""
     anthropic_model_vision: str = "claude-sonnet-5-5"
     anthropic_model_chat: str = "claude-haiku-5-5"
+    anthropic_model_bets: str = "claude-haiku-5-5"
+    """Turns the text of a bet into a rule, once per bet, so that it is settled by itself."""
+    bet_daily_limit: int = Field(default=100, ge=0)
+    """Bet texts read per user and day, the rest follows on the next days. 0 = none."""
     chat_daily_limit: int = Field(default=30, ge=0)
     """Chat messages per user and day."""
     scan_daily_limit: int = Field(default=15, ge=0)

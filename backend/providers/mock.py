@@ -33,6 +33,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from backend.leagues import TOP_LEAGUES, League, LeagueRegistry
+from backend.match_facts import CardFact, GoalFact, MatchFacts, PlayerFacts
 from backend.models import (
     Goal,
     GoalKind,
@@ -296,6 +297,13 @@ class MockProvider(MatchProvider):
 
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
         return [match for match in self.snapshot() if match.id in match_ids]
+
+    async def fetch_facts(self, match_ids: list[str]) -> list[tuple[Match, MatchFacts]]:
+        return [
+            (match, _mock_facts(match))
+            for match in self.snapshot()
+            if match.id in match_ids and match.status is MatchStatus.FINISHED
+        ]
 
     async def fetch_day(self, day: date) -> list[Match]:
         """One round per league, always the same for a seed and day. Today comes from
@@ -561,3 +569,51 @@ def _count(items: object) -> Score:
         else:
             away += 1
     return Score(home=home, away=away)
+
+
+def _mock_facts(match: Match) -> MatchFacts:
+    """Facts that fit the timeline, with invented statistics, always the same for a match."""
+    rng = random.Random(f"facts-{match.id}")
+    goal_kinds = (TimelineKind.GOAL, TimelineKind.PENALTY_GOAL, TimelineKind.OWN_GOAL)
+    card_kinds = {TimelineKind.YELLOW_CARD: "yellow", TimelineKind.RED_CARD: "red"}
+    goals, cards = [], []
+    players: dict[str, PlayerFacts] = {}
+    for event in match.timeline:
+        key = f"{event.side}-{event.player}"
+        if event.kind in goal_kinds and not event.cancelled:
+            own_goal = event.kind is TimelineKind.OWN_GOAL
+            goals.append(GoalFact(minute=event.minute, player=key, own_goal=own_goal))
+        if event.kind in card_kinds:
+            kind = card_kinds[event.kind]
+            cards.append(CardFact(side=event.side, minute=event.minute, player=key, kind=kind))
+        if event.player and event.kind is not TimelineKind.OWN_GOAL:
+            scored = sum(goal.player == key for goal in goals)
+            shots = scored + rng.randint(0, 2)
+            players[key] = PlayerFacts(
+                key=key,
+                side=event.side,
+                names=(event.player,),
+                minutes=90,
+                started=True,
+                shots=shots,
+                shots_on_target=rng.randint(scored, shots),
+            )
+
+    def total(field: str, low: int, high: int) -> Score:
+        home, away = (
+            sum(getattr(player, field) or 0 for player in players.values() if player.side is side)
+            + rng.randint(low, high)
+            for side in Side
+        )
+        return Score(home=home, away=away)
+
+    on_target = total("shots_on_target", 0, 2)
+    return MatchFacts(
+        score=match.score,
+        goals=tuple(goals),
+        cards=tuple(cards),
+        corners=Score(home=rng.randint(1, 9), away=rng.randint(1, 9)),
+        shots=total("shots", 3, 8),
+        shots_on_target=on_target,
+        players=tuple(players.values()),
+    )

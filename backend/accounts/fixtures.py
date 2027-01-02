@@ -19,7 +19,10 @@ from zoneinfo import ZoneInfo
 from backend.accounts.auth import RateLimiter
 from backend.accounts.database import Database
 from backend.accounts.matching import find_fixture, search_fixtures
-from backend.models import Match, Phase
+from backend.accounts.rules import BetRule
+from backend.accounts.settle import needs_facts
+from backend.match_facts import MatchFacts
+from backend.models import Match, MatchStatus, Phase
 from backend.providers.base import MatchProvider, ProviderError
 from backend.store import MatchStore
 
@@ -48,6 +51,15 @@ RECHECK_LATER = timedelta(hours=12)
 RECENT = timedelta(hours=6)
 """Matches that kicked off within this time are rechecked soon, older ones later."""
 GIVE_UP = timedelta(days=21)
+
+FACTS_DELAY = timedelta(minutes=10)
+"""After the final whistle, because events and statistics are often corrected right then."""
+FACTS_RETRIES = (timedelta(hours=1), timedelta(hours=12))
+"""Facts are loaded once per match. Only if something is missing, they are asked for again
+after these pauses, and then never again."""
+FACTS_REQUESTS_PER_HOUR = 10
+"""For the whole site, each for up to `RESULTS_PER_SYNC` matches. They count towards the
+`REQUESTS_PER_HOUR` for results as well, so they do not raise the daily maximum."""
 
 
 class FixturesUnavailable(RuntimeError):
@@ -89,6 +101,7 @@ class Fixtures:
         self._offered: OrderedDict[str, Match] = OrderedDict()
         """Matches that `assign` and `search` returned, by id, the latest last."""
         self._requests = RateLimiter(REQUESTS_PER_HOUR, 3600)
+        self._facts_requests = RateLimiter(FACTS_REQUESTS_PER_HOUR, 3600)
         self._lock = asyncio.Lock()
 
     # --- Finding ------------------------------------------------------------------
@@ -204,6 +217,11 @@ class Fixtures:
         live = {i: self._store.actual[i] for i in ids if i in self._store.actual}
         return self._database.fixtures(ids - live.keys()) | live
 
+    def facts(self, fixture_ids: Iterable[str]) -> dict[str, tuple[MatchFacts | None, bool]]:
+        """What is stored about finished matches, by id: (facts or None, whether the provider
+        will be asked again). Matches nobody asked about yet are left out."""
+        return self._database.match_facts(fixture_ids)
+
     async def follow(self, matches: Iterable[Match]) -> None:
         """Start keeping the state of matches that were just assigned to tips.
 
@@ -236,12 +254,49 @@ class Fixtures:
             return
         self._database.save_fixtures(loaded, now)
 
+    async def load_facts(self) -> None:
+        """Load events and statistics of finished matches that open tips with a rule need."""
+        now = self._clock()
+        due: list[tuple[str, int]] = []
+        for row in self._database.fixtures_with_rules():
+            match: Match = row["match"]
+            if match.status is not MatchStatus.FINISHED or not match.score_counts:
+                continue
+            if row["tries"] is None:
+                rules = (BetRule.model_validate_json(rule) for rule in row["rules"])
+                if not any(needs_facts(rule, match) for rule in rules):
+                    continue
+                recent = now - match.kickoff < RECENT
+                row["next_try"] = now + FACTS_DELAY if recent else now
+                self._database.plan_facts(match.id, 0, row["next_try"])
+            if row["next_try"] <= now:
+                due.append((match.id, row["tries"] or 0))
+        due = due[:RESULTS_PER_SYNC]
+        if (
+            not due
+            or not self._facts_requests.allow("facts")
+            or not self._requests.allow("results")
+        ):
+            return
+        for match_id, tries in due:  # first, so that errors do not repeat at once
+            pause = FACTS_RETRIES[tries] if tries < len(FACTS_RETRIES) else None
+            self._database.plan_facts(match_id, tries + 1, now + pause if pause else None)
+        try:
+            loaded = await self._provider.fetch_facts([match_id for match_id, _ in due])
+        except ProviderError as error:
+            logger.warning("Loading facts of %d matches failed: %s", len(due), error)
+            return
+        self._database.save_fixtures([match for match, _ in loaded], now)
+        for match, facts in loaded:
+            self._database.save_facts(match.id, facts)
+
     async def run_forever(self) -> None:
         while True:
-            try:
-                await self.sync()
-            except Exception:
-                logger.exception("Updating match results for slips failed")
+            for update in (self.sync, self.load_facts):
+                try:
+                    await update()
+                except Exception:
+                    logger.exception("Updating matches for slips failed")
             await asyncio.sleep(SYNC_SECONDS)
 
 

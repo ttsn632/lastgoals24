@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from datetime import date
 
 from backend.leagues import TOP_LEAGUES_BY_KEY, League
+from backend.match_facts import MatchFacts
 from backend.models import Match
 
 
@@ -50,6 +51,16 @@ class MatchProvider(ABC):
 
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
         """Current state of single matches, whatever day they are on. Default: none.
+
+        Raises:
+            ProviderError: if the data could not be fetched.
+        """
+        return []
+
+    async def fetch_facts(self, match_ids: list[str]) -> list[tuple[Match, MatchFacts]]:
+        """Finished matches with their events and statistics, for bets on them.
+
+        Matches that are not finished or not known are left out. Default: none.
 
         Raises:
             ProviderError: if the data could not be fetched.
