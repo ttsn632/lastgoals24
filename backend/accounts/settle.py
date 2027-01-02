@@ -328,13 +328,14 @@ def _player(rule: BetRule, facts: MatchFacts) -> PlayerFacts:
 def _check_took_part(rule: BetRule, facts: MatchFacts, player: PlayerFacts) -> None:
     """The player may have been on the pitch only outside the period of the bet. Then it
     is void with some companies and lost with others."""
-    if rule.period is Period.FIRST_HALF:
-        missed = not player.started
-    elif rule.period is Period.SECOND_HALF:
-        missed = player.started and player.minutes <= 50  # with stoppage time at half-time
-    else:
-        only_extra_time = not player.started and player.minutes <= 35
-        missed = rule.period is Period.REGULAR and facts.extra_time and only_extra_time
+    only_extra_time = facts.extra_time and not player.started and player.minutes <= 35
+    only_first_half = player.started and player.minutes <= 50  # with stoppage time at half-time
+    missed = {
+        Period.REGULAR: only_extra_time,
+        Period.FIRST_HALF: not player.started,
+        Period.SECOND_HALF: only_first_half or only_extra_time,
+        Period.WITH_EXTRA_TIME: False,
+    }[rule.period]
     if missed:
         raise _Undecided("Spieler war vielleicht nicht im Einsatz, als es zählte")
 

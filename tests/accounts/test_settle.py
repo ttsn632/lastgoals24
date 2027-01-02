@@ -284,6 +284,22 @@ def test_statistics_with_extra_time_do_not_settle_90_minutes() -> None:
 
 
 @pytest.mark.parametrize(
+    ("minutes", "extra_time", "expected"),
+    [
+        (25, True, "open"),  # maybe only came on in extra time
+        (60, True, "lost"),  # came on in the second half
+        (25, False, "lost"),
+    ],
+)
+def test_second_half_bets_on_a_substitute(minutes: int, extra_time: bool, expected: str) -> None:
+    substitute = player("sub", AWAY, minutes, started=False)
+    players = (*PLAYERS[:2], substitute)
+    facts = FACTS.model_copy(update={"extra_time": extra_time, "players": players})
+    assert settled(scorer("Joe Sub", **SECOND), facts) == expected
+    assert settled(rule("last_scorer", player="Joe Sub", **SECOND), facts) == expected
+
+
+@pytest.mark.parametrize(
     ("kinds", "number", "expected"),
     [
         # A sending-off is one or two cards, depending on the company.
