@@ -18,6 +18,8 @@ Requests per poll:
 * `GET /fixtures?ids=...` (up to 20 ids each): only when matches drop out of
   the live list, to pick up their final whistle immediately, and when a visitor
   opens a match without events (`load_events`, at most once per match and day).
+  With `ids` the response also carries statistics and players, so `fetch_facts` needs no
+  requests to `/fixtures/statistics` and `/fixtures/players`.
 
 The response mapping (`map_fixture`) is a pure function with tests against a
 sample payload in `tests/fixtures/`. Before going live, verify it against real
@@ -37,6 +39,14 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from backend.leagues import League, LeagueRegistry
+from backend.match_facts import (
+    CardFact,
+    GoalFact,
+    MatchFacts,
+    PlayerFacts,
+    checked_cards,
+    checked_goals,
+)
 from backend.models import (
     Goal,
     GoalKind,
@@ -163,9 +173,25 @@ class ApiFootballProvider(MatchProvider):
 
     async def fetch_by_ids(self, match_ids: list[str]) -> list[Match]:
         """One request per 20 matches."""
-        return await self._get_by_ids(
-            [i for i in match_ids if i.startswith("af-") and i[3:].isdigit()]
-        )
+        return await self._get_by_ids(_own_ids(match_ids))
+
+    async def fetch_facts(self, match_ids: list[str]) -> list[tuple[Match, MatchFacts]]:
+        """One request per 20 matches."""
+        found: list[tuple[Match, MatchFacts]] = []
+        for params in _ids_params(_own_ids(match_ids)):
+            payload = await self._get(params)
+            items = {
+                f"af-{(item.get('fixture') or {}).get('id')}": item
+                for item in payload.get("response") or []
+            }
+            for match in self._parse(payload):
+                if match.status is not MatchStatus.FINISHED:
+                    continue
+                try:
+                    found.append((match, map_facts(items[match.id], match)))
+                except (AttributeError, KeyError, TypeError, ValueError) as error:
+                    logger.warning("Skipping malformed facts of %s: %s", match.id, error)
+        return found
 
     def leagues(self) -> Mapping[str, League]:
         return self._registry.all()
@@ -206,26 +232,43 @@ class ApiFootballProvider(MatchProvider):
         self._day_date = today
 
     async def _get_by_ids(self, match_ids: list[str]) -> list[Match]:
-        raw_ids = [match_id.removeprefix("af-") for match_id in match_ids]
         matches: list[Match] = []
-        for start in range(0, len(raw_ids), MAX_IDS_PER_REQUEST):
-            chunk = raw_ids[start : start + MAX_IDS_PER_REQUEST]
-            matches.extend(await self._get_fixtures({"ids": "-".join(chunk)}))
+        for params in _ids_params(match_ids):
+            matches.extend(await self._get_fixtures(params))
         return matches
 
     async def _get_fixtures(self, params: dict[str, str]) -> list[Match]:
+        return self._parse(await self._get(params))
+
+    async def _get(self, params: dict[str, str]) -> dict[str, Any]:
         try:
             response = await self._client.get("/fixtures", params=params)
             response.raise_for_status()
-            payload = response.json()
+            payload: dict[str, Any] = response.json()
         except (httpx.HTTPError, ValueError) as error:
             raise ProviderError(f"API-Football request failed: {error}") from error
+        return payload
+
+    def _parse(self, payload: dict[str, Any]) -> list[Match]:
         return parse_fixtures_response(
             payload,
             registry=self._registry,
             include_logos=self._include_logos,
             include_league_logos=self._include_league_logos,
         )
+
+
+def _own_ids(match_ids: list[str]) -> list[str]:
+    return [i for i in match_ids if i.startswith("af-") and i[3:].isdigit()]
+
+
+def _ids_params(match_ids: list[str]) -> list[dict[str, str]]:
+    """Parameters of the requests for these matches."""
+    raw_ids = [match_id.removeprefix("af-") for match_id in match_ids]
+    return [
+        {"ids": "-".join(raw_ids[start : start + MAX_IDS_PER_REQUEST])}
+        for start in range(0, len(raw_ids), MAX_IDS_PER_REQUEST)
+    ]
 
 
 def parse_fixtures_response(
@@ -626,3 +669,189 @@ def _red_cards(events: list[dict[str, Any]], home_id: int) -> Score:
             else:
                 away += 1
     return Score(home=home, away=away)
+
+
+def map_facts(item: dict[str, Any], match: Match) -> MatchFacts:
+    """Facts of a finished match from its entry in a `/fixtures?ids=` response.
+
+    `statistics` is a list per team of `{"type": ..., "value": ...}`, `players` a list per
+    team of players with one `statistics` entry each. Both are empty for competitions
+    without that coverage.
+    """
+    home_id = item["teams"]["home"]["id"]
+    events = item.get("events") or []
+    statistics = {
+        _team_side(team, home_id): {
+            str(entry.get("type")).strip().lower(): entry.get("value")
+            for entry in team.get("statistics") or []
+        }
+        for team in item.get("statistics") or []
+    }
+    shots = _team_numbers(statistics, "total shots")
+    on_target = _team_numbers(statistics, "shots on goal")
+    cards = None
+    if len(statistics) == 2:
+        cards = checked_cards(
+            _card_facts(events, home_id),
+            {side: _number(statistics[side].get("yellow cards")) for side in Side},
+            {side: _number(statistics[side].get("red cards")) for side in Side},
+        )
+    short = item["fixture"]["status"].get("short")
+    return MatchFacts(
+        score=match.score,
+        extra_time=short in BEYOND_90_MINUTES,
+        goals=_checked_goal_facts(events, home_id, item["teams"]["away"]["id"], match),
+        cards=cards,
+        corners=_team_numbers(statistics, "corner kicks"),
+        shots=shots,
+        shots_on_target=on_target,
+        players=tuple(
+            player
+            for team in item.get("players") or []
+            for player in _player_facts(team, home_id, events, shots, on_target)
+        ),
+    )
+
+
+def _team_side(raw: dict[str, Any], home_id: int) -> Side:
+    return Side.HOME if raw["team"]["id"] == home_id else Side.AWAY
+
+
+def _number(raw: object) -> int | None:
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) else None
+
+
+def _team_numbers(statistics: dict[Side, dict[str, object]], kind: str) -> Score | None:
+    """A statistic of both teams. Null may mean zero or unknown, so it counts as unknown."""
+    numbers = [_number(statistics.get(side, {}).get(kind)) for side in (Side.HOME, Side.AWAY)]
+    home, away = numbers
+    return Score(home=home, away=away) if home is not None and away is not None else None
+
+
+def _player_key(raw: object) -> str | None:
+    """The player's id; events and the squad spell names differently."""
+    player_id = raw.get("id") if isinstance(raw, dict) else None
+    return f"af-{player_id}" if _number(player_id) else None
+
+
+def _checked_goal_facts(
+    events: list[dict[str, Any]], home_id: int, away_id: int, match: Match
+) -> tuple[GoalFact, ...] | None:
+    """The goals, None if they do not fit the scores of the match.
+
+    Own goals may be listed for the team that gets them or for the other one (see
+    `_goal_side`), so both are tried.
+    """
+    swapped = [
+        event | {"team": {"id": away_id if _side(event, home_id) is Side.HOME else home_id}}
+        if _is_goal(event) and "own goal" in _event_detail(event)
+        else event
+        for event in events
+    ]
+    fitting = {
+        goals
+        for listed in (events, swapped)
+        if (
+            goals := checked_goals(
+                _goal_facts(listed, home_id, match.score),
+                match.score,
+                match.fulltime_score or match.score,
+                match.halftime_score,
+            )
+        )
+        is not None
+    }
+    return fitting.pop() if len(fitting) == 1 else None
+
+
+def _goal_facts(
+    events: list[dict[str, Any]], home_id: int, score: Score
+) -> list[tuple[Side, GoalFact]]:
+    cancelled = _cancelled_goals(events, home_id, score)
+    goals = [
+        (index, event)
+        for index, event in enumerate(events)
+        if _is_goal(event) and index not in cancelled
+    ]
+    goals.sort(key=lambda goal: (_event_time(goal[1])[0], _event_time(goal[1])[1] or 0))
+    return [
+        (
+            _goal_side(event, home_id),
+            GoalFact(
+                minute=_event_time(event)[0],
+                player=_player_key(event.get("player")),
+                own_goal="own goal" in _event_detail(event),
+            ),
+        )
+        for _, event in goals
+    ]
+
+
+def _card_facts(events: list[dict[str, Any]], home_id: int) -> list[CardFact]:
+    cards = []
+    for event in events:
+        detail = _event_detail(event)
+        if _event_type(event) != "card":
+            continue
+        kind = "second_yellow" if "second yellow" in detail else "red" if "red" in detail else None
+        if kind is None and "yellow" not in detail:
+            continue
+        cards.append(
+            CardFact(
+                side=_side(event, home_id),
+                minute=_event_time(event)[0],
+                player=_player_key(event.get("player")),
+                kind=kind or "yellow",
+            )
+        )
+    return cards
+
+
+def _player_facts(
+    team: dict[str, Any],
+    home_id: int,
+    events: list[dict[str, Any]],
+    shots: Score | None,
+    on_target: Score | None,
+) -> list[PlayerFacts]:
+    """The squad of one team.
+
+    A player without shots often has null instead of 0. That counts as 0 only if the other
+    players' shots add up to the team's.
+    """
+    side = _team_side(team, home_id)
+    squad = []
+    for raw in team.get("players") or []:
+        key, name = _player_key(raw.get("player")), _name(raw.get("player"))
+        if key is not None and name is not None:
+            squad.append((key, name, (raw.get("statistics") or [{}])[0]))
+
+    def numbers(kind: str, total: Score | None) -> list[int | None]:
+        known = [_number((stats.get("shots") or {}).get(kind)) for _, _, stats in squad]
+        complete = total is not None and sum(n or 0 for n in known) == total.get(side)
+        return [0 if n is None and complete else n for n in known]
+
+    players = []
+    for (key, name, stats), taken, on in zip(
+        squad, numbers("total", shots), numbers("on", on_target), strict=True
+    ):
+        in_events = {
+            other
+            for event in events
+            for field in ("player", "assist")
+            if _player_key(event.get(field)) == key and (other := _name(event.get(field)))
+        }
+        games = stats.get("games") or {}
+        minutes = _number(games.get("minutes")) or 0
+        players.append(
+            PlayerFacts(
+                key=key,
+                side=side,
+                names=(name, *sorted(in_events - {name})),
+                minutes=minutes,
+                started=minutes > 0 and games.get("substitute") is False,
+                shots=taken,
+                shots_on_target=on,
+            )
+        )
+    return players

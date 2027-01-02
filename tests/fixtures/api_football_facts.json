@@ -1,0 +1,34 @@
+{
+  "get": "fixtures", "errors": [], "results": 1,
+  "response": [{
+    "fixture": {"id": 3003, "date": "2026-12-25T14:30:00+00:00", "status": {"long": "Match Finished", "short": "FT", "elapsed": 90, "extra": null}},
+    "league": {"id": 140, "name": "La Liga", "country": "Spain", "logo": null, "flag": null},
+    "teams": {"home": {"id": 541, "name": "Real Madrid"}, "away": {"id": 536, "name": "Sevilla"}},
+    "goals": {"home": 3, "away": 0},
+    "score": {"halftime": {"home": 1, "away": 0}, "fulltime": {"home": 3, "away": 0}, "extratime": {"home": null, "away": null}, "penalty": {"home": null, "away": null}},
+    "events": [
+      {"time": {"elapsed": 45, "extra": 2}, "team": {"id": 541, "name": "Real Madrid"}, "player": {"id": 1, "name": "A. Güler"}, "assist": {"id": 2, "name": "Vinícius Júnior"}, "type": "Goal", "detail": "Normal Goal", "comments": null},
+      {"time": {"elapsed": 50, "extra": null}, "team": {"id": 541, "name": "Real Madrid"}, "player": {"id": 2, "name": "Vinícius Júnior"}, "assist": {"id": null, "name": null}, "type": "Goal", "detail": "Normal Goal", "comments": null},
+      {"time": {"elapsed": 51, "extra": null}, "team": {"id": 541, "name": "Real Madrid"}, "player": {"id": 2, "name": "Vinícius Júnior"}, "assist": {"id": null, "name": null}, "type": "Var", "detail": "Goal Disallowed - offside", "comments": null},
+      {"time": {"elapsed": 60, "extra": null}, "team": {"id": 536, "name": "Sevilla"}, "player": {"id": 9, "name": "L. Badé"}, "assist": {"id": null, "name": null}, "type": "Card", "detail": "Yellow Card", "comments": "Foul"},
+      {"time": {"elapsed": 70, "extra": null}, "team": {"id": 541, "name": "Real Madrid"}, "player": {"id": 9, "name": "L. Badé"}, "assist": {"id": null, "name": null}, "type": "Goal", "detail": "Own Goal", "comments": null},
+      {"time": {"elapsed": 88, "extra": null}, "team": {"id": 541, "name": "Real Madrid"}, "player": {"id": 1, "name": "A. Güler"}, "assist": {"id": null, "name": null}, "type": "Goal", "detail": "Penalty", "comments": null}
+    ],
+    "lineups": [],
+    "statistics": [
+      {"team": {"id": 541, "name": "Real Madrid"}, "statistics": [{"type": "Shots on Goal", "value": 3}, {"type": "Total Shots", "value": 5}, {"type": "Corner Kicks", "value": 8}, {"type": "Ball Possession", "value": "61%"}, {"type": "Yellow Cards", "value": null}, {"type": "Red Cards", "value": null}]},
+      {"team": {"id": 536, "name": "Sevilla"}, "statistics": [{"type": "Shots on Goal", "value": 1}, {"type": "Total Shots", "value": 4}, {"type": "Corner Kicks", "value": 2}, {"type": "Ball Possession", "value": "39%"}, {"type": "Yellow Cards", "value": 1}, {"type": "Red Cards", "value": 0}]}
+    ],
+    "players": [
+      {"team": {"id": 541, "name": "Real Madrid"}, "players": [
+        {"player": {"id": 1, "name": "Arda Güler"}, "statistics": [{"games": {"minutes": 90, "position": "M", "substitute": false}, "shots": {"total": 4, "on": 3}, "goals": {"total": 2, "conceded": 0, "assists": null}, "cards": {"yellow": 0, "red": 0}}]},
+        {"player": {"id": 2, "name": "Vinícius Júnior"}, "statistics": [{"games": {"minutes": 75, "position": "F", "substitute": false}, "shots": {"total": 1, "on": null}, "cards": {"yellow": 0, "red": 0}}]},
+        {"player": {"id": 3, "name": "Endrick"}, "statistics": [{"games": {"minutes": 15, "position": "F", "substitute": true}, "shots": {"total": null, "on": null}, "cards": {"yellow": 0, "red": 0}}]},
+        {"player": {"id": 4, "name": "A. Lunin"}, "statistics": [{"games": {"minutes": null, "position": "G", "substitute": true}, "shots": {"total": null, "on": null}, "cards": {"yellow": 0, "red": 0}}]}
+      ]},
+      {"team": {"id": 536, "name": "Sevilla"}, "players": [
+        {"player": {"id": 9, "name": "Loïc Badé"}, "statistics": [{"games": {"minutes": 90, "position": "D", "substitute": false}, "shots": {"total": null, "on": null}, "cards": {"yellow": 1, "red": 0}}]}
+      ]}
+    ]
+  }]
+}

@@ -46,7 +46,7 @@ ASSISTENT
 
 GUT ZU WISSEN
 • Lastgoals24 vermittelt keine Wetten und zeigt keine Werbung für Wettanbieter
-• Zum Auslesen gehen Bild oder Text deines Scheins an den KI-Dienst Claude von Anthropic. Text aus deinem Wettkonto wird erst gesendet, wenn du auf „Diesen Schein importieren“ tippst. Der Server speichert nur den Schein, den du bestätigst. Das Bild bleibt als Originalschein auf deinem Handy
+• Zum Auslesen gehen Bild oder Text deines Scheins an den KI-Dienst Claude von Anthropic. Text aus deinem Wettkonto wird erst gesendet, wenn du auf „Diesen Schein importieren“ tippst. Besondere Wetten wie Torschützen gehen auch bei Scheinen von Hand als Text an Claude, damit sie automatisch ausgewertet werden. Der Server speichert nur den Schein, den du bestätigst. Das Bild bleibt als Originalschein auf deinem Handy
 • Dein Konto löschst du jederzeit in der App, mit allen Daten
 
 Nur ab 18. Spielen kann süchtig machen. Kostenlose und anonyme Hilfe: www.buwei.de
@@ -71,6 +71,7 @@ livescore,fußball,ergebnisse,tore,bundesliga,wettschein,schein,tracker,live,spi
 | Wettscheine (Tipps, Einsatz, Anbieter, Ticketnummer) | Funktion der App | ja | nein |
 | Fragen an den Assistenten | Funktion der App | ja | nein |
 | Bild oder Text eines Scheins | Auslesen, wird auf dem Server nicht gespeichert | nein | nein |
+| Text besonderer Wetten und Teamnamen (Teil der Wettscheine) | Übersetzung in eine Regel für die automatische Auswertung | nein | nein |
 
 ## Hinweis für die Prüfer (Review Notes, Englisch)
 

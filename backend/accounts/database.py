@@ -17,9 +17,10 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from backend.match_facts import MatchFacts
 from backend.models import Match, MatchStatus, Phase, Score, Team
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SLIP_KEYS = """
 CREATE TABLE slip_keys (
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -31,6 +32,27 @@ CREATE TABLE slip_keys (
 );
 CREATE INDEX slip_keys_slip ON slip_keys (slip_id);
 """
+MATCH_FACTS = """
+CREATE TABLE match_facts (
+    fixture_id TEXT PRIMARY KEY REFERENCES fixtures ON DELETE CASCADE,
+    tries INTEGER NOT NULL,
+    next_try TEXT,
+    facts TEXT
+);
+"""
+"""What was loaded about a finished match for bets with a rule. From `next_try` on the provider
+may be asked again if an open tip needs it; null means never."""
+MAX_OLD_TEXT = 80
+"""Longer bet texts were cut off before version 5, so those of this length may be incomplete."""
+TIP_RULES = f"""
+ALTER TABLE tips ADD COLUMN rule TEXT;
+ALTER TABLE tips ADD COLUMN rule_tried INTEGER NOT NULL DEFAULT 0;
+UPDATE tips SET rule_tried = 1 WHERE length(text) >= {MAX_OLD_TEXT}
+    OR slip_id NOT IN (SELECT id FROM slips WHERE origin IN ('photo', 'account'));
+{MATCH_FACTS}"""
+"""Of the bets from before version 5, only those Claude had already seen are read: the ones
+from a photo or an account import. Users typed in the others under the promise that nothing
+is sent."""
 SCHEMA = f"""
 CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,7 +102,9 @@ CREATE TABLE tips (
     text TEXT NOT NULL,
     odds REAL,
     fixture_id TEXT,
-    result TEXT
+    result TEXT,
+    rule TEXT,
+    rule_tried INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX tips_slip ON tips (slip_id);
 CREATE INDEX tips_fixture ON tips (fixture_id);
@@ -101,8 +125,8 @@ CREATE TABLE fixtures (
     checked_at TEXT,
     state TEXT NOT NULL
 );
-{SLIP_KEYS}"""
-UPGRADES = {3: SLIP_KEYS}
+{SLIP_KEYS}{MATCH_FACTS}"""
+UPGRADES = {3: SLIP_KEYS, 4: TIP_RULES}
 """What to run on a database of an older version to get to the next one."""
 
 KEY_LIFETIME = timedelta(hours=24)
@@ -363,6 +387,26 @@ class Database:
         )
         return cursor.rowcount > 0
 
+    # --- Rules of bets ------------------------------------------------------------
+
+    def unread_bets(self, day: str, kind: str, limit: int, count: int) -> list[Row]:
+        """Open `other` tips whose text Claude has not read yet, newest first, without those
+        of users who reached their daily limit (see `count_usage`)."""
+        return self._all(
+            "SELECT tips.id, home, away, text, user_id FROM tips JOIN slips ON slips.id = slip_id"
+            " WHERE market = 'other' AND rule_tried = 0 AND result IS NULL"
+            " AND coalesce((SELECT usage.count FROM usage WHERE usage.user_id = slips.user_id"
+            " AND day = ? AND kind = ?), 0) < ? ORDER BY tips.id DESC LIMIT ?",
+            day,
+            kind,
+            limit,
+            count,
+        )
+
+    def set_rule(self, tip_id: int, rule: str | None) -> None:
+        """Keep what came of reading a bet; None if it cannot be settled by a rule."""
+        self._db.execute("UPDATE tips SET rule = ?, rule_tried = 1 WHERE id = ?", (rule, tip_id))
+
     # --- Chat -------------------------------------------------------------------
 
     def add_message(
@@ -454,6 +498,60 @@ class Database:
             )
         ]
 
+    # --- Facts of finished matches ------------------------------------------------
+
+    def fixtures_with_rules(self) -> list[Row]:
+        """Finished matches the provider may have to be asked about: `match`, their open
+        `tips` (`rule`, `home`, `away`), `tries` (None if nothing is planned yet) and `next_try`."""
+        found: dict[str, Row] = {}
+        for row in self._all(
+            "SELECT DISTINCT fixtures.id, state, rule, home, away, tries, next_try FROM fixtures"
+            " JOIN tips ON tips.fixture_id = fixtures.id"
+            " LEFT JOIN match_facts ON match_facts.fixture_id = fixtures.id"
+            " WHERE final = 1 AND rule IS NOT NULL AND result IS NULL"
+            " AND (tries IS NULL OR next_try IS NOT NULL)"
+        ):
+            entry = found.get(row["id"])
+            if entry is None:
+                due = row["next_try"]
+                entry = found[row["id"]] = {
+                    "match": _load_match(row["state"]),
+                    "tips": [],
+                    "tries": row["tries"],
+                    "next_try": datetime.fromisoformat(due) if due else None,
+                }
+            entry["tips"].append({name: row[name] for name in ("rule", "home", "away")})
+        return list(found.values())
+
+    def plan_facts(self, fixture_id: str, tries: int, next_try: datetime | None) -> None:
+        """Remember how often the provider was asked and when to ask again (None: never)."""
+        self._db.execute(
+            "INSERT INTO match_facts (fixture_id, tries, next_try) VALUES (?, ?, ?)"
+            " ON CONFLICT DO UPDATE SET tries = excluded.tries, next_try = excluded.next_try",
+            (fixture_id, tries, _iso(next_try) if next_try else None),
+        )
+
+    def save_facts(self, fixture_id: str, facts: MatchFacts) -> None:
+        """Store facts of a match `plan_facts` knows."""
+        self._db.execute(
+            "UPDATE match_facts SET facts = ? WHERE fixture_id = ?",
+            (facts.model_dump_json(), fixture_id),
+        )
+
+    def match_facts(self, fixture_ids: Iterable[str]) -> dict[str, tuple[MatchFacts | None, bool]]:
+        """(facts or None, whether the provider may be asked again) by match id."""
+        ids = list(dict.fromkeys(fixture_ids))
+        found: dict[str, tuple[MatchFacts | None, bool]] = {}
+        for start in range(0, len(ids), 500):
+            chunk = ids[start : start + 500]
+            marks = ",".join("?" * len(chunk))
+            for row in self._all(
+                f"SELECT * FROM match_facts WHERE fixture_id IN ({marks})", *chunk
+            ):
+                facts = MatchFacts.model_validate_json(row["facts"]) if row["facts"] else None
+                found[row["fixture_id"]] = (facts, row["next_try"] is not None)
+        return found
+
     def _drop_unused_fixtures(self) -> None:
         self._db.execute(
             "DELETE FROM fixtures WHERE id NOT IN"
@@ -481,6 +579,9 @@ def _dump_match(match: Match) -> str:
             "fulltime": [match.fulltime_score.home, match.fulltime_score.away]
             if match.fulltime_score
             else None,
+            "halftime": [match.halftime_score.home, match.halftime_score.away]
+            if match.halftime_score
+            else None,
             "score_counts": match.score_counts,
         }
     )
@@ -490,6 +591,7 @@ def _load_match(state: str) -> Match:
     data = json.loads(state)
     home, away = data["teams"]
     full = data["fulltime"]
+    half = data.get("halftime")  # missing in states stored before version 5
     return Match(
         id=data["id"],
         league=data["league"],
@@ -500,6 +602,7 @@ def _load_match(state: str) -> Match:
         home=Team(name=home),
         away=Team(name=away),
         score=Score(home=data["score"][0], away=data["score"][1]),
+        halftime_score=Score(home=half[0], away=half[1]) if half else None,
         fulltime_score=Score(home=full[0], away=full[1]) if full else None,
         score_counts=data["score_counts"],
     )

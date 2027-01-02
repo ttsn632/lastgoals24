@@ -32,7 +32,9 @@ from backend.accounts.fixtures import Fixtures, FixturesUnavailable
 from backend.accounts.images import MAX_BYTES, ImageError, prepare_photo
 from backend.accounts.mail import MailError, send_login_link
 from backend.accounts.page_text import without_customer_data
+from backend.accounts.recognition import CUT_OFF, BetReader
 from backend.accounts.slips import (
+    MAX_BET_TEXT,
     MAX_TICKET,
     MAX_TIPS,
     DraftChanged,
@@ -160,7 +162,12 @@ class Accounts:
         if settings.anthropic_api_key.get_secret_value().strip():
             self.assistant = Assistant(settings, self.book, self.fixtures, clock)
         self.zone = ZoneInfo(settings.timezone)
-        self._task: asyncio.Task[None] | None = None
+        self.bet_reader: BetReader | None = None
+        if self.assistant is not None:
+            self.bet_reader = BetReader(
+                self.database, self.assistant, settings.bet_daily_limit, self._today
+            )
+        self._tasks: list[asyncio.Task[None]] = []
         self._mails_to_address = auth.RateLimiter(3, 15 * 60)
         self._mails_from_ip = auth.RateLimiter(10, 60 * 60)
         self._logins_from_ip = auth.RateLimiter(30, 60 * 60)
@@ -173,14 +180,16 @@ class Accounts:
             access_log.addFilter(HideLoginTokens())
 
     def start(self) -> None:
-        """Keep results of matches with tips up to date in the background."""
-        self._task = asyncio.create_task(self.fixtures.run_forever())
+        """Keep matches with tips up to date and read new bets in the background."""
+        self._tasks.append(asyncio.create_task(self.fixtures.run_forever()))
+        if self.bet_reader is not None:
+            self._tasks.append(asyncio.create_task(self.bet_reader.run_forever()))
 
     async def aclose(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
+        for task in self._tasks:
+            task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
-                await self._task
+                await task
         if self.assistant is not None:
             await self.assistant.aclose()
         self.database.close()
@@ -261,9 +270,10 @@ class Accounts:
         )
 
     async def _draft_tip(self, tip: ScannedTip) -> DraftTip:
-        """Only bets that can be evaluated keep their market, the rest becomes `other`."""
+        """Only the simple bets keep their market. The rest becomes `other` and is read from
+        its text after saving, when the user has checked it."""
         bet = Bet(Market(tip.market), tip.selection, tip.line)
-        text = tip.text.strip()[:80]
+        text = _shortened(tip.text.strip())
         if bet.market is Market.OTHER or not is_valid_bet(bet):
             bet = Bet(Market.OTHER)
         home, away = tip.home.strip()[:80], tip.away.strip()[:80]
@@ -544,6 +554,11 @@ async def _read_body(request: Request) -> bytes:
         if len(body) > MAX_BYTES:
             raise too_large
     return bytes(body)
+
+
+def _shortened(text: str) -> str:
+    """A bet text that fits. The mark at the end tells that it is not complete."""
+    return text if len(text) <= MAX_BET_TEXT else text[: MAX_BET_TEXT - 1] + CUT_OFF
 
 
 def _cents(amount: float | None) -> int | None:

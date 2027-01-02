@@ -68,7 +68,8 @@ double? _decimal(String text) =>
 /// 2.5 -> "2,5"
 String lineText(double line) => line.toString().replaceAll('.', ',');
 
-/// The bets that can be evaluated: "market:selection" and how it is offered in the form.
+/// "market:selection" and how it is offered in the form. Any other bet is sent as text, and
+/// the server tries to read it.
 const bets = {
   '1x2:1': '1 · Heimsieg',
   '1x2:X': 'X · Unentschieden',

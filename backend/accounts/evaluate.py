@@ -17,7 +17,8 @@ from backend.models import Match, MatchStatus, Phase, Score
 
 
 class Market(StrEnum):
-    """Kinds of bets. `OTHER` is kept as text; the user settles it by hand."""
+    """Kinds of bets. `OTHER` is kept as text. It is settled by its rule (`rules.py`,
+    `settle.py`) if the text could be read as one, else by the user."""
 
     RESULT = "1x2"
     DOUBLE_CHANCE = "double_chance"
@@ -86,31 +87,44 @@ def evaluate_tip(bet: Bet, match: Match | None, manual: TipStatus | None = None)
         match: Current state of the assigned match, None if there is none.
         manual: Result the user set; it always wins.
     """
+    early = result_without_score(match, manual)
+    if early is not None and (early.status.settled or match is None or is_valid_bet(bet)):
+        return early
+    if not is_valid_bet(bet):
+        return TipResult(TipStatus.OPEN, "wird nicht automatisch ausgewertet")
+    assert match is not None  # guaranteed by result_without_score
+
+    score = match.fulltime_score or match.score
+    holds, note = _check(bet, score, match)
+    if is_regular_time_over(match) or _is_decided(bet, score):
+        return TipResult(TipStatus.WON if holds else TipStatus.LOST)
+    return TipResult(TipStatus.GOOD if holds else TipStatus.SHAKY, note)
+
+
+def result_without_score(match: Match | None, manual: TipStatus | None) -> TipResult | None:
+    """The status if it does not depend on how the match stands, None if it does."""
     if manual is not None:
         return TipResult(manual, "von dir eingetragen")
     if match is None:
         return TipResult(TipStatus.OPEN, "kein Spiel zugeordnet")
     if match.status is MatchStatus.CANCELLED:
         return TipResult(TipStatus.VOID, "Spiel abgesagt")
-    if not is_valid_bet(bet):
-        return TipResult(TipStatus.OPEN, "wird nicht automatisch ausgewertet")
     if match.status is MatchStatus.POSTPONED:
         return TipResult(TipStatus.OPEN, "Spiel verlegt")
     if match.phase is Phase.UPCOMING:
         return TipResult(TipStatus.OPEN, "noch nicht angefangen")
     if not match.score_counts:
         return TipResult(TipStatus.OPEN, "kein Ergebnis nach 90 Minuten, trag es selbst ein")
+    return None
 
-    score = match.fulltime_score or match.score
-    holds, note = _check(bet, score, match)
-    regular_time_over = match.phase is Phase.FINISHED or (
+
+def is_regular_time_over(match: Match) -> bool:
+    """True if the score after 90 minutes is final."""
+    return match.phase is Phase.FINISHED or (
         match.fulltime_score is not None
         and match.status
         in (MatchStatus.EXTRA_TIME, MatchStatus.EXTRA_TIME_BREAK, MatchStatus.PENALTIES)
     )
-    if regular_time_over or _is_decided(bet, score):
-        return TipResult(TipStatus.WON if holds else TipStatus.LOST)
-    return TipResult(TipStatus.GOOD if holds else TipStatus.SHAKY, note)
 
 
 def _check(bet: Bet, score: Score, match: Match) -> tuple[bool, str]:
@@ -120,9 +134,9 @@ def _check(bet: Bet, score: Score, match: Match) -> tuple[bool, str]:
         assert bet.line is not None  # guaranteed by is_valid_bet
         missing = int(bet.line + 0.5) - (score.home + score.away)
         if bet.selection == "over":
-            return missing <= 0, f"noch {_goals(missing)} nötig"
+            return missing <= 0, f"noch {goals_text(missing)} nötig"
         allowed = missing - 1
-        note = f"höchstens noch {_goals(allowed)}" if allowed else "kein Tor mehr erlaubt"
+        note = f"höchstens noch {goals_text(allowed)}" if allowed else "kein Tor mehr erlaubt"
         return missing > 0, note
     if bet.market is Market.BOTH_SCORE:
         both = score.home > 0 and score.away > 0
@@ -137,12 +151,12 @@ def _check(bet: Bet, score: Score, match: Match) -> tuple[bool, str]:
     if outcome in bet.selection:
         return True, "passt beim aktuellen Stand"
     if bet.selection == "X":
-        return False, f"Ausgleich fehlt, noch {_goals(abs(lead))}"
+        return False, f"Ausgleich fehlt, noch {goals_text(abs(lead))}"
     # A single winner needs a lead, "1X"/"X2" only a draw, "12" any goal.
-    return False, f"noch {_goals(abs(lead) + (0 if 'X' in bet.selection else 1))} nötig"
+    return False, f"noch {goals_text(abs(lead) + (0 if 'X' in bet.selection else 1))} nötig"
 
 
-def _goals(count: int) -> str:
+def goals_text(count: int) -> str:
     return "1 Tor" if count == 1 else f"{count} Tore"
 
 

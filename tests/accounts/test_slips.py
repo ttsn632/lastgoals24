@@ -612,7 +612,11 @@ async def test_a_database_from_before_the_keys_is_upgraded(
         await http.post("/api/app/slips", json=body)
         session = http.headers["Authorization"]
     old = sqlite3.connect(tmp_path / "app.sqlite")
-    old.executescript("DROP TABLE slip_keys; PRAGMA user_version = 3;")
+    old.executescript(
+        "DROP TABLE slip_keys; DROP TABLE match_facts;"
+        "ALTER TABLE tips DROP COLUMN rule; ALTER TABLE tips DROP COLUMN rule_tried;"
+        "PRAGMA user_version = 3;"
+    )
     old.close()
 
     for _ in range(2):  # the upgrade, then a start with nothing to do

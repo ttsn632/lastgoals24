@@ -1063,6 +1063,126 @@ void main() {
     });
   });
 
+  for (final (name, text) in [
+    (
+      'a special bet',
+      'Spieler erzielt 2 oder mehr Tore - reguläre Spielzeit? Tipp: Arda Guler',
+    ),
+    ('a bet of 200 characters', 'Mehr Ecken als X. ' * 11 + 'ja'),
+  ]) {
+    testWidgets('the summary of a scan shows all of $name', (tester) async {
+      final account = await loadedAccount(tester, FakeServer());
+      final draft = DraftSlip(
+        stakeCents: 1000,
+        payoutCents: 5000,
+        tips: [
+          DraftTip(
+            home: 'Real Madrid',
+            away: 'Sevilla',
+            market: 'other',
+            selection: null,
+            text: text,
+            odds: 5,
+          ),
+        ],
+      );
+      await pumpApp(tester, account, DraftScreen(draft: draft));
+      expect(tester.takeException(), isNull);
+
+      final label = tester.getRect(find.text(text));
+      expect(label.left, greaterThanOrEqualTo(0));
+      expect(label.right, lessThanOrEqualTo(390));
+      // The match keeps its one line next to the odds.
+      final match = tester.getSize(find.textContaining('Real Madrid'));
+      expect(match.height, lessThan(30));
+      expect(find.text('5,00').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  group('a picked match', () {
+    Future<FakeServer> open(WidgetTester tester, DraftTip tip) async {
+      final server = FakeServer();
+      server.answers['GET /api/app/fixtures'] = (_) => FakeServer.json([
+        fixtureJson('m1', 'scheduled'),
+        fixtureJson('m2', 'scheduled'),
+      ]);
+      final account = await loadedAccount(tester, server);
+      final draft = DraftSlip(stakeCents: 1000, payoutCents: 2000, tips: [tip]);
+      await pumpApp(
+        tester,
+        account,
+        DraftScreen(draft: draft),
+        size: const Size(390, 2000),
+      );
+      return server;
+    }
+
+    Future<void> pick(WidgetTester tester, String button, String id) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Heim $id – Gast $id'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('✓ Heim $id – Gast $id'), findsOneWidget);
+    }
+
+    Future<(Object?, Object?, Object?)> saved(
+      WidgetTester tester,
+      FakeServer server,
+    ) async {
+      await tester.tap(find.text('Schein speichern'));
+      await tester.pumpAndSettle();
+      final body = server.body('POST /api/app/slips')! as Json;
+      final tip = (body['tips'] as List).single as Json;
+      await tester.pumpWidget(const SizedBox());
+      return (tip['home'], tip['away'], tip['fixture_id']);
+    }
+
+    String shown(WidgetTester tester, String label) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, label)).controller!.text;
+
+    testWidgets('keeps the names and their order on the slip', (tester) async {
+      final server = await open(tester, DraftTip(home: 'Sevilla', away: 'Real'));
+      await tester.tap(find.text('Korrigieren'));
+      await tester.pumpAndSettle();
+      await pick(tester, 'Spiel suchen', 'm1');
+      expect((shown(tester, 'Heim'), shown(tester, 'Auswärts')), ('Sevilla', 'Real'));
+      await pick(tester, 'Ändern', 'm2');
+      expect(await saved(tester, server), ('Sevilla', 'Real', 'm2'));
+    });
+
+    for (final (home, away) in [('', ''), ('Sevilla', ''), ('', 'Real')]) {
+      testWidgets('fills in both names if one is empty ("$home", "$away")', (
+        tester,
+      ) async {
+        final server = await open(tester, DraftTip(home: home, away: away));
+        await pick(tester, 'Spiel suchen', 'm1');
+        expect(
+          (shown(tester, 'Heim'), shown(tester, 'Auswärts')),
+          ('Heim m1', 'Gast m1'),
+        );
+        expect(await saved(tester, server), ('Heim m1', 'Gast m1', 'm1'));
+      });
+    }
+
+    testWidgets('replaces the names of the one picked before', (tester) async {
+      final server = await open(tester, DraftTip());
+      await pick(tester, 'Spiel suchen', 'm1');
+      await pick(tester, 'Ändern', 'm2');
+      expect(await saved(tester, server), ('Heim m2', 'Gast m2', 'm2'));
+    });
+
+    testWidgets('keeps names typed over those of the one before', (tester) async {
+      final server = await open(tester, DraftTip());
+      await pick(tester, 'Spiel suchen', 'm1');
+      await tester.enterText(find.widgetWithText(TextField, 'Heim'), 'Sevilla');
+      await tester.enterText(find.widgetWithText(TextField, 'Auswärts'), 'Real');
+      await tester.pumpAndSettle();
+      await pick(tester, 'Spiel suchen', 'm2');
+      expect(await saved(tester, server), ('Sevilla', 'Real', 'm2'));
+    });
+  });
+
   testWidgets('typed odds keep three decimals, amounts their thousands', (tester) async {
     final draft = DraftSlip();
     final account = await loadedAccount(tester, FakeServer());
@@ -1091,7 +1211,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    const description = 'Beschreibung (wird nicht ausgewertet)';
+    const description = 'Wette genau wie auf dem Schein';
 
     testWidgets('to another tip', (tester) async {
       final draft = DraftSlip();

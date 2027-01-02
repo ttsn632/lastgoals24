@@ -322,6 +322,8 @@ class _DraftScreenState extends State<DraftScreen> {
                     : '${fixture.home} – ${fixture.away}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
+              // Below the match: a special bet can be 200 characters long.
+              Text(betLabel(tip), style: const TextStyle(fontWeight: FontWeight.w700)),
               if (start.isNotEmpty) Text(start, style: _small),
               if (fixture == null)
                 const Text(
@@ -334,10 +336,6 @@ class _DraftScreenState extends State<DraftScreen> {
                 ),
             ],
           ),
-        ),
-        Flexible(
-          flex: 0,
-          child: Text(betLabel(tip), style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         if (tip.odds != null) Text(oddsText(tip.odds!)),
       ],
@@ -456,10 +454,7 @@ class _TipFieldsState extends State<_TipFields> {
     final fixture = await pickFixture(context, day: tip.start ?? tip.kickoffDate);
     if (fixture == null || !mounted) return;
     setState(() {
-      tip
-        ..fixture = fixture
-        ..home = fixture.home
-        ..away = fixture.away;
+      tip.pick(fixture);
       _version++;
     });
   }
@@ -554,8 +549,9 @@ class _TipFieldsState extends State<_TipFields> {
           if (tip.market == 'other')
             _Field(
               key: const ValueKey('text'),
-              label: 'Beschreibung (wird nicht ausgewertet)',
+              label: 'Wette genau wie auf dem Schein',
               value: tip.text,
+              maxLength: 200,
               onChanged: (text) => tip.text = text,
             ),
           _Field(
