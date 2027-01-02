@@ -322,6 +322,8 @@ class _DraftScreenState extends State<DraftScreen> {
                     : '${fixture.home} – ${fixture.away}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
+              // Below the match: a special bet can be 200 characters long.
+              Text(betLabel(tip), style: const TextStyle(fontWeight: FontWeight.w700)),
               if (start.isNotEmpty) Text(start, style: _small),
               if (fixture == null)
                 const Text(
@@ -334,10 +336,6 @@ class _DraftScreenState extends State<DraftScreen> {
                 ),
             ],
           ),
-        ),
-        Flexible(
-          flex: 0,
-          child: Text(betLabel(tip), style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         if (tip.odds != null) Text(oddsText(tip.odds!)),
       ],
