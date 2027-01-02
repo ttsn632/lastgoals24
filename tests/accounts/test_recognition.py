@@ -14,7 +14,7 @@ import pytest
 from backend.accounts import recognition
 from backend.accounts.fixtures import FACTS_REQUESTS_PER_HOUR
 from backend.accounts.rules import BetReading
-from backend.match_facts import GoalFact, MatchFacts, PlayerFacts
+from backend.match_facts import CardFact, GoalFact, MatchFacts, PlayerFacts
 from backend.models import Match, MatchStatus, Score, Side
 from backend.providers.base import ProviderError
 from tests.accounts.conftest import Site
@@ -463,3 +463,44 @@ async def test_a_simple_bet_follows_its_team_too(site: Site) -> None:
         await http.patch(f"/api/app/tips/{view['tips'][0]['id']}", json=chosen)
         found = await one_tip(http)
         assert (found["home"], found["label"], found["status"]) == ("Real Madrid", "2", "lost")
+
+
+async def test_a_reversed_slip_saved_with_its_match_counts_in_the_printed_order(
+    site: Site,
+) -> None:
+    """The slip says Sevilla - Real Madrid, the match is Real Madrid - Sevilla."""
+    await site.poll(real((0, 2), status=DONE))
+    async with site.user() as http:
+        printed = ("Handicap 0:1 Tipp 1", "Sevilla", "Real Madrid")
+        tips = [other(*printed), tip("Sevilla", "Real Madrid", "1")]
+        body = slip(*(found | {"fixture_id": "m1"} for found in tips))
+        await http.post("/api/app/slips", json=body)
+        site.claude.says(reading("handicap", home_goals=0, away_goals=1, selection="1"))
+        await read(site)
+        [request] = site.claude.requests
+        sent = json.loads(request["messages"][0]["content"])
+        assert (sent["home"], sent["away"]) == ("Sevilla", "Real Madrid")
+        [view] = (await http.get("/api/app/slips")).json()
+        assert [found["fixture"]["id"] for found in view["tips"]] == ["m1", "m1"]
+        assert [found["status"] for found in view["tips"]] == ["won", "won"]
+
+
+async def test_cards_wait_for_the_players(site: Site) -> None:
+    """Without them nobody knows whether a card was for somebody on the pitch."""
+    await site.poll(real(status=DONE))
+    fixtures = site.accounts.fixtures
+    cards = (CardFact(side=Side.HOME, minute=30, player="g", kind="yellow"),)
+    site.provider.facts = [(real(status=DONE), facts(cards=cards, players=()))]
+    async with site.user() as http:
+        await http.post("/api/app/slips", json=slip(other("Karten über 0,5")))
+        site.claude.says(reading("cards", card="any", operator="over", threshold=0.5))
+        await read(site)
+        await fixtures.load_facts()
+        site.clock.advance(minutes=10)
+        await fixtures.load_facts()
+        assert (await one_tip(http))["note"] == "wartet auf die Spieldaten"
+        site.provider.facts = [(real(status=DONE), facts(cards=cards))]
+        site.clock.advance(hours=1)
+        await fixtures.load_facts()
+        found = await one_tip(http)
+        assert (found["status"], found["note"]) == ("won", "1 Karte")

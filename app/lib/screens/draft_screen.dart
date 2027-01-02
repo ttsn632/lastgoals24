@@ -456,10 +456,7 @@ class _TipFieldsState extends State<_TipFields> {
     final fixture = await pickFixture(context, day: tip.start ?? tip.kickoffDate);
     if (fixture == null || !mounted) return;
     setState(() {
-      tip
-        ..fixture = fixture
-        ..home = fixture.home
-        ..away = fixture.away;
+      tip.pick(fixture);
       _version++;
     });
   }

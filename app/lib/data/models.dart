@@ -288,6 +288,21 @@ class DraftTip {
   String? typedOdds;
   Fixture? fixture;
 
+  /// The picked match that [home] and [away] were filled in from, if any.
+  Fixture? _namesFrom;
+
+  /// Assign a match the user picked. Names from the slip stay as they are: the bet counts
+  /// for their order, which may differ from the match.
+  void pick(Fixture picked) {
+    bool isOpen(String name, String? filledIn) => name.trim().isEmpty || name == filledIn;
+    if (isOpen(home, _namesFrom?.home) || isOpen(away, _namesFrom?.away)) {
+      home = picked.home;
+      away = picked.away;
+      _namesFrom = picked;
+    }
+    fixture = picked;
+  }
+
   /// The time of the assigned match, else what was read or typed.
   DateTime? get start => fixture?.kickoff ?? kickoff;
 

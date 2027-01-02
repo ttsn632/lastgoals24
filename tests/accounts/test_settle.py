@@ -332,6 +332,7 @@ def test_goals_have_to_fit_the_scores() -> None:
 
 
 NO_CORNERS = FACTS.model_copy(update={"corners": None})
+NO_PLAYERS = FACTS.model_copy(update={"players": ()})
 
 
 @pytest.mark.parametrize(
@@ -343,8 +344,11 @@ NO_CORNERS = FACTS.model_copy(update={"corners": None})
         (rule("cards", card="any", **OVER_9), NO_CORNERS, False),
         (rule("cards", card="any", **OVER_9), FACTS.model_copy(update={"cards": None}), True),
         (scorer("Arda Guler"), FACTS.model_copy(update={"goals": None}), True),
-        (scorer("Arda Guler"), FACTS.model_copy(update={"players": ()}), True),
+        (scorer("Arda Guler"), NO_PLAYERS, True),
+        (rule("cards", card="any", operator="over", threshold=0.5), NO_PLAYERS, True),
+        (rule("cards", card="any", **OVER_9), NO_PLAYERS, False),
         # Open, but no further data would change that:
+        (rule("cards", card="red", operator="over", threshold=0), NO_PLAYERS, False),
         (scorer("Ronaldo"), NO_CORNERS, False),
         (scorer("Ben Bench"), NO_CORNERS, False),
         (rule("shots_on_target", selection="1"), NO_CORNERS, False),

@@ -407,9 +407,13 @@ def _settle_cards(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
     cards = [card for card in _cards(rule, facts) if rule.team in (None, card.side)]
     played = {player.key for player in facts.players if player.minutes > 0}
     low, high = _card_total(cards, rule.card or "any", played)
-    return _range_outcome(rule, low, high), _count_text(low, "Karte", "Karten") if (
-        low == high
-    ) else ""
+    try:
+        outcome = _range_outcome(rule, low, high)
+    except _Undecided:
+        if low < high and not facts.players:
+            raise _Missing("keine Spielerdaten") from None
+        raise
+    return outcome, _count_text(low, "Karte", "Karten") if low == high else ""
 
 
 def _settle_player_cards(rule: BetRule, facts: MatchFacts) -> tuple[TipStatus, str]:
